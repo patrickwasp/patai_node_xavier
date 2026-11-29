@@ -1,17 +1,17 @@
 {
   "name": "chat-server",
   "title": "Chat server",
-  "version": "0.36.0",
+  "version": "0.37.0",
   "licences": {"patai chat": "Not chosen yet", "Node.js": "MIT"},
   "gpu": false,
   "ready": "http://127.0.0.1:18310/api/v1/health",
   "networks": ["patai-chat", "patai-web"],
   "image": {
-    "ref": "ghcr.io/patrickwasp/patai-chat:0.36.0",
-    "digest": "sha256:c3e0bcd727abd7b7620e03459e8c80b924238a95ec1ada137fa536175e646e1d",
-    "id": "sha256:23d4a02aa2d6905292e19a6984fe832bcb5a74b01505078c9ee8e92b8eb0227a",
-    "size": 85627175,
-    "unpacked": 356284805,
+    "ref": "ghcr.io/patrickwasp/patai-chat:0.37.0",
+    "digest": "sha256:ab3b4b233f42775c48ca5bf878eb19327862753004cde89340e38df0627d0e49",
+    "id": "sha256:b6414c794b4ab6160219c277f5391fd6e7c0a4dffe4d8048dd35967910f51000",
+    "size": 85605020,
+    "unpacked": 356293636,
     "layers": [
       {
         "digest": "sha256:901d35ff8923036b60514029892ad83eddb7fc9fdfaf5e638cd33a3bfc8bcef2",
@@ -25,26 +25,26 @@
       {"digest": "sha256:6c6748a3b69e335fdf7c96495c73a7789470c85e40888bd1d6b069c0597fa9d7", "size": 443},
       {"digest": "sha256:be24742fce3e127214384fcd6c802f66bc8d8f825d680f871ed4d96c1bbe59bc", "size": 81},
       {
-        "digest": "sha256:cf2e3c3eee500f16e0f4ffe3b3171dccb79bbfc75edbe8738ef8f4966fc47e2b",
-        "size": 2311832
+        "digest": "sha256:f78598fc07fde8680fe7888f007042b7a4daa07ba21d4a2ea39bdaa365da92a3",
+        "size": 2314433
       },
       {
-        "digest": "sha256:f915c31bdaa7e9d10fd3d666d18a1943ee9080a635b45592913bea1ef0adc81a",
-        "size": 8086302
+        "digest": "sha256:b2664c1ace0ad0a18a09d33a7cf42b870ccc310261fea06148b7bcd0877f8f08",
+        "size": 8086304
       },
-      {"digest": "sha256:1efc3c32b1b8e7399023830672e2c54f39a9eecb09654e42b8bbf93448fc1193", "size": 8976},
+      {"digest": "sha256:d09e9d698affdee2144d365e37a6a284d2962061b96cf1428e4e5c746bce414e", "size": 9031},
       {
-        "digest": "sha256:94f122c1ce3782e7456ec29017c5eaf051b52b4292ba359ddd1baf1a826e4975",
-        "size": 4400061
+        "digest": "sha256:fa4ca448291aaf91bbf14c8a8db005dd90144c33d13f7e9b5a4bc7311a40155e",
+        "size": 4400420
       },
       {
-        "digest": "sha256:1462f75048f37f8870dfaff38fdd28730784ebd3c380f50b7288e58608493c0b",
-        "size": 2944787
+        "digest": "sha256:b8557727955cc2654b965619d6386241f78fb922da2bcabf03ad6530aaf2a288",
+        "size": 2919607
       },
-      {"digest": "sha256:ae63805770e67d51e7cbb4f19078e4d3f21538cf412adc8c62d410de3f90990e", "size": 665},
+      {"digest": "sha256:fafd28ba531bbc18a2410bd03b1b04b4d977cd3c2988d9a397634d067dec6e57", "size": 668},
       {
-        "digest": "sha256:1630028ffb1aa7cf76eb566fd5647727613f836a63b777b2420f87098b402c56",
-        "size": 1516087
+        "digest": "sha256:e19f120a1c25a0fbf0be4e2f917fbab2245663e16281fb9da5b07a78439fd364",
+        "size": 1516092
       }
     ]
   },
@@ -56,7 +56,7 @@
   "data": {
     "uid": 10021,
     "backup": "link",
-    "format": {"version": 12, "floor": 11},
+    "format": {"version": 13, "floor": 12},
     "postgres": "chat-postgres"
   },
   "profile": "standard",
