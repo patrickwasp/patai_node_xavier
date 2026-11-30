@@ -149,18 +149,45 @@ for progress and log tails. Management is kept apart from the workload API at `/
   the field: it hides what a unit lacks. A small identity document outside the versioned API (name, release,
   API versions) never changes, so a cloud can still list a unit on a major version it doesn't know.
 
-## Claiming and logging in
+## Claiming, people and signing in
+
+One account per person on the node, which signs them in to every app they have: the design and Patrick's decisions
+are patai_docs `notes/people.md` (agreed 2026-11-30).
 
 - **Claim.** A new unit accepts nothing but a claim, which needs a one-time code. The code is on the HDMI
   screen until claim, in the QR code as a URL fragment, and on a handoff card from `scripts/new-unit` for a
   unit with no display. It proves someone can see the unit or holds its card, and it creates the first
   owner in the same transaction that uses it up. An IP address or a serial proves nothing.
-- **Roles.** Owner, operator, viewer. Only an owner manages users, tokens, SSH keys, network, the update
-  channel and the cloud. Web users aren't Unix users. Argon2id, HttpOnly cookies, CSRF and Host checks
-  against DNS rebinding, throttled login, and a fresh password for sensitive actions.
-- **API tokens.** Random, shown once, stored hashed, scoped, with an expiry.
-- **A forgotten password.** Recovery codes issued at claim. Failing those, `patai-console reset-owner` over
-  SSH with a provisioned key or on the P4 serial console. Failing those, a reflash. After claim the
+- **People.** An owner or a member, on the People page, each with an id apps know them by (a random UUID), a username
+  that never changes, a name they change, and the apps they have; an owner has every app. An owner adds people with a
+  password made for them or a set-up code their phone scans, and either way they choose their own at the first sign-in.
+  An owner gives apps, makes owners, resets passwords, sees and signs out each person's devices, and removes people,
+  typing their username. There's always an owner. Operator and viewer are API tokens' scopes only.
+- **Signing in** is the node's, at `/_patai/sign-in/` on every origin it serves: the console's, each app's port, and
+  443 whatever is in front. Argon2id, throttled for each address and username, passwords of 10 characters or more.
+  A session is kept on `/persist` as its token's hash, 30 days from last use, written at most every 10 minutes; a
+  browser's cookie is `__Host-patai-session`, Lax, on every port of a name, and a phone gets a token. A backup has no
+  sessions, so a restore signs everyone out, with a new restore id `GET /_patai/api/health` says.
+- **Running the node** takes an owner's password typed in the last 12 hours, and 2 if the console went unused, held in
+  memory: otherwise the API answers `401 password`, and the console asks for it (`POST /api/v1/session/run`). A
+  member's console is their apps and Account. Sensitive actions still ask for the password fresh.
+- **Each person's own API** is `/_patai/api/`: sign-in, sign-out, pair, me, node, password, devices, Connect phone and
+  their activity. On an app's origin a cookie only signs in, signs out, says who's signed in and sets a password with
+  the current one; the rest takes the console's origin, or a phone's token.
+- **Connect phone and set-up codes**: 128 bits, kept hashed in memory only, good once for 5 minutes, 10 tries a minute
+  from an address. A set-up code resets the person's password and signs them out everywhere first.
+- **API tokens.** Random, shown once, stored hashed, scoped, with an expiry. `audit` reads what `viewer` does and the
+  audit trail and people's devices, for an owner's programs and agents, and runs out in 90 days unless set.
+- **The audit trail**: what owners change, kept to its newest 20,000, and account events, 90 days, swept daily: sign-ins
+  taken and refused with why, sign-outs, running the node, codes, changes to people, tokens and keys made, and each
+  one's first use a day from each address. Each has the person by id, named from People while they're here, the
+  device's words, the app, the address (IPv6 to its /64) and the way in. A refusal repeated within a minute is one
+  entry with a count; refusals are capped at 10,000 and account events at 50,000. Never a password, code, token or a
+  name typed that isn't anyone's. `GET /api/v1/audit` with `kind`, `action`, `person`, `result`, `address`, `since`
+  and `before`, and `/api/v1/audit/follow` as server-sent events.
+- **A forgotten password.** A member asks an owner. An owner's recovery codes, eight, are made at claim or their first
+  sign-in as owner. Failing those, `patai-console reset-owner <username>` over SSH with a provisioned key or on the P4
+  serial console, which signs them out and has them choose a password. Failing those, a reflash. After claim the
   screen never shows a secret. There's no master password, so nobody else can get into an owner's node.
 
 ## The front page
@@ -178,6 +205,7 @@ to the console's port.
   reach the owner's session. On their own ports they're two origins, and the console's session cookie is taken off
   every request to an app's pages anyway.
 - **Kept** in `/persist/console/front`, written durably, and read at start. Choosing it is an owner's, and audited.
+- `/_patai/` at the address is the node's whatever is in front: the sign-in page and each person's own API.
 - The app's pages stay on their own port too, such as Chat's 8443.
 - Scripts that call the console's API use its port, `https://<name>.local:9443/api/v1/…`, which works whatever is in
   front.

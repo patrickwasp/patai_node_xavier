@@ -17,7 +17,8 @@ behind them. Two apps can share a service, which runs once. The recipes and mani
 | `services` | Services it runs whatever its APIs |
 | `key` | For an app that reaches its APIs with a key of its own: the variable its `services` get it as. Its APIs are then its own, reached only through the gateway for apps, and owners' keys can't use them |
 | `secrets` | Secrets the node makes for the app, passed to its `services` by variable, such as its database's password |
-| `ui` | Its own web pages: the `port` the console serves them on, from one of its `service`s, and `routes` sending the paths under a prefix to another, such as `/api/` to its server, so a browser sees one origin. People sign in with the app's own accounts |
+| `ui` | Its own web pages: the `port` the console serves them on, from one of its `service`s, `routes` sending the paths under a prefix to another, such as `/api/` to its server, so a browser sees one origin, and the `cookies` it sets, the only ones it's sent |
+| `people` | How its people sign in: `sign_in: "node"`, the node's account and the proxy's assertion on every request, and the paths `open` to anyone, such as its health check (People, below) |
 
 `workloads/<service>/manifest.json`:
 
@@ -630,6 +631,27 @@ knows that only from what it sent each slot, kept in memory, so after the consol
 again once. The agentic API calls llama-server itself, so its requests take whichever slot llama-server picks. An app's
 sessions at once are its requests at once: each needs its own cache for its whole context, so it's the memory that
 decides how many, and with Gemma 4 26B and both apps on that's 2 of 64k.
+
+## People
+
+An app with people signs them in to the node (patai_docs `notes/people.md`). For one whose manifest has `people.sign_in`
+`node`, the console's proxy:
+
+- signs a person in by the node's cookie or a phone's token, sends a page to `/_patai/sign-in/` and back and anything
+  else `401 signed-out`, and serves its `open` paths to anyone;
+- refuses someone without the app, "You don't have Chat." and `403 no-app`, and a change carrying the node's cookie from
+  another origin, each in the trail;
+- sends each request on with `X-Patai-Person`, a JWT, ES256, for that app (`aud`) and 60 seconds, with the person's id
+  (`sub`), `preferred_username`, `name`, `role` and the session's short id (`sid`), signed with a key the node makes in
+  `/persist/console/people-key.pem`; a browser's own `X-Patai-Person` is taken off;
+- takes off the node's cookie, a phone's token and every cookie the app doesn't name in `ui.cookies`, as a browser sends
+  an app the cookies of every port of its name;
+- closes what's open on a session, a stream, a WebSocket, a download, when it ends or its person loses the app.
+
+On the gateway for apps, with the app's key: `GET /keys`, the JSON Web Key Set to check assertions with; `GET /people`,
+those who have the app, and `/people/{id}`, one with `has_app`, or `404` for someone the node doesn't know; and
+`GET /people/events`, server-sent events `added`, `changed`, `got_app`, `lost_app` and `removed`. An app deletes someone's
+data on `removed`, or on a `404` when it checks those it knows at start, never because a list came back short.
 
 ## The Chat app
 
