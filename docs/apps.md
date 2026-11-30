@@ -655,8 +655,8 @@ data on `removed`, or on a `404` when it checks those it knows at start, never b
 
 ## The Chat app
 
-`apps/chat`: [patai_chat](https://github.com/patrickwasp/patai_chat), patai's own chat app, for each person with an
-account, on 8443. One image, `patai-chat`, holds both of its services: `chat-server`, the API at `/api/v1` with
+`apps/chat`: [patai_chat](https://github.com/patrickwasp/patai_chat), patai's own chat app, for each person on the
+node who has it, on 8443. One image, `patai-chat`, holds both of its services: `chat-server`, the API at `/api/v1` with
 people, sessions, chats and answers, and `chat-web`, the web app's pages. `chat-postgres` is Postgres 18 with
 pgvector 0.8.7, `patai-postgres`, with a database of its own. Open WebUI was the Chat app until 2026-11-17.
 
@@ -677,8 +677,8 @@ app's key reaches only these, through the gateway for apps.
   are first-party and the event stream and WebSockets pass through. On 8443, and at the unit's address when the owner
   puts Chat in front (`console.md`, The front page); owners then find the console on 9443, linked from Chat's menu. The server takes the name the console was reached
   by, which the console has checked, and its port is on loopback.
-- **The owner's account** is a username and a password, asked for when the app is first turned on and given once. The
-  owner adds everyone else in the app.
+- **Its people** are the node's (People, above): the proxy signs them in and sends each request on with their
+  assertion, and Chat keeps what's theirs by the node's id for them, deleting it when the node says they're removed.
 - **Isolation:** each runs as a user of its own on a read-only image. `chat-server` and `chat-postgres` share the
   network `patai-chat`, which is internal, and `chat-web` has only its own: the browser calls the API, not the pages'
   server. Only `chat-server` goes out, through `patai-web` (The internet).
