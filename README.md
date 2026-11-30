@@ -7,7 +7,7 @@ optional client of the node's API.
 
 | | |
 | --- | --- |
-| Software | Jetson Linux **R35.6.2** (JetPack 5.1.5, the last release for Xavier) and **CTI-L4T AGX-35.6.2-V001** |
+| Software | Jetson Linux **R35.6.2** (JetPack 5.1.5) and **CTI-L4T AGX-35.6.2-V001**, CTI's newest; NVIDIA's newest for Xavier is R35.7 |
 | Board config | `cti/xavier/rogue/base` |
 | Storage | 32 GB eMMC on the module (the OS, A/B); an NVMe in an M.2 M-key slot (`/data`: apps, models) |
 | Login | `admin`, SSH key only, given at provisioning or on the console's Access page |

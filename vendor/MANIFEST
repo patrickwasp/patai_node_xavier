@@ -4,7 +4,8 @@
 #
 # sha256                                                            path                                                          url
 
-# NVIDIA Jetson Linux R35.6.2 (JetPack 5.1.5), the last release for Jetson AGX Xavier.
+# NVIDIA Jetson Linux R35.6.2 (JetPack 5.1.5), the newest Connect Tech's Rogue BSP supports. NVIDIA's newest for
+# AGX Xavier is R35.7 (JetPack 5.1.8).
 # Listed on https://developer.nvidia.com/embedded/jetson-linux-r3562
 bbe751b411e137e6f1c22b86959c048525eba527d26fe92e0b9d3e163a1b4938  nvidia/l4t-r35.6.2/Jetson_Linux_R35.6.2_aarch64.tbz2                     https://developer.download.nvidia.com/embedded/L4T/r35_Release_v6.2/release/Jetson_Linux_R35.6.2_aarch64.tbz2
 dc635a20ef4558839d90c7675b563c7c9d473c9cc13fba925355f63e03ffa16c  cache/nvidia/l4t-r35.6.2/Tegra_Linux_Sample-Root-Filesystem_R35.6.2_aarch64.tbz2 https://developer.download.nvidia.com/embedded/L4T/r35_Release_v6.2/Tegra_Linux_Sample-Root-Filesystem_R35.6.2_aarch64.tbz2

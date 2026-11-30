@@ -6,8 +6,10 @@ optional client of the node's own API.
 
 ## Constraints that shape everything
 
-- **The Xavier ends at JetPack 5.1.5, Jetson Linux R35.6.2.** CUDA 11.4, a Volta GPU (`sm_72`), 32 GB of memory
-  shared by the CPU and GPU. The BSP is frozen, so the bootloader rarely if ever changes.
+- **The Xavier runs JetPack 5.1.5, Jetson Linux R35.6.2, the newest Connect Tech supports.** NVIDIA has since
+  released R35.6.4 and R35.7 (JetPack 5.1.8) for AGX Xavier too, and R35.7's UEFI fixes the variable store that fills
+  (`updates.md`, The UEFI variable store), but CTI's BSP and UEFI build are still 35.6.2. CUDA 11.4, a Volta GPU
+  (`sm_72`), 32 GB of memory shared by the CPU and GPU. The 35 line is near its end, so the bootloader rarely changes.
 - **Connect Tech's Rogue support is an overlay on NVIDIA's Ubuntu 20.04 L4T.** NVIDIA's flashing tools run only on an
   x86-64 Ubuntu 18.04 or 20.04 host, so everything that touches a board runs in this repo's 20.04 image.
 - **Power:** a node runs at MAXN unless its owner keeps another mode. Under combined load that needs 15 V or more on P6
