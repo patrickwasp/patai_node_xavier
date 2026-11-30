@@ -157,10 +157,11 @@ func TestASetUpCodeSignsAPhoneInToChooseAPassword(t *testing.T) {
 	var paired struct {
 		Token              string
 		MustChangePassword bool `json:"must_change_password"`
+		Setup              bool
 	}
 	json.Unmarshal(w.Body.Bytes(), &paired)
-	if !paired.MustChangePassword {
-		t.Fatal("a set-up code has them choose a password")
+	if !paired.MustChangePassword || !paired.Setup || u2(out.Setup.URL).Get("setup") != "1" {
+		t.Fatal("a set-up code says so, in its link and its answer, and has them choose a password")
 	}
 	want(t, r.do("POST", "/_patai/api/password", map[string]string{"password": "their own password"}, opts{bearer: paired.Token, noOrigin: true}), 204)
 	want(t, r.do("POST", "/api/v1/session", map[string]string{"name": "sam", "password": "their own password"}, opts{}), 200)
@@ -338,4 +339,37 @@ func TestTheTrailHoldsNoSecret(t *testing.T) {
 	if len(mine) < 3 {
 		t.Fatalf("%+v", mine)
 	}
+}
+
+func u2(link string) url.Values {
+	u, _ := url.Parse(link)
+	return u.Query()
+}
+
+// A phone signing an owner in for the first time gets no recovery codes, which its app wouldn't show: the owner's first
+// sign-in in a browser does. A phone signs its person out everywhere else, keeping itself.
+func TestPhonesGetNoRecoveryCodesAndSignOutOthers(t *testing.T) {
+	r := newRig(t)
+	owner, _ := r.claim()
+	w := r.do("POST", "/api/v1/people", map[string]any{"username": "bo", "name": "Bo", "role": "owner", "apps": []string{},
+		"current_password": password}, opts{cookie: owner})
+	var made struct{ Password string }
+	json.Unmarshal(w.Body.Bytes(), &made)
+	w = r.do("POST", "/_patai/api/sign-in", map[string]string{"username": "bo", "password": made.Password}, opts{noOrigin: true})
+	want(t, w, 200)
+	if strings.Contains(w.Body.String(), "recovery_codes\"") {
+		t.Fatal(w.Body.String())
+	}
+	var phone struct{ Token string }
+	json.Unmarshal(w.Body.Bytes(), &phone)
+	want(t, r.do("POST", "/_patai/api/password", map[string]string{"current": made.Password, "password": password},
+		opts{bearer: phone.Token, noOrigin: true}), 204)
+	w = r.do("POST", "/_patai/api/sign-in", map[string]string{"username": "bo", "password": password}, opts{})
+	if !strings.Contains(w.Body.String(), `"recovery_codes":[`) {
+		t.Fatal(w.Body.String())
+	}
+	browser := cookieOf(t, w)
+	want(t, r.do("DELETE", "/_patai/api/devices?others=true", nil, opts{bearer: phone.Token, noOrigin: true}), 204)
+	want(t, r.do("GET", "/_patai/api/me", nil, opts{bearer: phone.Token, noOrigin: true}), 200)
+	want(t, r.do("GET", "/_patai/api/me", nil, opts{cookie: browser}), 401)
 }

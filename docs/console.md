@@ -175,7 +175,11 @@ are patai_docs `notes/people.md` (agreed 2026-11-30).
   their activity. On an app's origin a cookie only signs in, signs out, says who's signed in and sets a password with
   the current one; the rest takes the console's origin, or a phone's token.
 - **Connect phone and set-up codes**: 128 bits, kept hashed in memory only, good once for 5 minutes, 10 tries a minute
-  from an address. A set-up code resets the person's password and signs them out everywhere first.
+  from an address. A set-up code resets the person's password and signs them out everywhere first; its link carries
+  `setup=1` and the pair answer `"setup": true`. The pair body's `device_name` is ignored: Devices names a device by its
+  User-Agent. `DELETE /_patai/api/devices?others=true` signs out every device but the one asking.
+- **Recovery codes** are made at an owner's first sign-in in a browser, which the sign-in page shows once; a phone's
+  sign-in makes none.
 - **API tokens.** Random, shown once, stored hashed, scoped, with an expiry. `audit` reads what `viewer` does and the
   audit trail and people's devices, for an owner's programs and agents, and runs out in 90 days unless set.
 - **The audit trail**: what owners change, kept to its newest 20,000, and account events, 90 days, swept daily: sign-ins

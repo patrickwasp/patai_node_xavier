@@ -94,7 +94,7 @@ func (s *Server) newCode(r *http.Request, p store.Person, setup bool) (map[strin
 	s.codes.theirs[p.ID] = key
 	s.codes.mu.Unlock()
 	s.noteRunOut(gone)
-	return map[string]string{"url": connectURL(plain, "https://"+r.Host, p.Name, info),
+	return map[string]string{"url": connectURL(plain, "https://"+r.Host, p.Name, setup, info),
 		"expires_at": expires.UTC().Format(time.RFC3339)}, nil
 }
 
@@ -174,11 +174,14 @@ func origin(address string) string {
 }
 
 // connectURL is patai://connect, for the QR: the format's version, the node's id and name, the person's name to show,
-// the code, its keys' pins, and each origin to try, the page's own first. A query may hold ":" and "/" as they are,
-// which keeps the QR less dense.
-func connectURL(plain, page, person string, info nodeDetails) string {
-	pairs := [][2]string{{"v", "1"}, {"id", info.ID}, {"name", info.Name}, {"user", person}, {"code", plain},
-		{"pin", info.Keys["unit"]}}
+// setup=1 for a set-up code, the code, its keys' pins, and each origin to try, the page's own first. A query may hold
+// ":" and "/" as they are, which keeps the QR less dense.
+func connectURL(plain, page, person string, setup bool, info nodeDetails) string {
+	pairs := [][2]string{{"v", "1"}, {"id", info.ID}, {"name", info.Name}, {"user", person}}
+	if setup {
+		pairs = append(pairs, [2]string{"setup", "1"})
+	}
+	pairs = append(pairs, [2]string{"code", plain}, [2]string{"pin", info.Keys["unit"]})
 	if key := info.Keys["node"]; key != "" {
 		pairs = append(pairs, [2]string{"key", key})
 	}

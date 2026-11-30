@@ -149,10 +149,15 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request, body signInBody,
 }
 
 // signedIn answers a sign-in: who it is, whether they must choose a password, and an owner's recovery codes the first
-// time they sign in as one, shown once. A phone gets its token.
-func (s *Server) signedIn(w http.ResponseWriter, p store.Person, token string) {
+// time they sign in as one in a browser, shown once by the sign-in page. A phone gets its token and no codes: its app
+// doesn't show them, so they wait for the owner's first sign-in in a browser. setup says a set-up code signed the
+// phone in, so its app asks for a password with no current one.
+func (s *Server) signedIn(w http.ResponseWriter, p store.Person, token string, setup bool) {
 	out := map[string]any{"person": p, "must_change_password": p.MustChange}
-	if p.Role == store.RoleOwner && !s.Store.HadRecoveryCodes(p.UID) {
+	if setup {
+		out["setup"] = true
+	}
+	if token == "" && p.Role == store.RoleOwner && !s.Store.HadRecoveryCodes(p.UID) {
 		plain, hashes := newRecoveryCodes()
 		if err := s.Store.SetRecoveryCodes(p.ID, hashes); err == nil && s.Store.MarkRecoveryCodes(p.UID) == nil {
 			out["recovery_codes"] = plain
@@ -181,7 +186,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		s.failStore(w, err)
 		return
 	}
-	s.signedIn(w, p, "")
+	s.signedIn(w, p, "", false)
 }
 
 // runNode is an owner typing their password to run the node from a session they signed in to earlier, as in an app.

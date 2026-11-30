@@ -122,7 +122,7 @@ func (s *Server) signInHere(w http.ResponseWriter, r *http.Request) {
 	if kind == kindBrowser {
 		token = ""
 	}
-	s.signedIn(w, p, token)
+	s.signedIn(w, p, token, false)
 }
 
 // pair trades a Connect phone or set-up code for a phone's session, as its person.
@@ -164,7 +164,7 @@ func (s *Server) pair(w http.ResponseWriter, r *http.Request) {
 		s.failStore(w, err)
 		return
 	}
-	s.signedIn(w, p, token)
+	s.signedIn(w, p, token, cd.setup)
 }
 
 func (s *Server) signOutHere(w http.ResponseWriter, r *http.Request, p *Principal) {
@@ -294,18 +294,26 @@ func (s *Server) signOutOwnDevice(w http.ResponseWriter, r *http.Request, p *Pri
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// signOutEverywhere ends every session of the person's, this one too.
+// signOutEverywhere ends every session of the person's, this one too, or with ?others=true every one but this, which a
+// phone uses, as a 401 of its own making would look like any other.
 func (s *Server) signOutEverywhere(w http.ResponseWriter, r *http.Request, p *Principal) {
+	others := r.URL.Query().Get("others") == "true"
+	keep, target := "", "everywhere"
+	if others {
+		keep, target = p.Session, "everywhere else"
+	}
 	a := s.accountEntry(r)
-	a.Actor, a.Person, a.Action, a.Target, a.Device, a.Session, a.Result = p.Actor(), p.UID, "sign-out", "everywhere",
+	a.Actor, a.Person, a.Action, a.Target, a.Device, a.Session, a.Result = p.Actor(), p.UID, "sign-out", target,
 		p.Device, store.ShortID(p.Session), "ok"
-	ended, err := s.Store.EndSessionsOf(p.UserID, "", a)
+	ended, err := s.Store.EndSessionsOf(p.UserID, keep, a)
 	if err != nil {
 		s.failStore(w, err)
 		return
 	}
 	s.signins.ended(ended...)
-	clearSession(w)
+	if !others {
+		clearSession(w)
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
