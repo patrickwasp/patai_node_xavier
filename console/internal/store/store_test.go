@@ -113,6 +113,40 @@ func TestAuditIsBounded(t *testing.T) {
 	}
 }
 
+func TestRepeatedRefusalsAreCountedAndBounded(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	refusal := Audit{Kind: KindAccount, Action: "sign-in", Result: "wrong password", Source: "203.0.113.9", Person: "p"}
+	for range 5 {
+		s.AddAudit(refusal)
+	}
+	other := refusal
+	other.Source = "203.0.113.10"
+	s.AddAudit(other)
+	list, _ := s.Audits(AuditFilter{Kind: KindAccount})
+	if len(list) != 2 || list[1].Count != 5 || list[0].Count != 1 {
+		t.Fatalf("%+v", list)
+	}
+	// Past the cap, the oldest refusals go first.
+	tx, _ := s.db.Begin()
+	for i := range refusalMax + 10 {
+		tx.Exec(`INSERT INTO trail (boot_id, at, kind, actor, origin, source, way, action, target, person, device, session,
+			app, result) VALUES ('b', ?, 'account', '', '', ?, '', 'sign-in', '', '', '', '', '', 'unknown name')`, now(), strconv.Itoa(i))
+	}
+	tx.Commit()
+	if err := s.PruneTrail(time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	var refused int
+	s.db.QueryRow(`SELECT count(*) FROM trail WHERE kind = 'account' AND result != 'ok'`).Scan(&refused)
+	if refused != refusalMax {
+		t.Fatalf("%d refusals kept", refused)
+	}
+}
+
 func TestSnapshot(t *testing.T) {
 	dir := t.TempDir()
 	s, err := Open(dir)

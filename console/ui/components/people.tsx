@@ -17,8 +17,8 @@ import { Label } from "@/components/ui/label"
 import { api, FormError, plainError } from "@/lib/api"
 import { when } from "@/lib/format"
 import { field, useLoad } from "@/lib/hooks"
-import { roleLabel, ROLES, wayLabel } from "@/lib/labels"
-import type { AppRef, Code, Device, Me, Person } from "@/lib/types"
+import { auditAction, roleLabel, ROLES, wayLabel } from "@/lib/labels"
+import type { AppRef, AuditEntry, Code, Device, Me, Person } from "@/lib/types"
 
 // People on the node (patai_docs notes/people.md): each person's own Account, and an owner's People page. Words are
 // short; how it works is in the docs.
@@ -215,7 +215,7 @@ export function Account() {
           </Button>
         }
       >
-        <Muted>Owners can see your devices and sign-ins.</Muted>
+        <Muted>Owners can see your devices, sign-ins and the addresses they came from.</Muted>
         <ErrorNote>{list.error}</ErrorNote>
         {list.data && (
           <DataTable
@@ -230,6 +230,8 @@ export function Account() {
           />
         )}
       </Panel>
+
+      <Activity />
 
       <FormDialog
         open={renaming}
@@ -280,6 +282,52 @@ export function Account() {
         }}
       />
     </>
+  )
+}
+
+const entries = columnsOf<AuditEntry>()
+const ACTIVITY = entries.columns([
+  entries.accessor((e) => when(e.at) ?? "No date", {
+    id: "at",
+    header: "When",
+    sortFn: (a, b) => a.original.seq - b.original.seq,
+    meta: { className: "text-xs text-muted-foreground" },
+  }),
+  entries.accessor((e) => auditAction(e.action, e.result !== "ok"), { id: "action", header: "What", meta: { facet: {} } }),
+  entries.accessor((e) => (e.actor_name && e.actor !== `person:${e.person}` ? e.actor_name : ""), { id: "by", header: "By" }),
+  entries.accessor("device", { header: "Device" }),
+  entries.accessor((e) => (e.way ? `${e.source} · ${wayLabel(e.way)}` : e.source), {
+    id: "source",
+    header: "From",
+    meta: { className: "font-mono text-xs" },
+  }),
+  entries.accessor((e) => (e.result === "ok" ? "Ok" : e.result) + (e.count > 1 ? ` ×${e.count}` : ""), {
+    id: "result",
+    header: "Result",
+    meta: { facet: {} },
+  }),
+])
+
+/** What the trail holds about the person: what owners see of them. */
+function Activity() {
+  const list = useLoad<AuditEntry[]>("/_patai/api/activity")
+  return (
+    <Panel title="Activity">
+      <Muted>Kept 90 days.</Muted>
+      <ErrorNote>{list.error}</ErrorNote>
+      {list.data && (
+        <DataTable
+          id="my-activity"
+          label="Activity"
+          data={list.data}
+          columns={ACTIVITY}
+          rowId={(e) => String(e.seq)}
+          empty="Nothing yet."
+          sort={[{ id: "at", desc: true }]}
+          pageSize={10}
+        />
+      )}
+    </Panel>
   )
 }
 

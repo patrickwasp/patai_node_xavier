@@ -332,6 +332,10 @@ func (s *Server) createToken(w http.ResponseWriter, r *http.Request, p *Principa
 		return
 	}
 	t := store.Token{Name: body.Name, Scope: body.Scope, CreatedBy: p.Name}
+	// An audit token reads everyone's sign-ins, devices and addresses, so it runs out unless an owner says otherwise.
+	if body.Scope == scopeAudit && body.ExpiresDays == 0 {
+		body.ExpiresDays = 90
+	}
 	if body.ExpiresDays > 0 {
 		at := time.Now().UTC().Add(time.Duration(body.ExpiresDays) * 24 * time.Hour).Format(time.RFC3339)
 		t.ExpiresAt = &at

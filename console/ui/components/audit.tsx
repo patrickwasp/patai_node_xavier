@@ -36,7 +36,7 @@ const AUDIT = audit.columns([
   audit.accessor("target", { header: "On", meta: { className: "font-mono text-xs whitespace-normal wrap-anywhere" } }),
   audit.accessor("app", { header: "App", meta: { facet: {} } }),
   audit.accessor("device", { header: "Device", meta: { facet: {} } }),
-  audit.accessor((entry) => capitalise(entry.result), {
+  audit.accessor((entry) => capitalise(entry.result) + (entry.count > 1 ? ` ×${entry.count}` : ""), {
     id: "result",
     header: "Result",
     meta: { facet: {} },

@@ -384,6 +384,8 @@ export type AuditEntry = {
   session: string
   app: string
   result: string
+  /** A refusal repeated from one address within a minute is one entry. */
+  count: number
 }
 
 export type NetworkSetting = {

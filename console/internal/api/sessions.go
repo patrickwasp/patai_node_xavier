@@ -187,6 +187,7 @@ func (s *Server) KeepSessions(ctx context.Context) {
 			sweep := time.NewTicker(sweepHeld)
 			defer flush.Stop()
 			defer sweep.Stop()
+			var pruned time.Time
 			for {
 				select {
 				case <-ctx.Done():
@@ -194,6 +195,14 @@ func (s *Server) KeepSessions(ctx context.Context) {
 					return
 				case <-flush.C:
 					s.flushSessions()
+					// The trail's 90 days, at least daily, so they hold on a quiet node too.
+					if time.Since(pruned) > 24*time.Hour && s.clockTrustedCtx(ctx) {
+						if err := s.Store.PruneTrail(time.Now()); err != nil {
+							log.Printf("trail: %v", err)
+						} else {
+							pruned = time.Now()
+						}
+					}
 					if s.clockTrustedCtx(ctx) {
 						if ended, err := s.Store.EndStaleSessions(time.Now(), s.BootID); err != nil {
 							log.Printf("sessions: %v", err)

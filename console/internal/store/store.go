@@ -32,8 +32,15 @@ const maxPages = 16384
 // Roughly 4 MB of what owners change on the node, and what's dropped first when space runs short.
 const auditKeep = 20000
 
-// How long the trail keeps account events, which carry a device and an address (patai_docs notes/people.md, 10).
-const accountKeep = 90 * 24 * time.Hour
+// How long the trail keeps account events, which carry a device and an address (patai_docs notes/people.md, 10), and
+// how many at most: refusals come from anywhere once a node has a public name, so they're bounded by number too, and go
+// first when space runs short.
+const (
+	accountKeep  = 90 * 24 * time.Hour
+	accountMax   = 50000
+	refusalMax   = 10000
+	repeatWindow = time.Minute
+)
 
 var (
 	ErrIncompatible = errors.New("state format not readable by this release")
@@ -147,7 +154,8 @@ CREATE TABLE IF NOT EXISTS trail (
 	device TEXT NOT NULL,
 	session TEXT NOT NULL,
 	app TEXT NOT NULL,
-	result TEXT NOT NULL
+	result TEXT NOT NULL,
+	count INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS trail_kind ON trail (kind, seq);
 CREATE INDEX IF NOT EXISTS trail_person ON trail (person, seq);
@@ -301,6 +309,8 @@ type Audit struct {
 	Session string `json:"session"` // a short id, never the session's secret
 	App     string `json:"app"`
 	Result  string `json:"result"`
+	// Count is how many times it happened: a refusal repeated from one address within a minute is one entry.
+	Count int `json:"count"`
 
 	// Filled by the list from People: whom Actor and Person name now.
 	ActorName  string `json:"actor_name,omitempty"`
@@ -317,6 +327,20 @@ func addAudit(tx *sql.Tx, a Audit) error {
 	if a.Kind == "" {
 		a.Kind = KindNode
 	}
+	// A refusal repeated from the same address, for the same reason and person, within a minute is counted on the entry
+	// it repeats rather than written again.
+	if a.Kind == KindAccount && a.Result != "ok" {
+		since := time.Now().UTC().Add(-repeatWindow).Format(time.RFC3339)
+		res, err := tx.Exec(`UPDATE trail SET count = count + 1 WHERE seq = (SELECT seq FROM trail WHERE kind = ? AND
+			action = ? AND result = ? AND source = ? AND person = ? AND app = ? AND at >= ? ORDER BY seq DESC LIMIT 1)`,
+			a.Kind, a.Action, a.Result, a.Source, a.Person, a.App, since)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n > 0 {
+			return nil
+		}
+	}
 	res, err := tx.Exec(`INSERT INTO trail (boot_id, at, kind, actor, origin, source, way, action, target, person, device,
 		session, app, result) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, a.BootID, now(), a.Kind, a.Actor, a.Origin,
 		a.Source, a.Way, a.Action, a.Target, a.Person, a.Device, a.Session, a.App, a.Result)
@@ -330,19 +354,38 @@ func addAudit(tx *sql.Tx, a Audit) error {
 	if seq%500 != 0 {
 		return nil
 	}
-	// What owners change keeps its newest entries; account events, which carry devices and addresses, go after 90 days,
-	// by the clock unless it's behind the newest entry, which says it was set back.
+	return pruneTrail(tx, time.Now())
+}
+
+// pruneTrail keeps what owners change to its newest entries, and account events to 90 days and a number, refusals
+// first. The 90 days go by the clock unless it's behind the newest entry, which says it was set back.
+func pruneTrail(tx *sql.Tx, at time.Time) error {
 	if _, err := tx.Exec(`DELETE FROM trail WHERE kind = ? AND seq <= (SELECT COALESCE(MAX(seq), 0) FROM trail
 		WHERE kind = ?) - ?`, KindNode, KindNode, auditKeep); err != nil {
 		return err
 	}
+	for _, cap := range []struct {
+		where string
+		keep  int
+	}{{"kind = 'account' AND result != 'ok'", refusalMax}, {"kind = 'account'", accountMax}} {
+		if _, err := tx.Exec(`DELETE FROM trail WHERE `+cap.where+` AND seq < (SELECT COALESCE(MIN(seq), 0) FROM
+			(SELECT seq FROM trail WHERE `+cap.where+` ORDER BY seq DESC LIMIT ?))`, cap.keep); err != nil {
+			return err
+		}
+	}
 	var newest string
 	tx.QueryRow(`SELECT COALESCE(MAX(at), '') FROM trail`).Scan(&newest)
-	cutoff := time.Now().UTC().Add(-accountKeep).Format(time.RFC3339)
-	if newest <= now() {
-		_, err = tx.Exec(`DELETE FROM trail WHERE kind = ? AND at < ?`, KindAccount, cutoff)
+	stamp := at.UTC().Format(time.RFC3339)
+	if newest > stamp {
+		return nil
 	}
+	_, err := tx.Exec(`DELETE FROM trail WHERE kind = ? AND at < ?`, KindAccount, at.UTC().Add(-accountKeep).Format(time.RFC3339))
 	return err
+}
+
+// PruneTrail runs the trail's limits now, as the console does daily, so 90 days is 90 days on a quiet node too.
+func (s *Store) PruneTrail(at time.Time) error {
+	return s.tx(func(tx *sql.Tx) error { return pruneTrail(tx, at) })
 }
 
 // AddAudit records something that changes nothing else here, such as a refused sign-in.
@@ -398,7 +441,7 @@ func (s *Store) Audits(f AuditFilter) ([]Audit, error) {
 		f.Limit = 200
 	}
 	rows, err := s.db.Query(`SELECT t.seq, t.boot_id, t.at, t.kind, t.actor, t.origin, t.source, t.way, t.action, t.target,
-		t.person, t.device, t.session, t.app, t.result, COALESCE(pa.display_name, ''), COALESCE(pp.display_name, '')
+		t.person, t.device, t.session, t.app, t.result, t.count, COALESCE(pa.display_name, ''), COALESCE(pp.display_name, '')
 		FROM trail t
 		LEFT JOIN people pa ON t.actor = 'person:' || pa.uid
 		LEFT JOIN people pp ON t.person = pp.uid
@@ -411,7 +454,7 @@ func (s *Store) Audits(f AuditFilter) ([]Audit, error) {
 	for rows.Next() {
 		var a Audit
 		if err := rows.Scan(&a.Seq, &a.BootID, &a.At, &a.Kind, &a.Actor, &a.Origin, &a.Source, &a.Way, &a.Action, &a.Target,
-			&a.Person, &a.Device, &a.Session, &a.App, &a.Result, &a.ActorName, &a.PersonName); err != nil {
+			&a.Person, &a.Device, &a.Session, &a.App, &a.Result, &a.Count, &a.ActorName, &a.PersonName); err != nil {
 			return nil, err
 		}
 		if strings.HasPrefix(a.Actor, "person:") && a.ActorName == "" {

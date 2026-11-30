@@ -8,7 +8,7 @@ export const ROLES = [
 export const SCOPES = [
   { value: "viewer", label: "Viewer", hint: "Reads the node's status." },
   { value: "operator", label: "Operator", hint: "Also starts and stops apps and restarts the node." },
-  { value: "audit", label: "Audit", hint: "Reads the audit trail and people's devices." },
+  { value: "audit", label: "Audit", hint: "Reads everyone's sign-ins, devices and addresses. Runs out in 90 days unless you set days." },
 ]
 
 export function roleLabel(role: string): string {

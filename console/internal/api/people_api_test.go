@@ -279,3 +279,61 @@ func TestHealthSaysTheNodeAndItsRestore(t *testing.T) {
 		t.Fatalf("%+v", h)
 	}
 }
+
+// The trail never holds a password, a code, a token or a name typed that isn't anyone's.
+func TestTheTrailHoldsNoSecret(t *testing.T) {
+	r := newRig(t)
+	owner, codes := r.claim()
+	secrets := append([]string{password, testCode, "mistyped-secret-name"}, codes...)
+	uid := r.person(owner, "sam", "member", "ai-api")
+	phone := r.signInPhone("sam", password)
+	secrets = append(secrets, phone)
+	r.do("POST", "/_patai/api/sign-in", map[string]string{"username": "mistyped-secret-name", "password": "x"}, opts{})
+	w := r.do("POST", "/api/v1/people/"+uid+"/password", map[string]string{"current_password": password}, opts{cookie: owner})
+	var reset struct{ Password string }
+	json.Unmarshal(w.Body.Bytes(), &reset)
+	secrets = append(secrets, reset.Password)
+	w = r.do("POST", "/api/v1/people/"+uid+"/setup-code", map[string]string{"current_password": password}, opts{cookie: owner})
+	var setup struct{ Setup struct{ URL string } }
+	json.Unmarshal(w.Body.Bytes(), &setup)
+	code := codeOf(t, setup.Setup.URL)
+	secrets = append(secrets, code)
+	w = r.do("POST", "/_patai/api/pair", map[string]string{"code": code}, opts{noOrigin: true})
+	var paired struct{ Token string }
+	json.Unmarshal(w.Body.Bytes(), &paired)
+	secrets = append(secrets, paired.Token)
+	audit := r.token(owner, "watcher", "audit")
+	secrets = append(secrets, audit)
+	r.do("GET", "/api/v1/audit", nil, opts{bearer: audit, noOrigin: true})
+	list, _ := r.s.Store.Audits(store.AuditFilter{Limit: 1000})
+	if len(list) < 10 {
+		t.Fatalf("only %d entries", len(list))
+	}
+	data, _ := json.Marshal(list)
+	for _, secret := range secrets {
+		if secret != "" && strings.Contains(string(data), secret) {
+			t.Fatalf("the trail holds %q", secret)
+		}
+	}
+	// An audit token runs out unless an owner says otherwise.
+	tokens, _ := r.s.Store.Tokens()
+	for _, tk := range tokens {
+		if tk.Scope == "audit" && tk.ExpiresAt == nil {
+			t.Fatal("an audit token with no expiry")
+		}
+	}
+	// Each person sees what the trail holds about them.
+	want(t, r.do("POST", "/_patai/api/password", map[string]string{"password": "sams own password"}, opts{bearer: paired.Token, noOrigin: true}), 204)
+	w = r.do("GET", "/_patai/api/activity", nil, opts{bearer: paired.Token, noOrigin: true})
+	want(t, w, 200)
+	var mine []store.Audit
+	json.Unmarshal(w.Body.Bytes(), &mine)
+	for _, a := range mine {
+		if a.Person != uid {
+			t.Fatalf("someone else's entry: %+v", a)
+		}
+	}
+	if len(mine) < 3 {
+		t.Fatalf("%+v", mine)
+	}
+}

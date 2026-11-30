@@ -40,6 +40,7 @@ func (s *Server) personal(console bool) http.Handler {
 	mux.HandleFunc("DELETE /_patai/api/devices", own(s.signOutEverywhere))
 	mux.HandleFunc("DELETE /_patai/api/devices/{id}", own(s.signOutOwnDevice))
 	mux.HandleFunc("POST /_patai/api/connect", own(s.connectPhone))
+	mux.HandleFunc("GET /_patai/api/activity", own(s.ownActivity))
 	mux.HandleFunc("/_patai/", func(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusNotFound, "not-found", "no such route")
 	})
@@ -325,4 +326,16 @@ func (s *Server) connectPhone(w http.ResponseWriter, r *http.Request, p *Princip
 		p.Device, store.ShortID(p.Session), "ok"
 	s.Store.AddAudit(a)
 	writeJSON(w, http.StatusCreated, code)
+}
+
+// ownActivity is what the trail holds about the person, so they see what owners see about them: their sign-ins,
+// refusals on their name, sign-outs, resets and codes.
+func (s *Server) ownActivity(w http.ResponseWriter, r *http.Request, p *Principal) {
+	f := auditFilter(r)
+	list, err := s.Store.Audits(store.AuditFilter{Kind: store.KindAccount, Person: p.UID, Before: f.Before, Limit: f.Limit})
+	if err != nil {
+		s.failStore(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, list)
 }
