@@ -1,0 +1,14 @@
+# UEFI's own reclaim fails on this firmware, so its variable store would fill and slot switches stop
+# (docs/updates.md, The UEFI variable store). Nothing depends on this, so it can't hold up a boot.
+[Unit]
+Description=Compact the UEFI variable store when it runs short
+# After the rollback report, which says whether a full store kept a switch from happening.
+After=persist.mount l4t-rootfs-validation-config.service patai-rollback-report.service
+ConditionPathIsMountPoint=/persist
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/patai-uefi-vars compact
+
+[Install]
+WantedBy=multi-user.target

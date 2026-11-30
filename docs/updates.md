@@ -14,6 +14,8 @@ releases are signed and offered.
   while still **exiting 0**. As NVIDIA's OTA tool does, a switch writes files named `<variable>-<guid>` to
   `EFI/NVDA/Variables` on the ESP, which UEFI imports at the next boot and deletes. The first 4 bytes are the
   attributes (7); a file with nothing after them deletes the variable.
+- **UEFI's variable store fills, because its reclaim always fails.** Full, it can't take `BootChainFwNext`, so a
+  switch silently doesn't happen. `patai-uefi-vars` does reclaim's job from Linux (The UEFI variable store).
 - **A finished switch blocks the next one.** `BootChainFwStatus` stays set after a switch, and UEFI drops any new
   `BootChainFwNext` while it exists, so each switch queues its deletion too.
 - **Boot validation**: `l4t-rootfs-validation-config.service` runs `/usr/sbin/user_rootfs_validation.sh` at every
@@ -40,6 +42,43 @@ running and the new one never activated, since RAUC activates a slot only after 
 
 A destroyed filesystem drops the initrd to a 30 s prompt on the serial console before it reboots, so a keypress
 there stops the rollback. With both slots bad there's no recovery image, and the node needs a factory flash.
+
+## The UEFI variable store
+
+UEFI keeps its variables in the `uefi_variables` partition (128 KiB) as a log: a change appends a record and marks
+the old one deleted, and reclaim should rewrite the store with only the live records when it runs short. On CTI's UEFI
+(NVIDIA's r35.6.2 with CTI's changes) reclaim never succeeds. NVIDIA's eMMC `FvbDxe` passes the whole store to one
+block write, which stops at the first 512-byte boundary and fails, so nothing is reclaimed, and once the store is
+nearly full every boot prints `ASSERT [VariableRuntimeDxe] ... Variable.c(3264)` (reclaim's result, at ReadyToBoot).
+NVIDIA fixed it in edk2-nvidia `ecd18ab3`, in UEFI 202210.9 (Jetson Linux R35.7); CTI's newest BSP is still 35.6.2.
+
+What fills it, from patai-dev's store (2026-11-30: 1,084 records, 45 live, 4 bytes free):
+
+| Each | Records | Bytes |
+|---|---|---|
+| boot | `MTC` (the monotonic counter), `PlatformConfigData` | 308 |
+| switch | `BootChainFwNext` from `tegra-slots`; then UEFI's switch run (`MTC`, `PlatformConfigData`, `BootChainFwPrevious`, `BootChainFwStatus`, `BootChainFwResetCount`) and the first run on the new slot (`MTC`, `BootChainFwStatus`) | 888 |
+
+A flash erases the store, and the first boot leaves 114 KB free, so without reclaim a unit fills after about 370 boots,
+or 128 updates, or some mix: a unit on a daily release with a reboot a day in about three months. patai-dev filled in
+16 days, with 124 switches. Everything but `BootChainFwNext` is the firmware's own. Full, UEFI can't import
+`BootChainFwNext` from the ESP, so it boots the running slot again and RAUC's install looks done. UEFI's own fallback
+from a failed slot writes variables too, so a full store may stop a rollback as well (not tested).
+
+`patai-uefi-vars compact` does what reclaim would, byte for byte, writing the partition from Linux: nothing else
+writes it while Linux runs. The store as it was goes to `/persist/uefi-vars` first, and it writes the records before
+erasing the rest, so a power cut leaves a store UEFI still boots from (edk2 installs its write service even when the
+store needs repair), and the next compaction finishes it. It refuses a store it doesn't recognise.
+
+- `patai-uefi-vars.service` compacts at each boot if fewer than 32 KiB are free, after `patai-rollback-report`.
+- `tegra-slots set-primary` does the same before it queues a switch, and refuses the switch, so the install fails,
+  if fewer than 4 KiB are free after that.
+- `tegra-slots` notes the slot it queued in `/persist/rauc/switch-queued`. At the next boot, `patai-rollback-report`
+  reports a switch that didn't happen to a slot that isn't bad, under the console's "Updates that didn't work".
+- `patai-uefi-vars status` says how full the store is.
+
+The real fix is the firmware: CTI's UEFI with NVIDIA's change, shipped in each slot's `cpu-bootloader` with the
+release. CTI's build differs from NVIDIA's, and isn't public, so it waits on CTI.
 
 ## RAUC setup on the node
 
