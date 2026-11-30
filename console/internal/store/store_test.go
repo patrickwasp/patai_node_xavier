@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"testing"
+	"time"
 )
 
 func TestAFormatThisReleaseCantReadIsTheReleasesFault(t *testing.T) {
@@ -89,21 +90,26 @@ func TestAuditIsBounded(t *testing.T) {
 	}
 	defer s.Close()
 	tx, _ := s.db.Begin()
-	if _, err := tx.Exec(`INSERT INTO audit (seq, boot_id, at, actor, origin, source, action, target, result)
-		VALUES (?, 'b', 't', 'a', 'local', 's', 'x', '', 'ok')`, 1); err != nil {
-		t.Fatal(err)
+	old := time.Now().UTC().Add(-accountKeep - time.Hour).Format(time.RFC3339)
+	for i, row := range []struct{ kind, at string }{{KindNode, now()}, {KindAccount, old}, {KindAccount, now()}} {
+		if _, err := tx.Exec(`INSERT INTO trail (seq, boot_id, at, kind, actor, origin, source, way, action, target, person,
+			device, session, app, result) VALUES (?, 'b', ?, ?, 'a', 'local', 's', '', 'x', '', '', '', '', '', 'ok')`,
+			i+1, row.at, row.kind); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if _, err := tx.Exec(`UPDATE sqlite_sequence SET seq = ? WHERE name = 'audit'`, auditKeep+499); err != nil {
+	if _, err := tx.Exec(`UPDATE sqlite_sequence SET seq = ? WHERE name = 'trail'`, auditKeep+499); err != nil {
 		t.Fatal(err)
 	}
 	tx.Commit()
 	if err := s.AddAudit(Audit{BootID: "b"}); err != nil {
 		t.Fatal(err)
 	}
-	var n int
-	s.db.QueryRow(`SELECT count(*) FROM audit`).Scan(&n)
-	if n != 1 {
-		t.Fatalf("%d rows kept, want 1: the old row should have gone", n)
+	var nodes, accounts int
+	s.db.QueryRow(`SELECT count(*) FROM trail WHERE kind = 'node'`).Scan(&nodes)
+	s.db.QueryRow(`SELECT count(*) FROM trail WHERE kind = 'account'`).Scan(&accounts)
+	if nodes != 1 || accounts != 1 {
+		t.Fatalf("%d node and %d account entries kept, want 1 and 1: the oldest node entry and the account entry past 90 days should have gone", nodes, accounts)
 	}
 }
 
