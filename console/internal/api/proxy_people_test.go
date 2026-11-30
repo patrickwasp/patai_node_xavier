@@ -157,7 +157,7 @@ func TestTheProxySignsPeopleInToAnApp(t *testing.T) {
 	claims := verify(t, r, appKey, req.Header.Get(assertionHeader))
 	ada, _ := r.s.Store.PersonByUsername("ada")
 	if claims["sub"] != ada.UID || claims["aud"] != "chat" || claims["role"] != "owner" || claims["preferred_username"] != "ada" ||
-		claims["iss"] != "patai:"+r.s.NodeID || claims["sid"] == "" {
+		claims["iss"] != "patai:"+r.s.NodeID || claims["sid"] == "" || claims["kind"] != "browser" {
 		t.Fatalf("%v", claims)
 	}
 	if exp := int64(claims["exp"].(float64)); exp-time.Now().Unix() > 61 || exp < time.Now().Unix() {
@@ -196,7 +196,8 @@ func TestAPersonWithoutTheAppGetsNothingOfIt(t *testing.T) {
 	if req.Header.Get("Authorization") != "" {
 		t.Fatal("the phone's token reached the app")
 	}
-	if claims := verify(t, r, appKey, req.Header.Get(assertionHeader)); claims["preferred_username"] != "kim" || claims["role"] != "member" {
+	if claims := verify(t, r, appKey, req.Header.Get(assertionHeader)); claims["preferred_username"] != "kim" || claims["role"] != "member" ||
+		claims["kind"] != "phone" {
 		t.Fatalf("%v", claims)
 	}
 	refused, _ := r.s.Store.Audits(auditFilterOf("refused"))

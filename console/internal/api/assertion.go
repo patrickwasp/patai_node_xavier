@@ -73,7 +73,8 @@ func (s *Server) assertionFor(p *Principal, app string) (string, error) {
 	header, _ := json.Marshal(map[string]string{"alg": "ES256", "typ": "JWT", "kid": kid})
 	claims, _ := json.Marshal(map[string]any{
 		"iss": "patai:" + s.NodeID, "aud": app, "sub": p.UID, "preferred_username": p.Name, "name": p.Display,
-		"role": p.Role, "sid": store.ShortID(p.Session), "iat": now.Unix(), "exp": now.Add(assertionLife).Unix(),
+		"role": p.Role, "sid": store.ShortID(p.Session), "kind": p.SessionKind, "iat": now.Unix(),
+		"exp": now.Add(assertionLife).Unix(),
 	})
 	signing := b64(header) + "." + b64(claims)
 	digest := sha256.Sum256([]byte(signing))

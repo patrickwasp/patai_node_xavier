@@ -642,7 +642,8 @@ An app with people signs them in to the node (patai_docs `notes/people.md`). For
 - refuses someone without the app, "You don't have Chat." and `403 no-app`, and a change carrying the node's cookie from
   another origin, each in the trail;
 - sends each request on with `X-Patai-Person`, a JWT, ES256, for that app (`aud`) and 60 seconds, with the person's id
-  (`sub`), `preferred_username`, `name`, `role` and the session's short id (`sid`), signed with a key the node makes in
+  (`sub`), `preferred_username`, `name`, `role`, the session's short id (`sid`) and whether it's a `browser`'s or a
+  `phone`'s (`kind`), signed with a key the node makes in
   `/persist/console/people-key.pem`; a browser's own `X-Patai-Person` is taken off;
 - takes off the node's cookie, a phone's token and every cookie the app doesn't name in `ui.cookies`, as a browser sends
   an app the cookies of every port of its name;
