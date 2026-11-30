@@ -168,6 +168,9 @@ func TestTheProxySignsPeopleInToAnApp(t *testing.T) {
 	want(t, callApp(h, appReq{method: "POST", path: "/api/v1/chats", cookie: owner, origin: "https://10.0.0.5:9443"}), 403)
 	want(t, callApp(h, appReq{method: "POST", path: "/api/v1/chats", cookie: owner, origin: "https://10.0.0.5:8443"}), 200)
 	<-seen
+	// A WebSocket is a GET any page can open with the cookie: held to the same rule.
+	ws := map[string]string{"Connection": "Upgrade", "Upgrade": "websocket"}
+	want(t, callApp(h, appReq{path: "/api/v1/computer/terminal", cookie: owner, origin: "https://10.0.0.5:9443", extra: ws}), 403)
 }
 
 func TestAPersonWithoutTheAppGetsNothingOfIt(t *testing.T) {

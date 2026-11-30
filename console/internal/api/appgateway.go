@@ -221,7 +221,8 @@ func (s *Server) gate(w http.ResponseWriter, r *http.Request, app workloads.AppM
 		fail(w, http.StatusForbidden, "no-app", "You don't have "+title+".")
 		return nil, false
 	}
-	if !byToken && r.Method != http.MethodGet && r.Method != http.MethodHead && !sameOrigin(r) {
+	// A WebSocket is a GET a browser opens from any page, with the cookie, so it's held to the same rule as a change.
+	if !byToken && (r.Method != http.MethodGet && r.Method != http.MethodHead || isWebSocket(r)) && !sameOrigin(r) {
 		s.refused(r, p, app.Name, "another origin")
 		fail(w, http.StatusForbidden, "origin", "this request came from another site")
 		return nil, false
