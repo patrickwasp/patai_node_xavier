@@ -153,6 +153,7 @@ func newRig(t *testing.T) *rig {
 		t.Fatal(err)
 	}
 	s := New(Config{Hostname: "patai-0001", Release: "test", BootID: "boot-1", Mode: ModeNormal, Fingerprint: "AA:BB",
+		NodeID: "0b7a1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d",
 		UnitPin: unitPin, NodeKey: &certs.KeyFile{Path: filepath.Join(dir, "node-key.pem")},
 		TLS: certs.NewSelector(unit), OwnerCertPath: filepath.Join(dir, "owner-tls.pem"),
 		Store: st, Rootd: f, UI: fstest.MapFS{"index.html": {Data: []byte("<html>")}},
@@ -197,7 +198,11 @@ func (r *rig) do(method, path string, body any, o opts) *httptest.ResponseRecord
 		}
 		req.Header.Set("Origin", origin)
 	}
-	if o.cookie != "" {
+	if secret, ok := strings.CutPrefix(o.cookie, "bearer:"); ok {
+		// A viewer or operator is a token now (r.user).
+		o.bearer = secret
+		req.Header.Del("Origin")
+	} else if o.cookie != "" {
 		req.AddCookie(&http.Cookie{Name: sessionCookie, Value: o.cookie})
 	}
 	if o.bearer != "" {
@@ -225,7 +230,7 @@ func cookieOf(t *testing.T, w *httptest.ResponseRecorder) string {
 	t.Helper()
 	for _, c := range w.Result().Cookies() {
 		if c.Name == sessionCookie {
-			if !c.Secure || !c.HttpOnly || c.SameSite != http.SameSiteStrictMode {
+			if !c.Secure || !c.HttpOnly || c.SameSite != http.SameSiteLaxMode {
 				t.Fatalf("session cookie is too loose: %+v", c)
 			}
 			return c.Value
@@ -246,13 +251,37 @@ func (r *rig) claim() (cookie string, codes []string) {
 	return cookieOf(r.t, w), out.RecoveryCodes
 }
 
+// user is someone signed in with a role: an owner or a member, a person on People, who has chosen their password; or a
+// viewer or an operator, which only a token is now, as "bearer:<token>" for do.
 func (r *rig) user(cookie, name, role string) string {
 	r.t.Helper()
-	want(r.t, r.do("POST", "/api/v1/users", map[string]string{"name": name, "role": role, "password": password,
-		"current_password": password}, opts{cookie: cookie}), 201)
+	if role == "viewer" || role == "operator" {
+		return "bearer:" + r.token(cookie, name, role)
+	}
+	uid := r.person(cookie, name, role)
+	_ = uid
 	w := r.do("POST", "/api/v1/session", map[string]string{"name": name, "password": password}, opts{})
 	want(r.t, w, 200)
 	return cookieOf(r.t, w)
+}
+
+// person adds someone on People with a password, chooses it for them, and gives their id.
+func (r *rig) person(cookie, name, role string, apps ...string) string {
+	r.t.Helper()
+	w := r.do("POST", "/api/v1/people", map[string]any{"username": name, "name": name, "role": role, "apps": apps,
+		"current_password": password}, opts{cookie: cookie})
+	want(r.t, w, 201)
+	var out struct {
+		Person   struct{ ID string }
+		Password string
+	}
+	json.Unmarshal(w.Body.Bytes(), &out)
+	w = r.do("POST", "/api/v1/session", map[string]string{"name": name, "password": out.Password}, opts{})
+	want(r.t, w, 200)
+	first := cookieOf(r.t, w)
+	want(r.t, r.do("POST", "/_patai/api/password", map[string]string{"current": out.Password, "password": password},
+		opts{cookie: first}), 204)
+	return out.Person.ID
 }
 
 func (r *rig) token(cookie, name, scope string) string {
@@ -323,14 +352,21 @@ func TestRoles(t *testing.T) {
 	owner, _ := r.claim()
 	operator := r.user(owner, "op", "operator")
 	viewer := r.user(owner, "vi", "viewer")
+	member := r.user(owner, "sam", "member")
 
 	want(t, r.do("GET", "/api/v1/status", nil, opts{}), 401)
 	want(t, r.do("GET", "/api/v1/status", nil, opts{cookie: viewer}), 200)
 	want(t, r.do("POST", "/api/v1/reboot", nil, opts{cookie: viewer, idem: "a"}), 403)
 	want(t, r.do("POST", "/api/v1/reboot", nil, opts{cookie: operator, idem: "b"}), 202)
-	want(t, r.do("GET", "/api/v1/users", nil, opts{cookie: operator}), 403)
+	want(t, r.do("GET", "/api/v1/people", nil, opts{cookie: operator}), 403)
 	want(t, r.do("GET", "/api/v1/audit", nil, opts{cookie: operator}), 403)
 	want(t, r.do("GET", "/api/v1/audit", nil, opts{cookie: owner}), 200)
+	// A member reaches their own account and nothing of the node.
+	want(t, r.do("GET", "/api/v1/session", nil, opts{cookie: member}), 200)
+	want(t, r.do("GET", "/_patai/api/me", nil, opts{cookie: member}), 200)
+	for _, path := range []string{"/api/v1/status", "/api/v1/people", "/api/v1/audit", "/api/v1/workloads"} {
+		want(t, r.do("GET", path, nil, opts{cookie: member}), 403)
+	}
 }
 
 func TestTokensCantManageTheUnit(t *testing.T) {
@@ -340,7 +376,7 @@ func TestTokensCantManageTheUnit(t *testing.T) {
 	load, _ := r.key(owner, "app", store.Limits{})
 
 	want(t, r.do("POST", "/api/v1/reboot", nil, opts{bearer: op, noOrigin: true, idem: "t"}), 202)
-	for _, path := range []string{"/api/v1/users", "/api/v1/tokens", "/api/v1/audit"} {
+	for _, path := range []string{"/api/v1/people", "/api/v1/tokens", "/api/v1/audit"} {
 		want(t, r.do("GET", path, nil, opts{bearer: op, noOrigin: true}), 403)
 	}
 	want(t, r.do("GET", "/api/v1/status", nil, opts{bearer: load, noOrigin: true}), 403)
@@ -387,8 +423,8 @@ func TestPasswordChangeEndsOtherSessions(t *testing.T) {
 	one, _ := r.claim()
 	w := r.do("POST", "/api/v1/session", map[string]string{"name": "ada", "password": password}, opts{})
 	two := cookieOf(t, w)
-	want(t, r.do("POST", "/api/v1/me/password", map[string]string{"current_password": "wrong", "new_password": "a new password"}, opts{cookie: one}), 403)
-	want(t, r.do("POST", "/api/v1/me/password", map[string]string{"current_password": password, "new_password": "a new password"}, opts{cookie: one}), 204)
+	want(t, r.do("POST", "/_patai/api/password", map[string]string{"current": "wrong", "password": "a new password"}, opts{cookie: one}), 403)
+	want(t, r.do("POST", "/_patai/api/password", map[string]string{"current": password, "password": "a new password"}, opts{cookie: one}), 204)
 	want(t, r.do("GET", "/api/v1/status", nil, opts{cookie: one}), 200)
 	want(t, r.do("GET", "/api/v1/status", nil, opts{cookie: two}), 401)
 }
@@ -396,8 +432,11 @@ func TestPasswordChangeEndsOtherSessions(t *testing.T) {
 func TestLastOwnerStays(t *testing.T) {
 	r := newRig(t)
 	owner, _ := r.claim()
-	users, _ := r.s.Store.Users()
-	want(t, r.do("DELETE", "/api/v1/users/"+itoa(users[0].ID), map[string]string{"current_password": password}, opts{cookie: owner}), 409)
+	ada, _ := r.s.Store.PersonByUsername("ada")
+	bo := r.person(owner, "bo", "owner")
+	want(t, r.do("PATCH", "/api/v1/people/"+bo, map[string]string{"role": "member", "current_password": password}, opts{cookie: owner}), 200)
+	want(t, r.do("PATCH", "/api/v1/people/"+ada.UID, map[string]string{"role": "member", "current_password": password}, opts{cookie: owner}), 409)
+	want(t, r.do("DELETE", "/api/v1/people/"+ada.UID, map[string]string{"username": "ada", "current_password": password}, opts{cookie: owner}), 409)
 }
 
 func TestNothingChangesUntilTheBootPasses(t *testing.T) {
@@ -542,12 +581,16 @@ func TestAuditRecordsWhoDidWhat(t *testing.T) {
 	list, _ := r.s.Store.AuditList(10, 0)
 	got := map[string]string{}
 	for _, a := range list {
-		got[a.Action] = a.Actor + ":" + a.Result
+		if _, seen := got[a.Action]; !seen {
+			got[a.Action] = a.Actor + ":" + a.Result
+		}
 		if a.BootID != "boot-1" {
 			t.Fatalf("no boot id on %+v", a)
 		}
 	}
-	for action, line := range map[string]string{"claim": "ada:ok", "login": "ada:refused", "reboot": "ada:queued"} {
+	ada, _ := r.s.Store.PersonByUsername("ada")
+	for action, line := range map[string]string{"claim": "person:" + ada.UID + ":ok", "sign-in": "person:" + ada.UID + ":wrong password",
+		"reboot": "person:" + ada.UID + ":queued"} {
 		if got[action] != line {
 			t.Fatalf("%s: got %q, want %q", action, got[action], line)
 		}
@@ -586,14 +629,13 @@ func TestStaticHasNoDirectoryListings(t *testing.T) {
 	}
 }
 
-func TestAuditNamesTheUserRemoved(t *testing.T) {
+func TestTheTrailNamesSomeoneRemovedNoMore(t *testing.T) {
 	r := newRig(t)
 	owner, _ := r.claim()
-	r.user(owner, "vi", "viewer")
-	u, _ := r.s.Store.UserByName("vi")
-	want(t, r.do("DELETE", "/api/v1/users/"+itoa(u.ID), map[string]string{"current_password": password}, opts{cookie: owner}), 204)
+	vi := r.person(owner, "vi", "member")
+	want(t, r.do("DELETE", "/api/v1/people/"+vi, map[string]string{"username": "vi", "current_password": password}, opts{cookie: owner}), 204)
 	list, _ := r.s.Store.AuditList(1, 0)
-	if list[0].Action != "delete-user" || list[0].Target != "vi" {
+	if list[0].Action != "person-remove" || list[0].Person != vi || list[0].PersonName != store.RemovedPerson || list[0].Target != "" {
 		t.Fatalf("%+v", list[0])
 	}
 }
@@ -1153,7 +1195,7 @@ func TestShutdown(t *testing.T) {
 	r := newRig(t)
 	owner, _ := r.claim()
 	viewer := r.user(owner, "v", "viewer")
-	operator := r.user(owner, "ops", "operator")
+	operator := owner
 	ownersToken := r.token(owner, "o", "operator")
 	want(t, r.do("POST", "/api/v1/shutdown", nil, opts{cookie: viewer, idem: "1"}), 403)
 	// It takes someone beside the unit to unplug it.
@@ -1345,7 +1387,7 @@ func TestACertificatesDatesNeedAClockToCheckThem(t *testing.T) {
 func TestAnOriginHasToBeHTTPS(t *testing.T) {
 	r := newRig(t)
 	owner, _ := r.claim()
-	want(t, r.do("POST", "/api/v1/me/password", map[string]string{"current_password": password, "new_password": "x"},
+	want(t, r.do("POST", "/_patai/api/password", map[string]string{"current": password, "password": "x"},
 		opts{cookie: owner, origin: "http://10.0.0.5"}), 403)
 }
 

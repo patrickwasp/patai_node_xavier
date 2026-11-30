@@ -198,6 +198,7 @@ func main() {
 	}
 	if cfg.Mode == api.ModeNormal {
 		server.KeepRequestLog()
+		server.KeepSessions(ctx)
 		go server.WatchTailnet(ctx)
 		go server.WatchDomain(ctx)
 		go server.WatchBackups(ctx)

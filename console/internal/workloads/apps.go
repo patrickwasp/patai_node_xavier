@@ -27,17 +27,45 @@ type AppManifest struct {
 	Secrets  []Secret `json:"secrets,omitempty"`
 	UI       *UI      `json:"ui,omitempty"`
 	// Node lets the app's key read GET /node on the gateway: the unit's id, name, certificate fingerprint and
-	// addresses, which Chat's Connect phone puts in its QR (docs/apps.md). No other app sees them.
+	// addresses (docs/apps.md). No other app sees them.
 	Node bool `json:"node,omitempty"`
+	// People says how the app's people sign in, for an app that has people (patai_docs notes/people.md, 2).
+	People *People `json:"people,omitempty"`
+}
+
+// People is how an app learns who's calling. SignIn "node": the proxy signs a person in to the node, refuses one without
+// the app, and sends each request on with X-Patai-Person, the node's signed assertion of who it is, which the app checks
+// against GET /keys on the gateway for apps. Open are path prefixes it serves to anyone, such as its health check.
+type People struct {
+	SignIn string   `json:"sign_in"`
+	Open   []string `json:"open,omitempty"`
+}
+
+// SignInNode is the node's assertion on every request.
+const SignInNode = "node"
+
+// IsOpen says whether a path is served without a person.
+func (p *People) IsOpen(path string) bool {
+	if p == nil {
+		return true
+	}
+	for _, prefix := range p.Open {
+		if path == prefix || strings.HasSuffix(prefix, "/") && strings.HasPrefix(path, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 // UI is an app's own web pages, which the console serves from one of its services on a port of their own. People sign
-// in to them with the app's own accounts. Routes sends the paths under a prefix to another of its services, such as an
-// API beside the pages, so a browser sees one origin.
+// in to them with the node's accounts (People). Routes sends the paths under a prefix to another of its services, such
+// as an API beside the pages, so a browser sees one origin. Cookies are the names of those the app sets: a browser sends
+// every cookie of a name to each of its ports, so the proxy passes an app only its own.
 type UI struct {
 	Port    int               `json:"port"`
 	Service string            `json:"service"`
 	Routes  map[string]string `json:"routes,omitempty"`
+	Cookies []string          `json:"cookies,omitempty"`
 }
 
 // ServiceFor is the service a path on the app's pages goes to: the one whose route is the longest prefix of it, or the

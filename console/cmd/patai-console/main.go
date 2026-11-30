@@ -67,15 +67,19 @@ func main() {
 			die("usage: patai-console reset-owner <name>")
 		}
 		dropToAPIThen(func(s *store.Store) {
-			u, err := s.UserByName(os.Args[2])
-			if err != nil {
-				die("no such user: %s", os.Args[2])
+			p, err := s.PersonByUsername(os.Args[2])
+			if err != nil || p.Role != store.RoleOwner {
+				die("no such owner: %s", os.Args[2])
 			}
 			password := auth.NewCode()
-			if err := s.SetPassword(u.ID, auth.HashPassword(password), audit("reset-owner", u.Name)); err != nil {
+			// Their sessions end with it, as an owner's reset of anyone's does; patai-api closes what's held open on them
+			// within seconds.
+			a := audit("password-reset", "reset-owner")
+			a.Kind, a.Person = store.KindAccount, p.UID
+			if _, _, err := s.ResetPassword(p.UID, auth.HashPassword(password), a); err != nil {
 				die("%v", err)
 			}
-			fmt.Printf("Temporary password for %s: %s\nChange it after logging in.\n", u.Name, password)
+			fmt.Printf("Temporary password for %s: %s\nChoose a new one after signing in.\n", p.Username, password)
 		})
 	case "new-claim":
 		dropToAPIThen(func(s *store.Store) {

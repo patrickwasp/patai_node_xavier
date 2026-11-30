@@ -3,7 +3,6 @@ package auth
 import (
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestPasswords(t *testing.T) {
@@ -23,43 +22,6 @@ func TestCodes(t *testing.T) {
 	}
 	if NewCode() == code {
 		t.Fatal("codes repeat")
-	}
-}
-
-func TestSessionsExpireOnTheMonotonicClock(t *testing.T) {
-	s := NewSessions()
-	id := s.Create(1, "ada", "owner")
-	if got := s.Get(id, true); got == nil || got.Name != "ada" {
-		t.Fatal(got)
-	}
-	s.Idle = time.Nanosecond
-	time.Sleep(time.Millisecond)
-	if s.Get(id, true) != nil {
-		t.Fatal("an idle session lived on")
-	}
-}
-
-func TestPollingDoesntKeepASessionAlive(t *testing.T) {
-	s := NewSessions()
-	id := s.Create(1, "ada", "owner")
-	// Wide margins, as a busy builder's sleeps run long.
-	s.Idle = time.Second
-	time.Sleep(600 * time.Millisecond)
-	if s.Get(id, false) == nil {
-		t.Fatal("ended too soon")
-	}
-	time.Sleep(600 * time.Millisecond)
-	if s.Get(id, false) != nil {
-		t.Fatal("polling kept the session alive")
-	}
-}
-
-func TestDeleteUserKeepsOneSession(t *testing.T) {
-	s := NewSessions()
-	one, two, other := s.Create(1, "a", "owner"), s.Create(1, "a", "owner"), s.Create(2, "b", "viewer")
-	s.DeleteUser(1, one)
-	if s.Get(one, true) == nil || s.Get(two, true) != nil || s.Get(other, true) == nil {
-		t.Fatal("wrong sessions ended")
 	}
 }
 

@@ -119,7 +119,7 @@ func (s *Server) factoryReset(w http.ResponseWriter, r *http.Request, p *Princip
 	if body.KeepData {
 		target = "keep the disk"
 	}
-	if err := s.Store.AddAudit(s.audit(r, p.Name, "factory-reset", target, "ok")); err != nil {
+	if err := s.Store.AddAudit(s.audit(r, p.Actor(), "factory-reset", target, "ok")); err != nil {
 		s.failStore(w, err)
 		return
 	}
@@ -149,7 +149,7 @@ func (s *Server) addSSHKey(w http.ResponseWriter, r *http.Request, p *Principal)
 	if !ok {
 		return
 	}
-	if err := s.Store.AddAudit(s.audit(r, p.Name, "add-ssh-key", fingerprint, "ok")); err != nil {
+	if err := s.Store.AddAudit(s.audit(r, p.Actor(), "add-ssh-key", fingerprint, "ok")); err != nil {
 		s.failStore(w, err)
 		return
 	}
@@ -167,7 +167,7 @@ func (s *Server) removeSSHKey(w http.ResponseWriter, r *http.Request, p *Princip
 	if _, ok := s.ask(w, r, rootd.Request{Verb: "ssh-key-remove", Key: id}); !ok {
 		return
 	}
-	if err := s.Store.AddAudit(s.audit(r, p.Name, "remove-ssh-key", id, "ok")); err != nil {
+	if err := s.Store.AddAudit(s.audit(r, p.Actor(), "remove-ssh-key", id, "ok")); err != nil {
 		s.failStore(w, err)
 		return
 	}

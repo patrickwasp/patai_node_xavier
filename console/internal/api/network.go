@@ -60,7 +60,7 @@ func (s *Server) tryNetwork(w http.ResponseWriter, r *http.Request, p *Principal
 	}
 	json.Unmarshal([]byte(output), &trial)
 	target := fmt.Sprintf("%s: %s (change %s)", network.Label(port), body.Setting.Summary(), trial.ID)
-	if err := s.Store.AddAudit(s.audit(r, p.Name, "network-try", target, "ok")); err != nil {
+	if err := s.Store.AddAudit(s.audit(r, p.Actor(), "network-try", target, "ok")); err != nil {
 		s.failStore(w, err)
 		return
 	}
@@ -83,7 +83,7 @@ func (s *Server) networkDecision(verb string) authed {
 		if _, ok := s.ask(w, r, rootd.Request{Verb: verb, Target: body.ID}); !ok {
 			return
 		}
-		if err := s.Store.AddAudit(s.audit(r, p.Name, verb, "change "+body.ID, "ok")); err != nil {
+		if err := s.Store.AddAudit(s.audit(r, p.Actor(), verb, "change "+body.ID, "ok")); err != nil {
 			s.failStore(w, err)
 			return
 		}

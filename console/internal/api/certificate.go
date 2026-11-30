@@ -92,7 +92,7 @@ func (s *Server) setCertificate(w http.ResponseWriter, r *http.Request, p *Princ
 	}
 	s.TLS.SetOwner(about, &cert)
 	target := fmt.Sprintf("%s, %s", strings.Join(about.Names, " "), about.Fingerprint)
-	if err := s.Store.AddAudit(s.audit(r, p.Name, "certificate-set", target, "ok")); err != nil {
+	if err := s.Store.AddAudit(s.audit(r, p.Actor(), "certificate-set", target, "ok")); err != nil {
 		s.failStore(w, err)
 		return
 	}
@@ -115,7 +115,7 @@ func (s *Server) removeCertificate(w http.ResponseWriter, r *http.Request, p *Pr
 		target = fmt.Sprintf("%s, %s", strings.Join(about.Names, " "), about.Fingerprint)
 	}
 	s.TLS.SetOwner(nil, nil)
-	if err := s.Store.AddAudit(s.audit(r, p.Name, "certificate-remove", target, "ok")); err != nil {
+	if err := s.Store.AddAudit(s.audit(r, p.Actor(), "certificate-remove", target, "ok")); err != nil {
 		s.failStore(w, err)
 		return
 	}

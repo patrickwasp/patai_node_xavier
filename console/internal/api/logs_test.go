@@ -88,7 +88,11 @@ func TestLogsByRole(t *testing.T) {
 func stream(t *testing.T, srv *httptest.Server, path, cookie, lastID string) (*http.Response, *bufio.Reader) {
 	t.Helper()
 	req, _ := http.NewRequest("GET", srv.URL+path, nil)
-	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: cookie})
+	if secret, ok := strings.CutPrefix(cookie, "bearer:"); ok {
+		req.Header.Set("Authorization", "Bearer "+secret)
+	} else {
+		req.AddCookie(&http.Cookie{Name: sessionCookie, Value: cookie})
+	}
 	if lastID != "" {
 		req.Header.Set("Last-Event-ID", lastID)
 	}
@@ -119,7 +123,7 @@ func next(t *testing.T, reader *bufio.Reader) string {
 func TestFollow(t *testing.T) {
 	r := newRig(t)
 	owner, _ := r.claim()
-	operator := r.user(owner, "olga", "operator")
+	operator := owner
 	looks := 0
 	r.rootd.respond = func(req rootd.Request) (string, bool) {
 		if req.Verb != "logs" {
@@ -185,6 +189,9 @@ func TestFollow(t *testing.T) {
 	}
 
 	// Following needs a line to start from, and an operator for this.
+	w := r.do("POST", "/api/v1/session", map[string]string{"name": "ada", "password": password}, opts{})
+	want(t, w, 200)
+	owner = cookieOf(t, w)
 	viewer := r.user(owner, "vic", "viewer")
 	if resp, _ := stream(t, srv, "/api/v1/logs/console/follow?after="+url.QueryEscape(cursorN(1)), viewer, ""); resp.StatusCode != 403 {
 		t.Fatalf("a viewer got %d", resp.StatusCode)
@@ -323,7 +330,7 @@ func TestJournalTextKeepsTheNewest(t *testing.T) {
 func TestFollowLogoutDuringARead(t *testing.T) {
 	r := newRig(t)
 	owner, _ := r.claim()
-	operator := r.user(owner, "olga", "operator")
+	operator := owner
 	reading, release := make(chan struct{}), make(chan struct{})
 	r.rootd.respond = func(req rootd.Request) (string, bool) {
 		if req.Verb != "logs" {

@@ -482,7 +482,7 @@ func (s *Server) outsideChange(w http.ResponseWriter, r *http.Request, p *Princi
 		s.failStore(w, err)
 		return
 	}
-	if err := s.Store.AddAudit(s.audit(r, p.Name, action, target, "ok")); err != nil {
+	if err := s.Store.AddAudit(s.audit(r, p.Actor(), action, target, "ok")); err != nil {
 		s.failStore(w, err)
 		return
 	}

@@ -61,7 +61,7 @@ func (s *Server) addModel(w http.ResponseWriter, r *http.Request, p *Principal) 
 	if _, ok := s.ask(w, r, rootd.Request{Verb: "model-add-url", Target: target, URL: body.URL}); !ok {
 		return
 	}
-	if err := s.Store.AddAudit(s.audit(r, p.Name, "model-add", target, "started")); err != nil {
+	if err := s.Store.AddAudit(s.audit(r, p.Actor(), "model-add", target, "started")); err != nil {
 		log.Printf("audit: %v", err)
 	}
 	writeJSON(w, http.StatusAccepted, map[string]string{"name": body.Name})
@@ -117,7 +117,7 @@ func (s *Server) uploadModel(w http.ResponseWriter, r *http.Request, p *Principa
 		s.discardUpload(r, id)
 		return
 	}
-	if err := s.Store.AddAudit(s.audit(r, p.Name, "model-upload", target, "started")); err != nil {
+	if err := s.Store.AddAudit(s.audit(r, p.Actor(), "model-upload", target, "started")); err != nil {
 		log.Printf("audit: %v", err)
 	}
 	writeJSON(w, http.StatusAccepted, map[string]string{"name": r.PathValue("model")})
@@ -153,7 +153,7 @@ func (s *Server) serviceSettings(w http.ResponseWriter, r *http.Request, p *Prin
 	if _, ok := s.askWithin(w, r, rootd.Request{Verb: "service-settings", Target: stack, Values: data}, 4*time.Minute); !ok {
 		return
 	}
-	if err := s.Store.AddAudit(s.audit(r, p.Name, "service-settings", stack, string(data))); err != nil {
+	if err := s.Store.AddAudit(s.audit(r, p.Actor(), "service-settings", stack, string(data))); err != nil {
 		log.Printf("audit: %v", err)
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -181,7 +181,7 @@ func (s *Server) serviceSecret(w http.ResponseWriter, r *http.Request, p *Princi
 	if strings.TrimSpace(body.Value) == "" {
 		outcome = "removed"
 	}
-	if err := s.Store.AddAudit(s.audit(r, p.Name, "service-secret", stack+"/"+name, outcome)); err != nil {
+	if err := s.Store.AddAudit(s.audit(r, p.Actor(), "service-secret", stack+"/"+name, outcome)); err != nil {
 		log.Printf("audit: %v", err)
 	}
 	w.WriteHeader(http.StatusNoContent)

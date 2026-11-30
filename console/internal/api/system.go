@@ -86,7 +86,7 @@ func (s *Server) setClock(w http.ResponseWriter, r *http.Request, p *Principal) 
 	if removed > 0 {
 		target += fmt.Sprintf(", removing %d token(s) that had run out", removed)
 	}
-	if err := s.Store.AddAudit(s.audit(r, p.Name, "clock-set", target, "ok")); err != nil {
+	if err := s.Store.AddAudit(s.audit(r, p.Actor(), "clock-set", target, "ok")); err != nil {
 		s.failStore(w, err)
 		return
 	}
@@ -149,7 +149,7 @@ func (s *Server) setPowerMode(w http.ResponseWriter, r *http.Request, p *Princip
 		return
 	}
 	target := fmt.Sprintf("from %s to %s", from, status.Modes[at].Name)
-	if err := s.Store.AddAudit(s.audit(r, p.Name, "power-mode", target, "ok")); err != nil {
+	if err := s.Store.AddAudit(s.audit(r, p.Actor(), "power-mode", target, "ok")); err != nil {
 		s.failStore(w, err)
 		return
 	}

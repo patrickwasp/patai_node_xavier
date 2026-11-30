@@ -43,15 +43,31 @@ func LoadNodeID(dir string) (string, error) {
 	return id, durable.Write(path, []byte(id+"\n"), 0o644)
 }
 
-// nodeInfo is what the gateway for apps tells an app about the unit, for a phone to find it and trust it (Chat's Connect
-// phone): its id, its name, its own certificate's fingerprint as browsers show it, the pins of its keys, and where a
-// phone may reach it, the LAN's names and addresses, the tailnet's, then the owner's own domain while the unit has a
-// certificate there. Only that, and only to an app's key.
+// nodeDetails is what a phone needs to find the unit and trust it: its id, its name, its own certificate's fingerprint
+// as browsers show it, the pins of its keys, and where a phone may reach it, the LAN's names and addresses, the
+// tailnet's, then the owner's own domain while the unit has a certificate there.
 //
 // keys.unit is the pin of the unit's own key, at its LAN names and addresses; keys.node, once the unit has made its node
 // key, is the pin of the key every certificate it gets by ACME has (docs/console.md, Remote access, The node key).
-func (s *Server) nodeInfo(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+type nodeDetails struct {
+	ID          string            `json:"id"`
+	Name        string            `json:"name"`
+	Fingerprint string            `json:"fingerprint"`
+	Keys        map[string]string `json:"keys"`
+	Addresses   []string          `json:"addresses"`
+}
+
+// URLs are the addresses as https origins, an IPv6 address in brackets.
+func (n nodeDetails) URLs() []string {
+	list := make([]string, len(n.Addresses))
+	for i, a := range n.Addresses {
+		list[i] = origin(a)
+	}
+	return list
+}
+
+func (s *Server) nodeDetails(ctx context.Context) (nodeDetails, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	addresses := []string{s.Hostname + ".local"}
 	if resp, err := s.Rootd.Call(ctx, rootd.Request{Verb: "network-status"}); err == nil {
@@ -82,9 +98,21 @@ func (s *Server) nodeInfo(w http.ResponseWriter, r *http.Request) {
 	if pin := s.nodePin(); pin != "" {
 		keys["node"] = pin
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"id": s.NodeID, "name": s.Hostname, "fingerprint": s.Fingerprint, "keys": keys, "addresses": addresses,
-	})
+	if s.NodeID == "" || s.UnitPin == "" {
+		return nodeDetails{}, fmt.Errorf("the unit can't say who it is now")
+	}
+	return nodeDetails{ID: s.NodeID, Name: s.Hostname, Fingerprint: s.Fingerprint, Keys: keys, Addresses: addresses}, nil
+}
+
+// nodeInfo is what the gateway for apps tells an app about the unit, for a phone to find it and trust it. Only that,
+// and only to an app's key.
+func (s *Server) nodeInfo(w http.ResponseWriter, r *http.Request) {
+	info, err := s.nodeDetails(r.Context())
+	if err != nil {
+		fail(w, http.StatusServiceUnavailable, "node", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, info)
 }
 
 // nodePin is the node key's pin, or "" while the unit has none.
