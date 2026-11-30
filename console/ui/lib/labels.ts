@@ -1,14 +1,14 @@
 import type { Job, NetworkSetting } from "@/lib/types"
 
 export const ROLES = [
-  { value: "viewer", label: "Viewer", hint: "Can see how the unit is doing." },
-  { value: "operator", label: "Operator", hint: "Can also start and stop workloads and restart the unit." },
-  { value: "owner", label: "Owner", hint: "Can do everything, including managing people and tokens." },
+  { value: "member", label: "Member", hint: "Uses their apps." },
+  { value: "owner", label: "Owner", hint: "Also runs the node and manages people." },
 ]
 
 export const SCOPES = [
-  { value: "viewer", label: "Viewer", hint: "Can read the unit's status." },
-  { value: "operator", label: "Operator", hint: "Can also start and stop workloads and restart the unit." },
+  { value: "viewer", label: "Viewer", hint: "Reads the node's status." },
+  { value: "operator", label: "Operator", hint: "Also starts and stops apps and restarts the node." },
+  { value: "audit", label: "Audit", hint: "Reads the audit trail and people's devices." },
 ]
 
 export function roleLabel(role: string): string {
@@ -165,13 +165,35 @@ const AUDIT_ACTIONS: Record<string, string> = {
 
 const AUDIT_REFUSED: Record<string, string> = {
   claim: "Tried to claim the unit",
-  login: "Tried to log in",
-  recover: "Tried a recovery code",
+  "sign-in": "Tried to sign in",
+  "run-node": "Tried to run the node",
+  refused: "Was refused",
   "update-file": "Sent a file that wasn't a good update",
 }
 
+const ACCOUNT_ACTIONS: Record<string, string> = {
+  "sign-in": "Signed in",
+  "sign-out": "Signed out",
+  "run-node": "Ran the node",
+  code: "Code",
+  "person-add": "Added",
+  "person-remove": "Removed",
+  "person-rename": "Renamed",
+  "person-role": "Changed the role of",
+  "person-apps": "Changed the apps of",
+  "password-reset": "Reset the password of",
+  "password-change": "Changed their password",
+  "key-use": "Used a key",
+}
+
 export function auditAction(action: string, refused: boolean): string {
-  return (refused ? AUDIT_REFUSED[action] : undefined) ?? AUDIT_ACTIONS[action] ?? action
+  return (refused ? AUDIT_REFUSED[action] : undefined) ?? ACCOUNT_ACTIONS[action] ?? AUDIT_ACTIONS[action] ?? action
+}
+
+const WAYS: Record<string, string> = { lan: "LAN", tailnet: "Tailnet", domain: "Own domain", relay: "patai.ca", unit: "Node" }
+
+export function wayLabel(way: string): string {
+  return WAYS[way] ?? way
 }
 
 const POWER_MODES: Record<string, string> = {

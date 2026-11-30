@@ -30,9 +30,12 @@ func (s *Server) personal(console bool) http.Handler {
 	mux.HandleFunc("POST /_patai/api/sign-out", s.need(store.RoleMember, s.signOutHere))
 	mux.HandleFunc("GET /_patai/api/me", s.need(store.RoleMember, s.me))
 	mux.HandleFunc("GET /_patai/api/node", s.need(store.RoleMember, s.nodeForPhone))
+	// A new password takes the current one, which a flaw in an app doesn't know, so the sign-in page sets it anywhere:
+	// unless a set-up code signed a phone in, which only a phone's token does. A recovery code is an owner's sign-in.
+	mux.HandleFunc("POST /_patai/api/password", s.need(store.RoleMember, s.ownPassword))
+	mux.HandleFunc("POST /_patai/api/recover", s.open(s.recover))
 	own := func(next authed) http.HandlerFunc { return s.need(store.RoleMember, s.ownOnly(console, next)) }
 	mux.HandleFunc("PUT /_patai/api/me", own(s.renameSelf))
-	mux.HandleFunc("POST /_patai/api/password", own(s.ownPassword))
 	mux.HandleFunc("GET /_patai/api/devices", own(s.ownDevices))
 	mux.HandleFunc("DELETE /_patai/api/devices", own(s.signOutEverywhere))
 	mux.HandleFunc("DELETE /_patai/api/devices/{id}", own(s.signOutOwnDevice))
@@ -230,7 +233,7 @@ func (s *Server) ownPassword(w http.ResponseWriter, r *http.Request, p *Principa
 	if !readJSON(w, r, &body) {
 		return
 	}
-	if !p.Setup && !s.confirmPassword(w, p, body.Current) {
+	if !(p.Setup && r.Header.Get("Authorization") != "") && !s.confirmPassword(w, p, body.Current) {
 		return
 	}
 	if err := auth.CheckStrength(body.Password); err != nil {

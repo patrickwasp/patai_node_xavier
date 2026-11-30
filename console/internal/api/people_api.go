@@ -42,9 +42,10 @@ func makePassword() string {
 func unusablePassword() string { return auth.HashPassword(auth.NewToken()) }
 
 // appsWithPeople are the apps an owner can give someone: those whose manifest says how people sign in, and the AI API,
-// whose people may later make keys of their own.
+// whose people may later make keys of their own. Port is where an app's pages are, 443 when it's in front.
 func (s *Server) appsWithPeople() []map[string]string {
 	list := []map[string]string{}
+	front := s.frontApp()
 	for _, app := range workloads.ReadApps(s.AppsPath) {
 		if app.People == nil && app.Name != "ai-api" {
 			continue
@@ -53,7 +54,14 @@ func (s *Server) appsWithPeople() []map[string]string {
 		if title == "" {
 			title = app.Name
 		}
-		list = append(list, map[string]string{"name": app.Name, "title": title})
+		entry := map[string]string{"name": app.Name, "title": title}
+		if app.UI != nil && app.UI.Port > 0 {
+			entry["port"] = strconv.Itoa(app.UI.Port)
+			if front == app.Name {
+				entry["port"] = "443"
+			}
+		}
+		list = append(list, entry)
 	}
 	return list
 }

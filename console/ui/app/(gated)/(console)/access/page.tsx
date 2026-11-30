@@ -16,194 +16,22 @@ import { api, FormError } from "@/lib/api"
 import { when } from "@/lib/format"
 import { field, useLoad, useSubmit } from "@/lib/hooks"
 import { roleLabel, ROLES, SCOPES } from "@/lib/labels"
-import type { SshKey, Token, User } from "@/lib/types"
+import type { SshKey, Token } from "@/lib/types"
 
-const people = columnsOf<User>()
 const tokenColumns = columnsOf<Token>()
 const sshColumns = columnsOf<SshKey>()
 
+// People are on the People page, and each person's password on their Account (patai_docs notes/people.md, 1).
 export default function AccessPage() {
-  const session = useSession()
   return (
     <>
-      <PageTitle>{isOwner(session) ? "Access" : "My password"}</PageTitle>
-      {isOwner(session) && (
-        <>
-          <People />
-          <Tokens />
-          <SshKeys />
-        </>
-      )}
-      <ChangePassword />
+      <PageTitle>Access</PageTitle>
+      <Tokens />
+      <SshKeys />
     </>
   )
 }
 
-function People() {
-  const session = useSession()
-  const users = useLoad<User[]>("/api/v1/users")
-  const [adding, setAdding] = useState(false)
-  const [removing, setRemoving] = useState<User | null>(null)
-  const [resetting, setResetting] = useState<User | null>(null)
-  const peopleColumns = useMemo(
-    () =>
-      people.columns([
-        people.accessor("name", {
-          header: "Name",
-          meta: { className: "font-medium" },
-          cell: (cell) => (
-            <>
-              {cell.getValue()}
-              {cell.getValue() === session.name && <span className="font-normal text-muted-foreground"> (you)</span>}
-            </>
-          ),
-        }),
-        people.accessor((user) => roleLabel(user.role), { id: "role", header: "Role", meta: { facet: {} } }),
-        people.accessor("created_at", {
-          header: "Added",
-          enableGlobalFilter: false,
-          cell: (cell) => when(cell.getValue()),
-        }),
-        people.display({
-          id: "actions",
-          header: ActionsHeader,
-          cell: ({ row: { original: user } }) => (
-            <RowActions label={`Actions for ${user.name}`}>
-              {user.name !== session.name && (
-                <DropdownMenuItem onClick={() => setResetting(user)}>
-                  <KeyRound aria-hidden />
-                  Reset password
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuItem variant="destructive" onClick={() => setRemoving(user)}>
-                <Trash2 aria-hidden />
-                Remove
-              </DropdownMenuItem>
-            </RowActions>
-          ),
-        }),
-      ]),
-    [session.name]
-  )
-
-  return (
-    <Panel
-      title="People"
-      action={
-        <Button size="sm" variant="outline" onClick={() => setAdding(true)}>
-          <Plus aria-hidden />
-          Add
-        </Button>
-      }
-    >
-      <ErrorNote>{users.error}</ErrorNote>
-      {users.data && (
-        <DataTable
-          id="people"
-          label="People"
-          data={users.data}
-          columns={peopleColumns}
-          rowId={(user) => String(user.id)}
-          empty="Nobody yet."
-          hidden={["created_at"]}
-          sort={[{ id: "name", desc: false }]}
-        />
-      )}
-
-      <FormDialog
-        open={adding}
-        onOpenChange={setAdding}
-        title="Add a person"
-        submit="Add"
-        action={async (form) => {
-          await api("/api/v1/users", {
-            method: "POST",
-            body: {
-              name: field(form, "name"),
-              role: field(form, "role"),
-              password: field(form, "password"),
-              current_password: field(form, "current_password"),
-            },
-          })
-          setAdding(false)
-          await users.reload()
-        }}
-      >
-        <Field
-          label="Their name"
-          name="name"
-          hint="Letters, numbers and . _ @ - only."
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          required
-        />
-        <Choice name="role" label="What they can do" options={ROLES} defaultValue="viewer" />
-        <Field
-          label="Their password"
-          name="password"
-          type="password"
-          autoComplete="new-password"
-          hint="At least 10 characters. Tell them what it is; they can change it."
-          required
-        />
-        <CurrentPassword />
-      </FormDialog>
-
-      {resetting && (
-        <FormDialog
-          open
-          onOpenChange={() => setResetting(null)}
-          title={`Reset ${resetting.name}'s password`}
-          description="They'll be logged out everywhere, and will need the new password."
-          submit="Reset"
-          action={async (form) => {
-            await api(`/api/v1/users/${resetting.id}/password`, {
-              method: "POST",
-              body: { password: field(form, "password"), current_password: field(form, "current_password") },
-            })
-            setResetting(null)
-          }}
-        >
-          <Field
-            label="New password"
-            name="password"
-            type="password"
-            autoComplete="new-password"
-            hint="At least 10 characters."
-            required
-          />
-          <CurrentPassword />
-        </FormDialog>
-      )}
-
-      {removing && (
-        <FormDialog
-          open
-          onOpenChange={() => setRemoving(null)}
-          title={`Remove ${removing.name}?`}
-          description={
-            removing.name === session.name
-              ? "That's you. You'll be logged out and won't be able to log back in."
-              : "They'll be logged out and won't be able to log back in."
-          }
-          submit="Remove"
-          destructive
-          action={async (form) => {
-            await api(`/api/v1/users/${removing.id}`, {
-              method: "DELETE",
-              body: { current_password: field(form, "current_password") },
-            })
-            setRemoving(null)
-            await users.reload()
-          }}
-        >
-          <CurrentPassword />
-        </FormDialog>
-      )}
-    </Panel>
-  )
-}
 
 /** A token for managing the unit, not an API key. */
 function manages(token: Token): boolean {
@@ -481,47 +309,3 @@ function SshKeys() {
   )
 }
 
-function ChangePassword() {
-  const formRef = useRef<HTMLFormElement>(null)
-  const [changed, setChanged] = useState(false)
-  const { busy, error, onSubmit } = useSubmit(async (form) => {
-    setChanged(false)
-    const password = field(form, "new_password")
-    if (password !== field(form, "confirm")) throw new FormError("The two new passwords don't match.")
-    await api("/api/v1/me/password", {
-      method: "POST",
-      body: { current_password: field(form, "current_password"), new_password: password },
-    })
-    setChanged(true)
-    formRef.current?.reset()
-  })
-
-  return (
-    <Panel id="password" title="Change my password">
-      <form ref={formRef} onSubmit={onSubmit} className="grid gap-4 md:max-w-sm">
-        <Field
-          label="Current password"
-          name="current_password"
-          type="password"
-          autoComplete="current-password"
-          required
-        />
-        <Field
-          label="New password"
-          name="new_password"
-          type="password"
-          autoComplete="new-password"
-          hint="At least 10 characters."
-          required
-        />
-        <Field label="New password again" name="confirm" type="password" autoComplete="new-password" required />
-        <ErrorNote>{error}</ErrorNote>
-        {changed && <Notice level="good">Password changed. You&apos;re logged out on your other devices.</Notice>}
-        <Button type="submit" variant="outline" disabled={busy}>
-          <KeyRound aria-hidden />
-          {busy ? "Changing…" : "Change password"}
-        </Button>
-      </form>
-    </Panel>
-  )
-}

@@ -12,9 +12,53 @@ export type Identity = {
 
 export type Session = {
   name: string
+  username: string
+  id: string
+  display_name: string
   role: string
   kind: string
+  /** An owner who typed their password in the last 12 hours, or a token. */
+  runs_node: boolean
+  must_change_password: boolean
 }
+
+/** Someone on the node (patai_docs notes/people.md). */
+export type Person = {
+  id: string
+  username: string
+  name: string
+  role: "owner" | "member"
+  apps: string[]
+  must_change_password: boolean
+  created_at: string
+  last_seen: string | null
+}
+
+/** An app an owner can give someone, and where its pages are. */
+export type AppRef = { name: string; title: string; port?: string }
+
+/** A sign-in: a browser at one of the node's names, or a phone. */
+export type Device = {
+  id: number
+  kind: "browser" | "phone"
+  device: string
+  address: string
+  way: string
+  apps: string[]
+  created_at: string
+  used_at: string
+}
+
+export type Me = {
+  person: Person
+  must_change_password: boolean
+  runs_node: boolean
+  device: string
+  session: number
+  apps: AppRef[]
+}
+
+export type Code = { url: string; expires_at: string }
 
 export type Job = {
   id: number
@@ -26,13 +70,6 @@ export type Job = {
   boot_id: string
   created_at: string
   updated_at: string
-}
-
-export type User = {
-  id: number
-  name: string
-  role: string
-  created_at: string
 }
 
 export type Token = {
@@ -333,11 +370,19 @@ export type AuditEntry = {
   seq: number
   boot_id: string
   at: string
+  kind: "node" | "account"
   actor: string
+  actor_name?: string
   origin: string
   source: string
+  way: string
   action: string
   target: string
+  person: string
+  person_name?: string
+  device: string
+  session: string
+  app: string
   result: string
 }
 
