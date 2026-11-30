@@ -82,6 +82,7 @@ func (s *Server) peopleAdded(p store.Person) {
 
 // peopleChanged tells apps what changed of someone, and closes what's open on their sessions for an app they lost.
 func (s *Server) peopleChanged(before, after store.Person) {
+	s.forgetAssertions()
 	was, now := s.appsOf(before), s.appsOf(after)
 	var lost []string
 	for _, app := range was {

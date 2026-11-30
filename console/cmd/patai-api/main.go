@@ -136,6 +136,7 @@ func main() {
 		cfg.TailscalePath = filepath.Join(dir, "tailscale.json")
 		cfg.BackupPath = filepath.Join(dir, "backup.json")
 		cfg.NodeKey = &certs.KeyFile{Path: filepath.Join(dir, "node-key.pem")}
+		cfg.PeopleKey = &certs.KeyFile{Path: filepath.Join(dir, "people-key.pem")}
 		account := &certs.KeyFile{Path: filepath.Join(dir, "acme-account.pem")}
 		cfg.DomainPath = filepath.Join(dir, "domain.json")
 		cfg.Issuer = &acme.Client{

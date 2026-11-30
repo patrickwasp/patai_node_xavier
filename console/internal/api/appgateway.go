@@ -3,11 +3,16 @@ package api
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
+	"html"
 	"maps"
 	"net/http"
 	"net/http/httputil"
+	"net/url"
 	"slices"
 	"strings"
+	"sync"
+	"time"
 
 	"patai/console/internal/store"
 	"patai/console/internal/workloads"
@@ -41,6 +46,9 @@ func (s *Server) AppsHandler() http.Handler {
 				}
 			}
 			apiError(w, http.StatusUnauthorized, "invalid_request_error", "invalid_api_key", "send the app's key")
+			return
+		}
+		if s.peopleGateway(w, r, app) {
 			return
 		}
 		if r.URL.Path == "/node" && r.Method == http.MethodGet {
@@ -97,9 +105,12 @@ func keyHash(r *http.Request) string {
 
 // AppUI is an app's own web pages, on a port of their own (docs/apps.md, Isolation), from the service its manifest
 // names, and the paths it routes to others from those: there while the app is on, with streams and WebSockets passed
-// through. People sign in with the app's own accounts, so it needs no console login, and the console's session never
-// reaches it.
+// through. /_patai/ there is the node's: its sign-in page and a person's own API (personal.go). For an app whose people
+// sign in to the node, the proxy is where a person is known (patai_docs notes/people.md, 2): it signs them in, refuses
+// one without the app, and sends each request on with their assertion, so the app keeps no passwords or sessions. The
+// node's cookie never reaches an app, nor does a phone's token, and an app gets only the cookies it sets.
 func (s *Server) AppUI(app workloads.AppManifest) http.Handler {
+	personal := s.personal(false)
 	port := app.UI.Port
 	proxies := map[string]*httputil.ReverseProxy{}
 	for _, name := range append([]string{app.UI.Service}, slices.Collect(maps.Values(app.UI.Routes))...) {
@@ -134,6 +145,10 @@ func (s *Server) AppUI(app workloads.AppManifest) http.Handler {
 		h.Set("X-Content-Type-Options", "nosniff")
 		// As on 443: a name's HSTS is the same on every port.
 		h.Set("Strict-Transport-Security", "max-age=0")
+		if strings.HasPrefix(r.URL.Path, "/_patai/") {
+			personal.ServeHTTP(w, r)
+			return
+		}
 		if !s.usable(w) {
 			return
 		}
@@ -143,7 +158,129 @@ func (s *Server) AppUI(app workloads.AppManifest) http.Handler {
 			fail(w, http.StatusNotFound, "app-off", "its app is off")
 			return
 		}
-		stripCookie(r, sessionCookie)
+		r.Header.Del(assertionHeader)
+		if app.People != nil && app.People.SignIn == workloads.SignInNode && !app.People.IsOpen(r.URL.Path) {
+			release, ok := s.gate(w, r, app)
+			if !ok {
+				return
+			}
+			defer release()
+		}
+		appCookies(r, app)
 		proxy.ServeHTTP(w, r)
 	})
+}
+
+// appCookies takes the node's cookie off a request to an app, and for an app with people every cookie it doesn't set:
+// a browser sends an app the cookies of every port of its name.
+func appCookies(r *http.Request, app workloads.AppManifest) {
+	cookies := r.Cookies()
+	r.Header.Del("Cookie")
+	for _, c := range cookies {
+		if c.Name == sessionCookie {
+			continue
+		}
+		if app.People != nil && !slices.Contains(app.UI.Cookies, c.Name) {
+			continue
+		}
+		r.AddCookie(c)
+	}
+}
+
+// gate signs a person in to an app's pages and API, or answers for it: signed out, the sign-in page for a page and 401
+// for anything else; without the app, a page saying so and 403. A request that changes something with the node's cookie
+// has to come from the app's own origin. It gives a release for what's held open on the session.
+func (s *Server) gate(w http.ResponseWriter, r *http.Request, app workloads.AppManifest) (func(), bool) {
+	byToken := strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ")
+	p := s.principal(r)
+	if p == nil || p.Kind != "session" {
+		signedOut(w, r)
+		return nil, false
+	}
+	if p.MustChange {
+		if wantsPage(r) {
+			http.Redirect(w, r, "/_patai/sign-in?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusSeeOther)
+			return nil, false
+		}
+		fail(w, http.StatusForbidden, "choose-password", "choose a password first")
+		return nil, false
+	}
+	if !p.hasApp(app.Name) {
+		s.refused(r, p, app.Name, "no app")
+		title := app.Title
+		if title == "" {
+			title = app.Name
+		}
+		if wantsPage(r) {
+			setPageHeaders(w)
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.WriteHeader(http.StatusForbidden)
+			fmt.Fprintf(w, noAppPage, html.EscapeString(title), html.EscapeString(title))
+			return nil, false
+		}
+		fail(w, http.StatusForbidden, "no-app", "You don't have "+title+".")
+		return nil, false
+	}
+	if !byToken && r.Method != http.MethodGet && r.Method != http.MethodHead && !sameOrigin(r) {
+		s.refused(r, p, app.Name, "another origin")
+		fail(w, http.StatusForbidden, "origin", "this request came from another site")
+		return nil, false
+	}
+	assertion, err := s.assertionFor(p, app.Name)
+	if err != nil {
+		fail(w, http.StatusServiceUnavailable, "node", "the node can't sign you in now")
+		return nil, false
+	}
+	if byToken {
+		r.Header.Del("Authorization")
+	}
+	r.Header.Set(assertionHeader, assertion)
+	s.signins.touch(p.Session, app.Name)
+	ctx, release := s.signins.hold(r.Context(), p.Session, app.Name)
+	*r = *r.WithContext(ctx)
+	return release, true
+}
+
+// wantsPage is a browser opening a page, rather than a page's script calling an API.
+func wantsPage(r *http.Request) bool {
+	return (r.Method == http.MethodGet || r.Method == http.MethodHead) &&
+		(r.Header.Get("Sec-Fetch-Mode") == "navigate" || strings.Contains(r.Header.Get("Accept"), "text/html"))
+}
+
+// signedOut sends a page to the sign-in page, which comes back to it, and anything else a 401.
+func signedOut(w http.ResponseWriter, r *http.Request) {
+	if wantsPage(r) {
+		http.Redirect(w, r, "/_patai/sign-in?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusSeeOther)
+		return
+	}
+	fail(w, http.StatusUnauthorized, "signed-out", "sign in first")
+}
+
+const noAppPage = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>%s</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;margin:0;display:grid;place-items:center;min-height:100vh;background:#fafafa;color:#171717}
+@media (prefers-color-scheme:dark){body{background:#0a0a0a;color:#ededed}a{color:#ededed}}main{text-align:center;padding:16px}a{color:#171717}</style></head>
+<body><main><p>You don't have %s.</p><p><a href="/_patai/sign-in?switch=1">Sign in as someone else</a></p></main></body></html>`
+
+// refusals keeps the trail from filling with the same refusal: one a session, app and reason an hour.
+type refusals struct {
+	mu   sync.Mutex
+	seen map[string]time.Time
+}
+
+func (s *Server) refused(r *http.Request, p *Principal, app, why string) {
+	key := p.Session + "\x00" + app + "\x00" + why
+	s.refusals.mu.Lock()
+	if s.refusals.seen == nil || len(s.refusals.seen) > 4096 {
+		s.refusals.seen = map[string]time.Time{}
+	}
+	if at, ok := s.refusals.seen[key]; ok && time.Since(at) < time.Hour {
+		s.refusals.mu.Unlock()
+		return
+	}
+	s.refusals.seen[key] = time.Now()
+	s.refusals.mu.Unlock()
+	a := s.accountEntry(r)
+	a.Actor, a.Person, a.Action, a.Target, a.Device, a.Session, a.App, a.Result = p.Actor(), p.UID, "refused",
+		r.Method+" "+r.URL.Path, p.Device, store.ShortID(p.Session), app, why
+	s.Store.AddAudit(a)
 }

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"sync"
 	"time"
 
 	"patai/console/internal/store"
@@ -90,4 +91,31 @@ func (s *Server) followAudit(w http.ResponseWriter, r *http.Request, p *Principa
 func jsonLine(v any) string {
 	data, _ := json.Marshal(v)
 	return string(data)
+}
+
+// keyUses is which keys and tokens the trail has seen from which addresses today: it notes each one's first use a day from
+// each address, so a key used from somewhere new shows, and the trail doesn't fill with every request.
+type keyUses struct {
+	mu   sync.Mutex
+	day  string
+	seen map[string]bool
+}
+
+func (s *Server) noteKeyUse(r *http.Request, t store.Token) {
+	day := time.Now().UTC().Format("2006-01-02")
+	address := addressOf(r)
+	key := strconv.FormatInt(t.ID, 10) + "\x00" + address
+	s.keyUses.mu.Lock()
+	if s.keyUses.day != day || s.keyUses.seen == nil {
+		s.keyUses.day, s.keyUses.seen = day, map[string]bool{}
+	}
+	if s.keyUses.seen[key] {
+		s.keyUses.mu.Unlock()
+		return
+	}
+	s.keyUses.seen[key] = true
+	s.keyUses.mu.Unlock()
+	a := s.accountEntry(r)
+	a.Actor, a.Action, a.Target, a.Result = "token:"+t.Name, "key-use", t.Scope, "ok"
+	s.Store.AddAudit(a)
 }

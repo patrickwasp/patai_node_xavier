@@ -50,6 +50,9 @@ type Config struct {
 
 	// The node key (certs.KeyFile), made the first time a way of reaching the unit needs it; nil in recovery mode.
 	NodeKey *certs.KeyFile
+	// The key the node signs people's assertions to apps with (assertion.go), made the first time one's needed; nil in
+	// recovery mode.
+	PeopleKey *certs.KeyFile
 
 	TLS           *certs.Selector
 	OwnerCertPath string // where an owner's certificate is kept; empty in recovery mode
@@ -95,6 +98,9 @@ type Server struct {
 	signins   signins
 	codes     codes
 	feed      peopleFeed
+	asserted  assertions
+	refusals  refusals
+	keyUses   keyUses
 	throttle  *auth.Throttle
 	uploading sync.Mutex
 	clockLock sync.Mutex
@@ -245,6 +251,7 @@ func (s *Server) principal(r *http.Request) *Principal {
 				return nil
 			}
 		}
+		s.noteKeyUse(r, t)
 		return &Principal{Name: "token:" + t.Name, Role: t.Scope, TokenID: t.ID, Kind: "token"}
 	}
 	cookie, err := r.Cookie(sessionCookie)
