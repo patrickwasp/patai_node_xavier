@@ -61,8 +61,9 @@ func (v *view) choice(service, name, fallback string) string {
 type route struct {
 	app, api, service string
 	target            *url.URL
-	model             string // the service its model is logged from: its own, or the app's chat for one with none
-	unmetered         bool   // what it answers isn't a model's, such as search results, so it uses no tokens
+	ready             *url.URL // its ready check, which answers 2xx once it can answer
+	model             string   // the service its model is logged from: its own, or the app's chat for one with none
+	unmetered         bool     // what it answers isn't a model's, such as search results, so it uses no tokens
 }
 
 // find is the route a path takes, and the route's own path: the path itself, or the longest route ending in / that it's
@@ -160,7 +161,7 @@ func (s *Server) view(ctx context.Context) (*view, error) {
 				}
 				continue
 			}
-			target := serviceAddress(s.RecipesPath, api.Service)
+			target, ready := serviceAddress(s.RecipesPath, api.Service)
 			if target == nil {
 				continue
 			}
@@ -176,7 +177,7 @@ func (s *Server) view(ctx context.Context) (*view, error) {
 			// recording goes one way, and text or another recording comes back. Nor are files, which are stored, not read
 			// by a model: an upload would otherwise count as tokens by its size.
 			for _, path := range api.Routes {
-				routes[path] = route{app: app.Name, api: api.Name, service: api.Service, target: target, model: model,
+				routes[path] = route{app: app.Name, api: api.Name, service: api.Service, target: target, ready: ready, model: model,
 					unmetered: unmetered || stored(path)}
 			}
 		}
@@ -203,17 +204,17 @@ func (s *Server) view(ctx context.Context) (*view, error) {
 	return v, nil
 }
 
-// serviceAddress is where a service answers, from its ready check, which is on loopback.
-func serviceAddress(recipes, name string) *url.URL {
+// serviceAddress is where a service answers, from its ready check, which is on loopback, and the ready check itself.
+func serviceAddress(recipes, name string) (*url.URL, *url.URL) {
 	m, err := workloads.ReadManifest(recipes, name)
 	if err != nil || !strings.HasPrefix(m.Ready, "http://127.0.0.1:") {
-		return nil
+		return nil, nil
 	}
 	ready, err := url.Parse(m.Ready)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
-	return &url.URL{Scheme: ready.Scheme, Host: ready.Host}
+	return &url.URL{Scheme: ready.Scheme, Host: ready.Host}, ready
 }
 
 // apiError answers in OpenAI's shape, which is what an API's clients read.
@@ -623,6 +624,8 @@ type inflight struct {
 
 // listModels is /v1/models: each model an API that's on runs, and the images API's checkpoints. A model's architecture
 // is what its service says, as llama.cpp does: what it takes in, so an app knows whether the chat model sees photos.
+// `ready` is whether its service answers its ready check now: false while it starts, as llama.cpp reading its model
+// after a boot or a change of model or settings, so an app can say it's getting ready.
 // listModels is the models the unit runs for the APIs the caller may use, and `outside`, those of services it may.
 func (s *Server) listModels(w http.ResponseWriter, r *http.Request, v *view, limits *store.Limits, outside []modelEntry) {
 	type model = modelEntry
@@ -639,9 +642,10 @@ func (s *Server) listModels(w http.ResponseWriter, r *http.Request, v *view, lim
 		if len(names) > 1 {
 			names = names[:1]
 		}
+		ready := answers(r.Context(), rt.ready)
 		for _, name := range names {
 			list = append(list, model{ID: name, Object: "model", OwnedBy: s.Hostname,
-				Architecture: architecture(r.Context(), rt.target, name)})
+				Architecture: architecture(r.Context(), rt.target, name), Ready: &ready})
 		}
 	}
 	list = append(list, outside...)
@@ -656,6 +660,27 @@ func (s *Server) listModels(w http.ResponseWriter, r *http.Request, v *view, lim
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"object": "list", "data": list})
+}
+
+// answers is whether a service's ready check answers 2xx now. llama.cpp answers 503 to everything while it reads its
+// model, and a container that isn't running doesn't answer at all.
+func answers(ctx context.Context, ready *url.URL) bool {
+	if ready == nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, ready.String(), nil)
+	if err != nil {
+		return false
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
+	return resp.StatusCode >= 200 && resp.StatusCode < 300
 }
 
 // architecture is the model's own /v1/models entry's, which llama.cpp gives as {"input_modalities": ["text", "image"],

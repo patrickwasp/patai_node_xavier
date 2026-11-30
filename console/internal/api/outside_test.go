@@ -40,7 +40,10 @@ func TestAnAppReachesOnlyTheOutsideModelsAnOwnerChoseForIt(t *testing.T) {
 	local := make(chan string, 4)
 	chat := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		data, _ := io.ReadAll(req.Body)
-		local <- string(data)
+		// What the unit's model is asked, not the gateway's looks at its ready check and what it takes.
+		if req.Method == http.MethodPost {
+			local <- string(data)
+		}
 		io.WriteString(w, `{"usage": {"prompt_tokens": 1, "completion_tokens": 1}}`)
 	})
 	key := r.chatApp(t, chat, nil, http.NotFoundHandler(), false)

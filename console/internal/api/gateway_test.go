@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -205,6 +206,52 @@ func TestGatewayModelsSayWhatTheyTake(t *testing.T) {
 	if len(models.Data) != 2 || models.Data[0].ID != "b.gguf" || models.Data[0].Architecture == nil ||
 		strings.Join(models.Data[0].Architecture.InputModalities, ",") != "text,image" || models.Data[1].Architecture != nil {
 		t.Fatalf("%s", w.Body.String())
+	}
+}
+
+// Each of the unit's own models says whether its service answers its ready check: llama.cpp answers 503 to everything
+// while it reads its model, and then 200.
+func TestGatewayModelsSayWhetherTheyreReady(t *testing.T) {
+	var loading atomic.Bool
+	loading.Store(true)
+	r := newRig(t)
+	r.platform(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if loading.Load() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			io.WriteString(w, `{"error":{"message":"Loading model","type":"unavailable_error","code":503}}`)
+			return
+		}
+		if req.URL.Path == "/health" {
+			io.WriteString(w, `{"status":"ok"}`)
+			return
+		}
+		io.WriteString(w, `{"data":[{"id":"b.gguf","architecture":{"input_modalities":["text","image"]}}]}`)
+	}), nil, nil, "chat")
+	owner, _ := r.claim()
+	load, _ := r.key(owner, "app", store.Limits{})
+	ready := func() map[string]*bool {
+		t.Helper()
+		w := r.do("GET", "/v1/models", nil, opts{bearer: load, noOrigin: true})
+		want(t, w, 200)
+		var models struct {
+			Data []struct {
+				ID    string
+				Ready *bool
+			}
+		}
+		json.Unmarshal(w.Body.Bytes(), &models)
+		out := map[string]*bool{}
+		for _, m := range models.Data {
+			out[m.ID] = m.Ready
+		}
+		return out
+	}
+	if got := ready(); got["b.gguf"] == nil || *got["b.gguf"] {
+		t.Fatalf("ready while loading: %v", got)
+	}
+	loading.Store(false)
+	if got := ready(); got["b.gguf"] == nil || !*got["b.gguf"] {
+		t.Fatalf("not ready once loaded: %v", got)
 	}
 }
 

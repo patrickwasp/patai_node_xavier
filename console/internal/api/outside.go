@@ -247,8 +247,10 @@ type modelEntry struct {
 	OwnedBy      string          `json:"owned_by"`
 	Name         string          `json:"name,omitempty"`
 	Architecture json.RawMessage `json:"architecture,omitempty"`
-	Outside      bool            `json:"outside,omitempty"`
-	Efforts      []string        `json:"efforts,omitempty"`
+	// For one of the unit's own: whether its service answers its ready check now (listModels).
+	Ready   *bool    `json:"ready,omitempty"`
+	Outside bool     `json:"outside,omitempty"`
+	Efforts []string `json:"efforts,omitempty"`
 	// The level it answers at unasked, if known.
 	DefaultEffort string `json:"default_effort,omitempty"`
 	API           string `json:"api,omitempty"`

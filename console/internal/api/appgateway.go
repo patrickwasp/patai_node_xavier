@@ -103,7 +103,7 @@ func (s *Server) AppUI(app workloads.AppManifest) http.Handler {
 	port := app.UI.Port
 	proxies := map[string]*httputil.ReverseProxy{}
 	for _, name := range append([]string{app.UI.Service}, slices.Collect(maps.Values(app.UI.Routes))...) {
-		target := serviceAddress(s.RecipesPath, name)
+		target, _ := serviceAddress(s.RecipesPath, name)
 		if target == nil {
 			continue
 		}

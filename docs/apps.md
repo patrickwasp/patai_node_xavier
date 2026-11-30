@@ -199,8 +199,10 @@ pin has its own defaults, such as thinking off for Gemma 4 and Qwen3.6.
 The console's gateway is the only way in to the services. It routes by path, to the service behind the API that has
 it, while that API and its app are on; otherwise it answers 404 in OpenAI's shape. `/v1/models` lists what the APIs
 that are on run, and only those a key may use, each with what its service says it takes and gives, as llama.cpp's
-`architecture`: `{"input_modalities": ["text", "image"]}` for a chat model that sees. A model's name isn't routed on:
-each service runs one model.
+`architecture`: `{"input_modalities": ["text", "image"]}` for a chat model that sees. Each of the unit's own models has
+`ready`, whether its service answers its ready check now: `false` while it starts, as llama.cpp reading its model after
+a boot, an update, or a change of its model or settings, when it answers 503 to everything. Chat shows "Getting ready" from
+it. A model's name isn't routed on: each service runs one model.
 
 - **On 443** it takes owners' keys and the sessions of people who can run apps, for the APIs of apps without a key of
   their own.
