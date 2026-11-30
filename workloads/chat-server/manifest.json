@@ -81,28 +81,10 @@
   ],
   "secrets": [
     {
-      "name": "auth_secret",
-      "title": "The server's own secret, which signs sessions",
-      "env": "BETTER_AUTH_SECRET",
-      "made": true
-    },
-    {
       "name": "sealing_key",
       "title": "The key its connectors' sign-ins and people's secrets are sealed with",
       "env": "PATAI_SEALING_KEY",
       "made": true
-    },
-    {
-      "name": "owner_username",
-      "title": "The owner's username",
-      "env": "PATAI_OWNER_USERNAME",
-      "once": true
-    },
-    {
-      "name": "owner_password",
-      "title": "The owner's password",
-      "env": "PATAI_OWNER_PASSWORD",
-      "once": true
     }
   ]
 }

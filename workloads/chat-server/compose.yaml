@@ -38,13 +38,10 @@ services:
       - NODE_OPTIONS=--max-old-space-size=192
       - PATAI_DATA_DIR=/data
       - DATABASE_URL=postgres://patai:${POSTGRES_PASSWORD}@chat-postgres:5432/patai_chat
-      - BETTER_AUTH_SECRET
       # What connectors' sign-ins and people's secrets are sealed with, apart from the database on /data (patai_docs
-      # notes/vault.md, Keys). In /persist with the other secrets, and in backups.
+      # notes/vault.md, Keys). In /persist with the other secrets, and in backups. People sign in to the node, which
+      # sends Chat each one's assertion (docs/apps.md, People), so Chat keeps no sessions or passwords to sign.
       - PATAI_SEALING_KEY
-      # The owner's account, made at the first start only, while nobody can sign in.
-      - PATAI_OWNER_USERNAME
-      - PATAI_OWNER_PASSWORD
       - PATAI_GATEWAY_URL=http://patai-gateway:18000
       - PATAI_GATEWAY_KEY
       # The app's APIs that are on, which patai-workload gives at each start: search, embeddings, images.
