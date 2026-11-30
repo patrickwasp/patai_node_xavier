@@ -1,0 +1,243 @@
+#!/usr/bin/python3 -I
+"""Keep UEFI's variable store from filling up (docs/updates.md, The UEFI variable store).
+
+  patai-uefi-vars status               how full the store is, as JSON
+  patai-uefi-vars compact [--below N]  compact it if fewer than N bytes are free (default 32768), or if anything
+                                       follows its last record; --below 0 only for that, --force always
+  patai-uefi-vars room [N]             exit 1 if the store holds fewer than N free bytes (default 4096)
+
+UEFI keeps its variables in the uefi_variables partition as a log: each change appends a record and marks the old one
+deleted, and reclaim should rewrite the store with only the live records when it runs short. CTI's UEFI (NVIDIA's
+r35.6.2) never manages to: its fault-tolerant write hands the whole store to one block write, which stops at the first
+512-byte boundary, so reclaim fails on every boot (the ASSERT in Variable.c on the serial console) and the store
+fills. Full, UEFI can't import BootChainFwNext, so a slot switch doesn't happen and nothing says so. NVIDIA fixed it in
+UEFI 202210.9 (Jetson Linux r35.7, edk2-nvidia ecd18ab3), which CTI doesn't ship.
+
+Nothing writes the partition while Linux runs: UEFI writes variables only before it, and its runtime writes are
+refused. So this does what reclaim would, byte for byte: the store's header, each added record in order, then each
+record caught mid-update whose new copy never landed, as added; the rest erased. The store as it was goes to
+/persist/uefi-vars first. The changed records are written first, with the first sector after them erased in the same
+write, and the rest erased after, so a power cut leaves a store UEFI still boots from: at worst the records after a
+torn write are lost, and this compacts what's left at the next boot.
+"""
+import fcntl
+import glob
+import json
+import os
+import struct
+import sys
+import time
+import uuid
+
+DEVICE = "/dev/disk/by-partlabel/uefi_variables"
+BACKUPS = "/persist/uefi-vars"
+KEEP = 3
+LOCK = "/run/patai/uefi-vars.lock"
+SECTOR = 512
+BELOW = 32768
+ROOM = 4096
+
+FV_SIGNATURE = b"_FVH"
+SYSTEM_NV_DATA_FV = uuid.UUID("fff12b8d-7696-4c8b-a985-2747075b4f50")
+AUTHENTICATED_VARIABLE = uuid.UUID("aaf32c78-947b-439a-a180-2e144ec37792")
+STORE_FORMATTED, STORE_HEALTHY = 0x5A, 0xFE
+START_ID = 0x55AA
+ADDED = 0x3F
+IN_DELETED_TRANSITION = 0x3E  # VAR_IN_DELETED_TRANSITION & VAR_ADDED
+# AUTHENTICATED_VARIABLE_HEADER: StartId, State, Reserved, Attributes, MonotonicCount, TimeStamp, PubKeyIndex,
+# NameSize, DataSize, VendorGuid. The name follows it, then the data, and the next header is 4-byte aligned.
+HEADER = struct.Struct("<HBBIQ16sIII16s")
+
+
+class Unreadable(Exception):
+    """The partition isn't a store this knows, so nothing is written to it."""
+
+
+def align(n):
+    return (n + 3) & ~3
+
+
+def parse(image):
+    """The store's layout: where its records start and end, and each record as (offset, size, state, key)."""
+    if len(image) < 0x100 or image[0x28:0x2C] != FV_SIGNATURE:
+        raise Unreadable("no firmware volume header")
+    fv_length, = struct.unpack_from("<Q", image, 0x20)
+    header_length, = struct.unpack_from("<H", image, 0x30)
+    if fv_length != len(image) or header_length % 4 or header_length + 28 > len(image):
+        raise Unreadable("firmware volume header doesn't match the partition")
+    if uuid.UUID(bytes_le=bytes(image[0x10:0x20])) != SYSTEM_NV_DATA_FV:
+        raise Unreadable("not a variable firmware volume")
+    if sum(struct.unpack_from(f"<{header_length // 2}H", image, 0)) & 0xFFFF:
+        raise Unreadable("firmware volume header checksum")
+    signature = uuid.UUID(bytes_le=bytes(image[header_length:header_length + 16]))
+    size, form, state = struct.unpack_from("<IBB", image, header_length + 16)
+    if signature != AUTHENTICATED_VARIABLE or form != STORE_FORMATTED or state != STORE_HEALTHY:
+        raise Unreadable("not a healthy authenticated variable store")
+    if header_length + size != len(image):
+        raise Unreadable("variable store size doesn't match the partition")
+    start = align(header_length + 28)
+    end = header_length + size
+    records = []
+    offset = start
+    while offset + HEADER.size <= end:
+        start_id, state, _, attributes, _, _, _, name_size, data_size, guid = HEADER.unpack_from(image, offset)
+        if start_id != START_ID:
+            break
+        name_at = offset + HEADER.size
+        if name_size == 0 or name_size % 2 or name_size > end - name_at or data_size > end - name_at - name_size:
+            raise Unreadable(f"record at {offset:#x} runs past the store")
+        following = align(name_at + name_size + data_size)
+        key = (bytes(guid), bytes(image[name_at:name_at + name_size]))
+        records.append((offset, following - offset, state, key))
+        offset = min(following, end)
+    return {"start": start, "end": end, "last": offset, "records": records,
+            "clean": all(b == 0xFF for b in image[offset:end])}
+
+
+def compacted(image, layout):
+    """The store as edk2's Reclaim() leaves it, with no variable being updated."""
+    out = bytearray(b"\xff" * len(image))
+    out[:layout["start"]] = image[:layout["start"]]
+    at = layout["start"]
+    added = set()
+    for offset, size, state, key in layout["records"]:
+        if state == ADDED:
+            out[at:at + size] = image[offset:offset + size]
+            at += size
+            added.add(key)
+    for offset, size, state, key in layout["records"]:
+        if state == IN_DELETED_TRANSITION and key not in added:
+            out[at:at + size] = image[offset:offset + size]
+            out[at + 2] = ADDED
+            at += size
+            added.add(key)
+    return out
+
+
+def live(image, layout):
+    """Each variable UEFI would read, as its full record with the state set to added."""
+    found = {}
+    for offset, size, state, key in layout["records"]:
+        if state == ADDED or (state == IN_DELETED_TRANSITION and key not in found):
+            record = bytearray(image[offset:offset + size])
+            record[2] = ADDED
+            if state == ADDED or key not in found:
+                found[key] = bytes(record)
+    return found
+
+
+def summary(image):
+    try:
+        layout = parse(image)
+    except Unreadable as failure:
+        return {"readable": False, "reason": str(failure)}
+    records = layout["records"]
+    variables = live(image, layout)
+    return {
+        "readable": True,
+        "size": layout["end"] - layout["start"],
+        "used": layout["last"] - layout["start"],
+        "free": layout["end"] - layout["last"],
+        "live": sum(len(record) for record in variables.values()),
+        "records": len(records),
+        "variables": len(variables),
+        "clean": layout["clean"],
+    }
+
+
+def read(device):
+    with open(device, "rb", buffering=0) as f:
+        # Read the media, not what the page cache kept from before a write.
+        os.posix_fadvise(f.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
+        return bytearray(f.read())
+
+
+def durable(path, data):
+    temporary = f"{path}.tmp"
+    with open(temporary, "wb") as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+    os.rename(temporary, path)
+    directory = os.open(os.path.dirname(path), os.O_RDONLY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
+
+
+def back_up(image, backups):
+    os.makedirs(backups, mode=0o700, exist_ok=True)
+    path = os.path.join(backups, time.strftime("store-%Y%m%dT%H%M%SZ.bin", time.gmtime()))
+    durable(path, image)
+    for old in sorted(glob.glob(os.path.join(backups, "store-*.bin")))[:-KEEP]:
+        os.remove(old)
+    return path
+
+
+def write(device, old, new, end):
+    """Writes what differs: up to the first sector after the records at once, then the erased rest."""
+    first = next(i for i in range(len(new)) if old[i] != new[i]) // SECTOR * SECTOR
+    middle = min(len(new), (end + SECTOR - 1) // SECTOR * SECTOR + SECTOR)
+    fd = os.open(device, os.O_WRONLY | os.O_SYNC)
+    try:
+        for lo, hi in ((first, middle), (middle, len(new))):
+            if lo < hi and old[lo:hi] != new[lo:hi]:
+                os.pwrite(fd, bytes(new[lo:hi]), lo)
+                os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def compact(device, backups, below, force=False):
+    image = read(device)
+    try:
+        layout = parse(image)
+    except Unreadable as failure:
+        print(f"not compacting: {failure}", file=sys.stderr)
+        return 1
+    free = layout["end"] - layout["last"]
+    if not force and layout["clean"] and free >= below:
+        return 0
+    new = compacted(image, layout)
+    if new == image:
+        return 0
+    check = parse(new)
+    if not check["clean"] or live(new, check) != live(image, layout) or \
+            any(state != ADDED for _, _, state, _ in check["records"]):
+        print("not compacting: the compacted store wouldn't hold the same variables", file=sys.stderr)
+        return 1
+    saved = back_up(image, backups)
+    write(device, image, new, check["last"])
+    if read(device) != new:
+        print(f"the store didn't read back as written; it was saved in {saved}", file=sys.stderr)
+        return 1
+    print(f"compacted the UEFI variable store: {free} bytes were free, now {check['end'] - check['last']}"
+          f"{'' if layout['clean'] else ', and what followed its last record is gone'}")
+    return 0
+
+
+def main(argv):
+    device = os.environ.get("PATAI_UEFI_VARS_DEVICE", DEVICE)
+    backups = os.environ.get("PATAI_UEFI_VARS_BACKUPS", BACKUPS)
+    command = argv[1] if len(argv) > 1 else ""
+    if command == "status":
+        print(json.dumps(summary(read(device))))
+        return 0
+    if command == "room":
+        need = int(argv[2]) if len(argv) > 2 else ROOM
+        state = summary(read(device))
+        return 0 if not state["readable"] or state["free"] >= need else 1
+    if command == "compact":
+        force = "--force" in argv
+        below = int(argv[argv.index("--below") + 1]) if "--below" in argv else BELOW
+        os.makedirs(os.path.dirname(LOCK), exist_ok=True)
+        with open(LOCK, "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            return compact(device, backups, below, force)
+    print(__doc__.split("\n\n")[1], file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

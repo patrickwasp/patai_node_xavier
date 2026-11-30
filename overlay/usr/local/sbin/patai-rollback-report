@@ -5,6 +5,10 @@ Runs once at each boot. If the other slot is marked bad and hasn't been explaine
 read-only, with noload so nothing is replayed, and keeps its failed units and last log lines in
 /persist/report/. The journal has to come from there: this boot's journal knows nothing of that one.
 A slot too damaged to mount is reported as that.
+
+It also reports a switch the firmware never made: tegra-slots notes the slot it queued, and if this
+boot isn't from it and the slot isn't bad, UEFI didn't even try it (docs/updates.md, The UEFI
+variable store).
 """
 import glob
 import json
@@ -15,6 +19,7 @@ import tempfile
 import time
 
 RESULTS = "/persist/report"
+SWITCHED = "/persist/rauc/switch-queued"
 KEEP = 5
 MAX_BYTES = 1024 * 1024
 TAIL_LINES = 200
@@ -31,6 +36,66 @@ def other_slot():
             if slot.get("bootname") != status.get("booted"):
                 return slot
     return None
+
+
+def slots():
+    status = json.loads(run("rauc", "status", "--output-format=json").stdout)
+    found = {}
+    for entry in status.get("slots", []):
+        for slot in entry.values():
+            found[slot.get("bootname")] = slot
+    return status.get("booted"), found
+
+
+def slot_version(device):
+    with tempfile.TemporaryDirectory() as mount:
+        if run("mount", "-o", "ro,noload", device, mount).returncode != 0:
+            return "unknown"
+        try:
+            with open(f"{mount}/etc/patai-version") as f:
+                return f.read().strip()
+        except OSError:
+            return "unknown"
+        finally:
+            run("umount", mount)
+
+
+def store_full():
+    state = run("/usr/local/sbin/patai-uefi-vars", "status")
+    try:
+        free = json.loads(state.stdout).get("free")
+    except ValueError:
+        return False
+    return free is not None and free < 4096
+
+
+def dropped_switch():
+    """A switch queued before this boot that the firmware didn't make, as (slot, version), or None."""
+    try:
+        with open(SWITCHED) as f:
+            queued = f.read().strip()
+    except OSError:
+        return None
+    booted, found = slots()
+    os.remove(SWITCHED)
+    slot = found.get(queued)
+    if queued == booted or not slot or slot.get("boot_status") == "bad":
+        return None
+    return queued, slot_version(slot["device"])
+
+
+def write_report(version, slot, reason, log=""):
+    """False if this release already has a report."""
+    os.makedirs(RESULTS, exist_ok=True)
+    name = f"{RESULTS}/rollback-{re.sub(r'[^A-Za-z0-9._-]', '_', version)}"
+    if os.path.exists(name + ".json"):
+        return False
+    with open(name + ".log", "w") as f:
+        f.write(log[-MAX_BYTES // KEEP:])
+    with open(name + ".json", "w") as f:
+        json.dump({"version": version, "slot": slot, "reason": reason,
+                   "time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}, f)
+    return True
 
 
 def read_slot(device):
@@ -68,21 +133,20 @@ def prune():
 
 
 def main():
+    dropped = dropped_switch()
+    if dropped:
+        slot, version = dropped
+        reason = "the firmware didn't switch to it" + (", as its variable store is full" if store_full() else "")
+        if write_report(version, slot, reason):
+            print(f"slot {slot} with {version} was never started: {reason}")
+            prune()
     slot = other_slot()
     if not slot or slot.get("boot_status") != "bad":
         return
     version, reason, log = read_slot(slot["device"])
-    os.makedirs(RESULTS, exist_ok=True)
-    name = f"{RESULTS}/rollback-{re.sub(r'[^A-Za-z0-9._-]', '_', version)}"
-    if os.path.exists(name + ".json"):
-        return
-    with open(name + ".log", "w") as f:
-        f.write(log[-MAX_BYTES // KEEP:])
-    with open(name + ".json", "w") as f:
-        json.dump({"version": version, "slot": slot.get("bootname"), "reason": reason,
-                   "time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}, f)
-    print(f"slot {slot.get('bootname')} failed on {version}: {reason}")
-    prune()
+    if write_report(version, slot.get("bootname"), reason, log):
+        print(f"slot {slot.get('bootname')} failed on {version}: {reason}")
+        prune()
 
 
 if __name__ == "__main__":

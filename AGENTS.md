@@ -75,6 +75,8 @@ and flashes a node.
   time timesyncd saved, because `patai-clock` replaces NVIDIA's `nvrtc-sync-boot`.
 - Board config: `cti/xavier/rogue/base` (`cti/xavier-I/...` is for the Industrial module).
 - `nvbootctrl set-active-boot-slot` fails here and still exits 0. Use `tegra-slots` (`docs/updates.md`).
+- UEFI's reclaim always fails on CTI's firmware, so its variable store fills and slot switches silently stop.
+  `patai-uefi-vars` compacts it from Linux; `status` says how full it is (`docs/updates.md`, The UEFI variable store).
 - Don't probe registers with `devmem`: a single bad read is a fatal kernel BUG.
 - `/lib` is a symlink: extract anything into `/` with `tar --keep-directory-symlink`, or tar replaces it and the slot
   won't boot.

@@ -16,6 +16,8 @@ set -euo pipefail
 guid=781e084c-a330-417c-b678-38e696380cb9
 esp=/opt/nvidia/esp
 queue=$esp/EFI/NVDA/Variables
+# The slot a switch was queued for, which patai-rollback-report checks at the next boot.
+switched=/persist/rauc/switch-queued
 
 # The value of a UEFI variable; the first 4 bytes of the file are its attributes.
 value() { od -An -tu4 -j4 -N4 "$1" | tr -d ' '; }
@@ -65,9 +67,16 @@ case ${1:-} in
     want=$(chain "$2")
     mount_esp
     if [[ $want == "$(live BootChainFwCurrent)" ]]; then
-      rm -f "$queue/BootChainFwNext-$guid" "$queue/BootChainFwStatus-$guid"
+      rm -f "$queue/BootChainFwNext-$guid" "$queue/BootChainFwStatus-$guid" "$switched"
       sync
     else
+      # UEFI can't import BootChainFwNext into a full variable store, and then boots the same slot without a word.
+      # Its own reclaim fails on this firmware, so make room here, or refuse (docs/updates.md, The UEFI variable store).
+      /usr/local/sbin/patai-uefi-vars compact >&2 || true
+      if ! /usr/local/sbin/patai-uefi-vars room; then
+        echo "the UEFI variable store is full, so the firmware can't switch to slot $2" >&2
+        exit 1
+      fi
       # UEFI drops a switch while the last one's result is still stored, and only nvbootctrl
       # verify clears that on boards with writable variables. A file with no data deletes it.
       mkdir -p "$queue"
@@ -79,6 +88,11 @@ case ${1:-} in
       # it is clear, so a slot that failed once would stay dead. nvbootctrl uses this address;
       # don't touch its neighbours, a bad access is a fatal kernel BUG.
       busybox devmem 0x0C39041C 32 0
+      mkdir -p "${switched%/*}"
+      echo "$2" > "$switched.tmp"
+      sync "$switched.tmp"
+      mv "$switched.tmp" "$switched"
+      sync "${switched%/*}"
     fi
     ;;
   get-state)
