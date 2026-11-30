@@ -262,6 +262,19 @@ const noAppPage = `<!doctype html><html lang="en"><head><meta charset="utf-8"><m
 @media (prefers-color-scheme:dark){body{background:#0a0a0a;color:#ededed}a{color:#ededed}}main{text-align:center;padding:16px}a{color:#171717}</style></head>
 <body><main><p>You don't have %s.</p><p><a href="/_patai/sign-in?switch=1">Sign in as someone else</a></p></main></body></html>`
 
+// firstSegment is a path as far as its first part: the rest can hold a share link's key, an invite or a file's name,
+// which owners and audit tokens would otherwise read in the trail for 90 days.
+func firstSegment(path string) string {
+	rest := strings.TrimPrefix(path, "/")
+	if i := strings.IndexByte(rest, '/'); i >= 0 {
+		rest = rest[:i]
+	}
+	if len(rest) > 32 {
+		rest = rest[:32]
+	}
+	return "/" + rest
+}
+
 // refusals keeps the trail from filling with the same refusal: one a session, app and reason an hour.
 type refusals struct {
 	mu   sync.Mutex
@@ -282,6 +295,6 @@ func (s *Server) refused(r *http.Request, p *Principal, app, why string) {
 	s.refusals.mu.Unlock()
 	a := s.accountEntry(r)
 	a.Actor, a.Person, a.Action, a.Target, a.Device, a.Session, a.App, a.Result = p.Actor(), p.UID, "refused",
-		r.Method+" "+r.URL.Path, p.Device, store.ShortID(p.Session), app, why
+		r.Method+" "+firstSegment(r.URL.Path), p.Device, store.ShortID(p.Session), app, why
 	s.Store.AddAudit(a)
 }

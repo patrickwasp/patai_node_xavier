@@ -315,7 +315,9 @@ func TestTheTrailHoldsNoSecret(t *testing.T) {
 			t.Fatalf("the trail holds %q", secret)
 		}
 	}
-	// An audit token runs out unless an owner says otherwise.
+	// An audit token runs out unless an owner says otherwise, and never takes days below 0, which would be never.
+	want(t, r.do("POST", "/api/v1/tokens", map[string]any{"name": "forever", "scope": "audit", "expires_days": -1,
+		"current_password": password}, opts{cookie: owner}), 400)
 	tokens, _ := r.s.Store.Tokens()
 	for _, tk := range tokens {
 		if tk.Scope == "audit" && tk.ExpiresAt == nil {

@@ -331,6 +331,10 @@ func (s *Server) createToken(w http.ResponseWriter, r *http.Request, p *Principa
 		fail(w, http.StatusBadRequest, "bad-name", "give it a name and a scope of viewer, operator or audit")
 		return
 	}
+	if body.ExpiresDays < 0 {
+		fail(w, http.StatusBadRequest, "bad-days", "days can't be less than 0")
+		return
+	}
 	t := store.Token{Name: body.Name, Scope: body.Scope, CreatedBy: p.Name}
 	// An audit token reads everyone's sign-ins, devices and addresses, so it runs out unless an owner says otherwise.
 	if body.Scope == scopeAudit && body.ExpiresDays == 0 {

@@ -201,8 +201,16 @@ func TestAPersonWithoutTheAppGetsNothingOfIt(t *testing.T) {
 		t.Fatalf("%v", claims)
 	}
 	refused, _ := r.s.Store.Audits(auditFilterOf("refused"))
-	if len(refused) != 1 || refused[0].App != "chat" || refused[0].Result != "no app" {
+	if len(refused) != 1 || refused[0].App != "chat" || refused[0].Result != "no app" || refused[0].Target != "GET /" {
 		t.Fatalf("%+v", refused)
+	}
+	// Only a path's first part goes in the trail: the rest can be a share link's key.
+	r.person(owner, "lee", "member")
+	lee := cookieOf(t, r.do("POST", "/api/v1/session", map[string]string{"name": "lee", "password": password}, opts{}))
+	want(t, callApp(h, appReq{path: "/share/key-0123456789-secret/photo.jpg", cookie: lee}), 403)
+	refused, _ = r.s.Store.Audits(auditFilterOf("refused"))
+	if data, _ := json.Marshal(refused); strings.Contains(string(data), "key-0123456789-secret") || refused[0].Target != "GET /share" {
+		t.Fatalf("%s", data)
 	}
 }
 
