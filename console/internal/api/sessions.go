@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -77,6 +78,14 @@ func (b *signins) lastUsed(hash string) string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.touched[hash].UsedAt
+}
+
+// unwritten is what memory holds of a session's use that isn't on disk yet: its last use, or "", and the apps it used.
+func (b *signins) unwritten(hash string) (string, []string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	t := b.touched[hash]
+	return t.UsedAt, slices.Clone(t.Apps)
 }
 
 func (b *signins) setRan(hash string) {

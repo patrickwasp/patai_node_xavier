@@ -338,10 +338,19 @@ func (s *Server) devicesOf(id int64) ([]store.Session, error) {
 	if err != nil {
 		return nil, err
 	}
+	// What memory holds that isn't written yet, every 10 minutes: Devices says which apps a session used from its first
+	// request to them.
 	for i := range list {
-		if used := s.signins.lastUsed(list[i].Hash); used > list[i].UsedAt {
+		used, apps := s.signins.unwritten(list[i].Hash)
+		if used > list[i].UsedAt {
 			list[i].UsedAt = used
 		}
+		for _, app := range apps {
+			if !slices.Contains(list[i].Apps, app) {
+				list[i].Apps = append(list[i].Apps, app)
+			}
+		}
+		slices.Sort(list[i].Apps)
 	}
 	return list, nil
 }

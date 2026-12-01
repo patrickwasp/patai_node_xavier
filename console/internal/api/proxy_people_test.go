@@ -13,11 +13,13 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"patai/console/internal/certs"
+	"patai/console/internal/store"
 	"patai/console/internal/workloads"
 )
 
@@ -162,6 +164,14 @@ func TestTheProxySignsPeopleInToAnApp(t *testing.T) {
 	}
 	if exp := int64(claims["exp"].(float64)); exp-time.Now().Unix() > 61 || exp < time.Now().Unix() {
 		t.Fatalf("exp %d", exp)
+	}
+	// Devices says the session used the app from its first request, before its use is written to disk.
+	w = r.do("GET", "/_patai/api/devices", nil, opts{cookie: owner})
+	want(t, w, 200)
+	var devices struct{ Devices []store.Session }
+	json.Unmarshal(w.Body.Bytes(), &devices)
+	if len(devices.Devices) != 1 || !slices.Contains(devices.Devices[0].Apps, "chat") {
+		t.Fatalf("%+v", devices.Devices)
 	}
 
 	// A change with the cookie from another origin is refused, from its own taken.
