@@ -299,6 +299,7 @@ func TestATokenTheNodeDoesntKnowIsInTheTrail(t *testing.T) {
 		want(t, callApp(h, appReq{path: "/api/v1/chats/" + token, bearer: token, extra: phone}), 401)
 	}
 	want(t, r.do("GET", "/_patai/api/me", nil, opts{bearer: token, noOrigin: true, headers: phone}), 401)
+	want(t, r.do("GET", "/v1/models", nil, opts{bearer: token, noOrigin: true, headers: phone}), 401)
 	// A browser's stale cookie goes to the sign-in, and isn't written; nor is a request that sent nothing.
 	want(t, callApp(h, appReq{path: "/api/v1/chats", cookie: "stale"}), 401)
 	want(t, callApp(h, appReq{path: "/api/v1/chats"}), 401)
@@ -309,7 +310,7 @@ func TestATokenTheNodeDoesntKnowIsInTheTrail(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(list) != 2 {
+	if len(list) != 3 {
 		t.Fatalf("%+v", list)
 	}
 	byApp := map[string]store.Audit{}
@@ -323,7 +324,8 @@ func TestATokenTheNodeDoesntKnowIsInTheTrail(t *testing.T) {
 			t.Fatalf("the token is in the trail: %+v", a)
 		}
 	}
-	if byApp["chat"].Count != 3 || byApp["chat"].Target != "GET /api" || byApp["console"].Count != 1 {
+	if byApp["chat"].Count != 3 || byApp["chat"].Target != "GET /api" || byApp["console"].Count != 1 ||
+		byApp["api"].Target != "GET /v1" {
 		t.Fatalf("%+v", byApp)
 	}
 }
