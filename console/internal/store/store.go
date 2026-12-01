@@ -1,5 +1,5 @@
-// Package store is the console's state on /persist: users, tokens, jobs and audit, and the API platform's key
-// limits and request log, in SQLite.
+// Package store is the console's state on /persist: the node's people, their sessions, tokens, jobs and the audit
+// trail, and the API platform's key limits and request log, in SQLite.
 //
 // Both slots share this file, so a rollback runs an older release against what a newer one wrote
 // (docs/console.md, State). Changes to the schema are additive, and the state format is declared in
@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"modernc.org/sqlite"
@@ -28,8 +29,24 @@ const (
 // 64 MB of the 232 MB usable on /persist, in 4 KiB pages.
 const maxPages = 16384
 
-// Roughly 4 MB of audit, and what's dropped first when space runs short.
+// Roughly 4 MB of what owners change on the node, and what's dropped first when space runs short.
 const auditKeep = 20000
+
+// How long the trail keeps account events, which carry a device and an address (patai_docs notes/people.md, 10), and
+// how many at most: refusals come from anywhere once a node has a public name, so they're bounded by number too, and go
+// first when space runs short.
+const (
+	accountKeep  = 90 * 24 * time.Hour
+	accountMax   = 50000
+	refusalMax   = 10000
+	repeatWindow = time.Minute
+	// A token the node doesn't know comes from a device that keeps trying, unthrottled, so its refusals are counted on
+	// one entry an hour.
+	unknownTokenWindow = time.Hour
+)
+
+// UnknownToken is the result of a request with a bearer token the node doesn't know, or one that ran out.
+const UnknownToken = "unknown token"
 
 var (
 	ErrIncompatible = errors.New("state format not readable by this release")
@@ -79,17 +96,6 @@ CREATE TABLE IF NOT EXISTS jobs (
 	created_at TEXT NOT NULL,
 	updated_at TEXT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS audit (
-	seq INTEGER PRIMARY KEY AUTOINCREMENT,
-	boot_id TEXT NOT NULL,
-	at TEXT NOT NULL,
-	actor TEXT NOT NULL,
-	origin TEXT NOT NULL,
-	source TEXT NOT NULL,
-	action TEXT NOT NULL,
-	target TEXT NOT NULL,
-	result TEXT NOT NULL
-);
 CREATE TABLE IF NOT EXISTS key_limits (
 	token_id INTEGER PRIMARY KEY REFERENCES tokens(id) ON DELETE CASCADE,
 	apis TEXT NOT NULL,
@@ -114,6 +120,51 @@ CREATE TABLE IF NOT EXISTS api_requests (
 	millis INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS api_requests_day ON api_requests (day, key_id);
+CREATE TABLE IF NOT EXISTS people (
+	user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+	uid TEXT NOT NULL UNIQUE,
+	display_name TEXT NOT NULL,
+	must_change INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS person_apps (
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	app TEXT NOT NULL,
+	PRIMARY KEY (user_id, app)
+);
+CREATE TABLE IF NOT EXISTS sessions (
+	id INTEGER PRIMARY KEY,
+	token_hash TEXT NOT NULL UNIQUE,
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	kind TEXT NOT NULL,
+	device TEXT NOT NULL,
+	address TEXT NOT NULL,
+	way TEXT NOT NULL,
+	apps TEXT NOT NULL DEFAULT '',
+	setup INTEGER NOT NULL DEFAULT 0,
+	created_at TEXT NOT NULL,
+	used_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sessions_user ON sessions (user_id);
+CREATE TABLE IF NOT EXISTS trail (
+	seq INTEGER PRIMARY KEY AUTOINCREMENT,
+	boot_id TEXT NOT NULL,
+	at TEXT NOT NULL,
+	kind TEXT NOT NULL,
+	actor TEXT NOT NULL,
+	origin TEXT NOT NULL,
+	source TEXT NOT NULL,
+	way TEXT NOT NULL,
+	action TEXT NOT NULL,
+	target TEXT NOT NULL,
+	person TEXT NOT NULL,
+	device TEXT NOT NULL,
+	session TEXT NOT NULL,
+	app TEXT NOT NULL,
+	result TEXT NOT NULL,
+	count INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS trail_kind ON trail (kind, seq);
+CREATE INDEX IF NOT EXISTS trail_person ON trail (person, seq);
 CREATE TABLE IF NOT EXISTS api_usage (
 	day TEXT NOT NULL,
 	key_id INTEGER NOT NULL,
@@ -179,6 +230,9 @@ func (s *Store) prepare() error {
 	if _, err := s.db.Exec(schema); err != nil {
 		return err
 	}
+	if err := s.everyoneIsAPerson(); err != nil {
+		return err
+	}
 	if _, err := s.db.Exec(`INSERT INTO meta (key, value) VALUES ('state_format', ?)
 		ON CONFLICT (key) DO UPDATE SET value = excluded.value`, strconv.Itoa(FormatWrites)); err != nil {
 		return err
@@ -238,23 +292,68 @@ func (s *Store) tx(fn func(*sql.Tx) error) error {
 
 func now() string { return time.Now().UTC().Format(time.RFC3339) }
 
-// Audit is one line of who did what. Time alone can't order it: a unit may not know the date, so the
-// boot id and sequence number do (docs/console.md, Clock).
+// Audit is one entry of the audit trail: what an owner changed on the node (Kind "node"), or something that happened to
+// an account (Kind "account"): a sign-in, a sign-out, a code, a change to someone. Time alone can't order it: a unit may
+// not know the date, so the boot id and sequence number do (docs/console.md, Clock).
+//
+// A person is written by their id, never their name, which would outlive them: Actor as "person:<id>" for one who did
+// something, and Person for whom it was about. The list shows their names while they're here (patai_docs
+// notes/people.md, decision 12).
 type Audit struct {
-	Seq    int64  `json:"seq"`
-	BootID string `json:"boot_id"`
-	At     string `json:"at"`
-	Actor  string `json:"actor"`
-	Origin string `json:"origin"`
-	Source string `json:"source"`
-	Action string `json:"action"`
-	Target string `json:"target"`
-	Result string `json:"result"`
+	Seq     int64  `json:"seq"`
+	BootID  string `json:"boot_id"`
+	At      string `json:"at"`
+	Kind    string `json:"kind"`
+	Actor   string `json:"actor"`
+	Origin  string `json:"origin"`
+	Source  string `json:"source"` // the address it came from: IPv4 whole, IPv6 to its /64
+	Way     string `json:"way"`    // lan, tailnet, domain, relay or unit
+	Action  string `json:"action"`
+	Target  string `json:"target"`
+	Person  string `json:"person"`
+	Device  string `json:"device"`
+	Session string `json:"session"` // a short id, never the session's secret
+	App     string `json:"app"`
+	Result  string `json:"result"`
+	// Count is how many times it happened: a refusal repeated from one address within a minute is one entry.
+	Count int `json:"count"`
+
+	// Filled by the list from People: whom Actor and Person name now.
+	ActorName  string `json:"actor_name,omitempty"`
+	PersonName string `json:"person_name,omitempty"`
 }
 
+// Kinds of entry.
+const (
+	KindNode    = "node"
+	KindAccount = "account"
+)
+
 func addAudit(tx *sql.Tx, a Audit) error {
-	res, err := tx.Exec(`INSERT INTO audit (boot_id, at, actor, origin, source, action, target, result)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, a.BootID, now(), a.Actor, a.Origin, a.Source, a.Action, a.Target, a.Result)
+	if a.Kind == "" {
+		a.Kind = KindNode
+	}
+	// A refusal repeated from the same address, for the same reason and person, within a minute (an hour for an unknown
+	// token) is counted on the entry it repeats rather than written again.
+	if a.Kind == KindAccount && a.Result != "ok" {
+		window := repeatWindow
+		if a.Result == UnknownToken {
+			window = unknownTokenWindow
+		}
+		since := time.Now().UTC().Add(-window).Format(time.RFC3339)
+		res, err := tx.Exec(`UPDATE trail SET count = count + 1 WHERE seq = (SELECT seq FROM trail WHERE kind = ? AND
+			action = ? AND result = ? AND source = ? AND person = ? AND app = ? AND at >= ? ORDER BY seq DESC LIMIT 1)`,
+			a.Kind, a.Action, a.Result, a.Source, a.Person, a.App, since)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n > 0 {
+			return nil
+		}
+	}
+	res, err := tx.Exec(`INSERT INTO trail (boot_id, at, kind, actor, origin, source, way, action, target, person, device,
+		session, app, result) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, a.BootID, now(), a.Kind, a.Actor, a.Origin,
+		a.Source, a.Way, a.Action, a.Target, a.Person, a.Device, a.Session, a.App, a.Result)
 	if err != nil {
 		return err
 	}
@@ -262,23 +361,101 @@ func addAudit(tx *sql.Tx, a Audit) error {
 	if err != nil {
 		return err
 	}
-	if seq%500 == 0 {
-		_, err = tx.Exec(`DELETE FROM audit WHERE seq <= ?`, seq-auditKeep)
+	if seq%500 != 0 {
+		return nil
 	}
+	return pruneTrail(tx, time.Now())
+}
+
+// pruneTrail keeps what owners change to its newest entries, and account events to 90 days and a number, refusals
+// first. The 90 days go by the clock unless it's behind the newest entry, which says it was set back.
+func pruneTrail(tx *sql.Tx, at time.Time) error {
+	if _, err := tx.Exec(`DELETE FROM trail WHERE kind = ? AND seq <= (SELECT COALESCE(MAX(seq), 0) FROM trail
+		WHERE kind = ?) - ?`, KindNode, KindNode, auditKeep); err != nil {
+		return err
+	}
+	for _, cap := range []struct {
+		where string
+		keep  int
+	}{{"kind = 'account' AND result != 'ok'", refusalMax}, {"kind = 'account'", accountMax}} {
+		if _, err := tx.Exec(`DELETE FROM trail WHERE `+cap.where+` AND seq < (SELECT COALESCE(MIN(seq), 0) FROM
+			(SELECT seq FROM trail WHERE `+cap.where+` ORDER BY seq DESC LIMIT ?))`, cap.keep); err != nil {
+			return err
+		}
+	}
+	var newest string
+	tx.QueryRow(`SELECT COALESCE(MAX(at), '') FROM trail`).Scan(&newest)
+	stamp := at.UTC().Format(time.RFC3339)
+	if newest > stamp {
+		return nil
+	}
+	_, err := tx.Exec(`DELETE FROM trail WHERE kind = ? AND at < ?`, KindAccount, at.UTC().Add(-accountKeep).Format(time.RFC3339))
 	return err
 }
 
-// AddAudit records something that changes nothing else here, such as a refused login.
+// PruneTrail runs the trail's limits now, as the console does daily, so 90 days is 90 days on a quiet node too.
+func (s *Store) PruneTrail(at time.Time) error {
+	return s.tx(func(tx *sql.Tx) error { return pruneTrail(tx, at) })
+}
+
+// AddAudit records something that changes nothing else here, such as a refused sign-in.
 func (s *Store) AddAudit(a Audit) error {
 	return s.tx(func(tx *sql.Tx) error { return addAudit(tx, a) })
 }
 
+// AuditFilter narrows the trail. Empty fields don't.
+type AuditFilter struct {
+	Kind, Action, Person, Result, Source, Since string
+	Before                                      int64 // a sequence number, for the next page
+	After                                       int64 // a sequence number, for following
+	Limit                                       int
+}
+
+// AuditList is the trail, newest first, or oldest first after After, with names from People.
 func (s *Store) AuditList(limit int, before int64) ([]Audit, error) {
-	if before <= 0 {
-		before = 1 << 62
+	return s.Audits(AuditFilter{Limit: limit, Before: before})
+}
+
+func (s *Store) Audits(f AuditFilter) ([]Audit, error) {
+	where, args := []string{"1 = 1"}, []any{}
+	add := func(clause string, value any) {
+		where = append(where, clause)
+		args = append(args, value)
 	}
-	rows, err := s.db.Query(`SELECT seq, boot_id, at, actor, origin, source, action, target, result
-		FROM audit WHERE seq < ? ORDER BY seq DESC LIMIT ?`, before, limit)
+	if f.Kind != "" {
+		add("t.kind = ?", f.Kind)
+	}
+	if f.Action != "" {
+		add("t.action = ?", f.Action)
+	}
+	if f.Person != "" {
+		add("t.person = ?", f.Person)
+	}
+	if f.Result != "" {
+		add("t.result = ?", f.Result)
+	}
+	if f.Source != "" {
+		add("t.source = ?", f.Source)
+	}
+	if f.Since != "" {
+		add("t.at >= ?", f.Since)
+	}
+	order := "DESC"
+	if f.After > 0 {
+		add("t.seq > ?", f.After)
+		order = "ASC"
+	} else if f.Before > 0 {
+		add("t.seq < ?", f.Before)
+	}
+	if f.Limit <= 0 || f.Limit > 1000 {
+		f.Limit = 200
+	}
+	rows, err := s.db.Query(`SELECT t.seq, t.boot_id, t.at, t.kind, t.actor, t.origin, t.source, t.way, t.action, t.target,
+		t.person, t.device, t.session, t.app, t.result, t.count, COALESCE(pa.display_name, ''), COALESCE(pp.display_name, '')
+		FROM trail t
+		LEFT JOIN people pa ON t.actor = 'person:' || pa.uid
+		LEFT JOIN people pp ON t.person = pp.uid
+		WHERE `+strings.Join(where, " AND ")+` ORDER BY t.seq `+order+` LIMIT ?`, append(args, f.Limit)...)
 	if err != nil {
 		return nil, err
 	}
@@ -286,13 +463,23 @@ func (s *Store) AuditList(limit int, before int64) ([]Audit, error) {
 	list := []Audit{}
 	for rows.Next() {
 		var a Audit
-		if err := rows.Scan(&a.Seq, &a.BootID, &a.At, &a.Actor, &a.Origin, &a.Source, &a.Action, &a.Target, &a.Result); err != nil {
+		if err := rows.Scan(&a.Seq, &a.BootID, &a.At, &a.Kind, &a.Actor, &a.Origin, &a.Source, &a.Way, &a.Action, &a.Target,
+			&a.Person, &a.Device, &a.Session, &a.App, &a.Result, &a.Count, &a.ActorName, &a.PersonName); err != nil {
 			return nil, err
+		}
+		if strings.HasPrefix(a.Actor, "person:") && a.ActorName == "" {
+			a.ActorName = RemovedPerson
+		}
+		if a.Person != "" && a.PersonName == "" {
+			a.PersonName = RemovedPerson
 		}
 		list = append(list, a)
 	}
 	return list, rows.Err()
 }
+
+// RemovedPerson is what the trail calls someone who's gone.
+const RemovedPerson = "A removed person"
 
 // Snapshot writes a copy of the database to path as it is now, for the backup job's backup (docs/console.md, Backups).
 // Work that was open then is marked so in the copy, so that a restore doesn't show it as still going; the backup's own
@@ -308,6 +495,11 @@ func (s *Store) Snapshot(path string, job int64) error {
 	}
 	defer copied.Close()
 	if _, err := copied.Exec(`UPDATE jobs SET state = 'succeeded', result = 'this backup' WHERE id = ?`, job); err != nil {
+		return err
+	}
+	// Sign-ins never go in a backup, so a device signed out since can't come back with a restore (patai_docs
+	// notes/people.md, 7).
+	if _, err := copied.Exec(`DELETE FROM sessions`); err != nil {
 		return err
 	}
 	_, err = copied.Exec(`UPDATE jobs SET state = 'failed', result = 'open when a backup was made' WHERE state IN ('queued', 'running')`)

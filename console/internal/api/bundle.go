@@ -88,7 +88,7 @@ func (s *Server) supportBundle(w http.ResponseWriter, r *http.Request, p *Princi
 		return
 	}
 	target := fmt.Sprintf("%d files, %d KB", files, len(archive)/1024)
-	if err := s.Store.AddAudit(s.audit(r, p.Name, "support-bundle", target, "ok")); err != nil {
+	if err := s.Store.AddAudit(s.audit(r, p.Actor(), "support-bundle", target, "ok")); err != nil {
 		s.failStore(w, err)
 		return
 	}

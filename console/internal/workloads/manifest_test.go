@@ -347,11 +347,33 @@ func checkOwnKey(t *testing.T, app AppManifest) {
 			t.Errorf("%s: secret %+v isn't one its services pass on", app.Name, secret)
 		}
 	}
+	// People sign in to the node (patai_docs notes/people.md, 2): only the node's assertion so far, for an app with a key,
+	// which reads the people and the keys with it; what's open without a person is a path or a folder.
+	if p := app.People; p != nil {
+		if p.SignIn != SignInNode || app.Key == "" || app.UI == nil {
+			t.Errorf("%s: its people %+v sign in to the node only with pages and a key of its own", app.Name, p)
+		}
+		for _, open := range p.Open {
+			if !strings.HasPrefix(open, "/") || strings.HasPrefix(open, "/_patai/") {
+				t.Errorf("%s: open path %q", app.Name, open)
+			}
+		}
+	}
 	if app.UI == nil {
 		return
 	}
 	if !slices.Contains(app.Services, app.UI.Service) || app.UI.Port <= 1024 || app.UI.Port == 18000 {
 		t.Errorf("%s: its pages %+v", app.Name, app.UI)
+	}
+	for _, name := range app.UI.Cookies {
+		if !regexp.MustCompile(`^[A-Za-z0-9_.-]{1,64}$`).MatchString(name) || name == "__Host-patai-session" {
+			t.Errorf("%s: cookie %q", app.Name, name)
+		}
+	}
+	for prefix := range app.UI.Routes {
+		if strings.HasPrefix(prefix, "/_patai/") {
+			t.Errorf("%s: /_patai/ is the node's on every origin", app.Name)
+		}
 	}
 	for prefix, service := range app.UI.Routes {
 		if !strings.HasPrefix(prefix, "/") || !strings.HasSuffix(prefix, "/") || !slices.Contains(app.Services, service) {

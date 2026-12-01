@@ -19,7 +19,7 @@ func (s *Server) startJob(w http.ResponseWriter, r *http.Request, p *Principal, 
 		return
 	}
 	j, created, err := s.Store.CreateJob(store.Job{Kind: kind, Target: target, Actor: p.Name, BootID: s.BootID}, key,
-		s.audit(r, p.Name, kind, target, "queued"))
+		s.audit(r, p.Actor(), kind, target, "queued"))
 	if err != nil {
 		s.failStore(w, err)
 		return

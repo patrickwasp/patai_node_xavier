@@ -44,20 +44,14 @@ func (s *Store) HasOwner() (bool, error) {
 func (s *Store) Claim(name, passwordHash string, recovery []string, a Audit) (User, error) {
 	var u User
 	err := s.tx(func(tx *sql.Tx) error {
-		var n int
-		if err := tx.QueryRow(`SELECT count(*) FROM users WHERE role = 'owner'`).Scan(&n); err != nil {
+		n, err := owners(tx)
+		if err != nil {
 			return err
 		}
 		if n > 0 {
 			return ErrClaimed
 		}
-		at := now()
-		res, err := tx.Exec(`INSERT INTO users (name, role, password_hash, created_at) VALUES (?, 'owner', ?, ?)`,
-			name, passwordHash, at)
-		if err != nil {
-			return err
-		}
-		id, err := res.LastInsertId()
+		id, uid, err := insertPerson(tx, NewPerson{Username: name, Name: name, Role: RoleOwner}, passwordHash)
 		if err != nil {
 			return err
 		}
@@ -66,82 +60,25 @@ func (s *Store) Claim(name, passwordHash string, recovery []string, a Audit) (Us
 				return err
 			}
 		}
-		u = User{ID: id, Name: name, Role: "owner", CreatedAt: at}
+		if _, err := tx.Exec(`INSERT INTO meta (key, value) VALUES (?, ?)`, "codes:"+uid, now()); err != nil {
+			return err
+		}
+		u = User{ID: id, Name: strings.ToLower(name), Role: RoleOwner}
+		a.Actor, a.Person = "person:"+uid, uid
 		return addAudit(tx, a)
 	})
 	return u, err
 }
 
 func (s *Store) UserByName(name string) (User, error) {
-	return scanUser(s.db.QueryRow(`SELECT `+userColumns+` FROM users WHERE name = ?`, name))
+	return scanUser(s.db.QueryRow(`SELECT `+userColumns+` FROM users WHERE name = ?`, strings.ToLower(name)))
 }
 
 func (s *Store) UserByID(id int64) (User, error) {
 	return scanUser(s.db.QueryRow(`SELECT `+userColumns+` FROM users WHERE id = ?`, id))
 }
 
-func (s *Store) Users() ([]User, error) {
-	rows, err := s.db.Query(`SELECT ` + userColumns + ` FROM users ORDER BY id`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	list := []User{}
-	for rows.Next() {
-		u, err := scanUser(rows)
-		if err != nil {
-			return nil, err
-		}
-		list = append(list, u)
-	}
-	return list, rows.Err()
-}
-
-func (s *Store) CreateUser(name, role, passwordHash string, a Audit) (User, error) {
-	var u User
-	err := s.tx(func(tx *sql.Tx) error {
-		at := now()
-		res, err := tx.Exec(`INSERT INTO users (name, role, password_hash, created_at) VALUES (?, ?, ?, ?)`,
-			name, role, passwordHash, at)
-		if err != nil {
-			return uniqueErr(err)
-		}
-		id, err := res.LastInsertId()
-		if err != nil {
-			return err
-		}
-		u = User{ID: id, Name: name, Role: role, CreatedAt: at}
-		return addAudit(tx, a)
-	})
-	return u, err
-}
-
-func (s *Store) DeleteUser(id int64, a Audit) error {
-	return s.tx(func(tx *sql.Tx) error {
-		var role string
-		err := tx.QueryRow(`SELECT role FROM users WHERE id = ?`, id).Scan(&role)
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrNotFound
-		}
-		if err != nil {
-			return err
-		}
-		if role == "owner" {
-			var owners int
-			if err := tx.QueryRow(`SELECT count(*) FROM users WHERE role = 'owner'`).Scan(&owners); err != nil {
-				return err
-			}
-			if owners == 1 {
-				return ErrLastOwner
-			}
-		}
-		if _, err := tx.Exec(`DELETE FROM users WHERE id = ?`, id); err != nil {
-			return err
-		}
-		return addAudit(tx, a)
-	})
-}
-
+// SetPassword is a person's own new password, which they no longer have to change.
 func (s *Store) SetPassword(id int64, passwordHash string, a Audit) error {
 	return s.tx(func(tx *sql.Tx) error {
 		res, err := tx.Exec(`UPDATE users SET password_hash = ? WHERE id = ?`, passwordHash, id)
@@ -150,6 +87,9 @@ func (s *Store) SetPassword(id int64, passwordHash string, a Audit) error {
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
 			return ErrNotFound
+		}
+		if _, err := tx.Exec(`UPDATE people SET must_change = 0 WHERE user_id = ?`, id); err != nil {
+			return err
 		}
 		return addAudit(tx, a)
 	})
@@ -160,7 +100,7 @@ func (s *Store) Recover(name, codeHash, passwordHash string, a Audit) (User, err
 	var u User
 	err := s.tx(func(tx *sql.Tx) error {
 		var err error
-		u, err = scanUser(tx.QueryRow(`SELECT `+userColumns+` FROM users WHERE name = ?`, name))
+		u, err = scanUser(tx.QueryRow(`SELECT `+userColumns+` FROM users WHERE name = ?`, strings.ToLower(name)))
 		if err != nil {
 			return err
 		}
@@ -172,6 +112,12 @@ func (s *Store) Recover(name, codeHash, passwordHash string, a Audit) (User, err
 			return ErrNotFound
 		}
 		if _, err := tx.Exec(`UPDATE users SET password_hash = ? WHERE id = ?`, passwordHash, u.ID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`UPDATE people SET must_change = 0 WHERE user_id = ?`, u.ID); err != nil {
+			return err
+		}
+		if _, err := deleteSessions(tx, u.ID, ""); err != nil {
 			return err
 		}
 		return addAudit(tx, a)

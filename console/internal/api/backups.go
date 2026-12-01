@@ -450,7 +450,7 @@ func (s *Server) putDestination(w http.ResponseWriter, r *http.Request, p *Princ
 	s.backups.mu.Lock()
 	s.backups.sidecars = nil
 	s.backups.mu.Unlock()
-	if err := s.Store.AddAudit(s.audit(r, p.Name, "backup-destination", d.about(), "ok")); err != nil {
+	if err := s.Store.AddAudit(s.audit(r, p.Actor(), "backup-destination", d.about(), "ok")); err != nil {
 		s.failStore(w, err)
 		return
 	}
@@ -503,7 +503,7 @@ func (s *Server) confirmBackupKey(w http.ResponseWriter, r *http.Request, p *Pri
 	s.backups.mu.Lock()
 	s.backups.pending = nil
 	s.backups.mu.Unlock()
-	if err := s.Store.AddAudit(s.audit(r, p.Name, "backup-key", key.ID, "ok")); err != nil {
+	if err := s.Store.AddAudit(s.audit(r, p.Actor(), "backup-key", key.ID, "ok")); err != nil {
 		s.failStore(w, err)
 		return
 	}
@@ -552,7 +552,7 @@ func (s *Server) putBackupSchedule(w http.ResponseWriter, r *http.Request, p *Pr
 	if body.On {
 		state = "daily at " + body.At + " " + body.Zone
 	}
-	if err := s.Store.AddAudit(s.audit(r, p.Name, "backup-schedule", state, "ok")); err != nil {
+	if err := s.Store.AddAudit(s.audit(r, p.Actor(), "backup-schedule", state, "ok")); err != nil {
 		s.failStore(w, err)
 		return
 	}
@@ -567,7 +567,7 @@ func (s *Server) queueJob(w http.ResponseWriter, r *http.Request, p *Principal, 
 		return
 	}
 	j, created, err := s.Store.CreateJob(store.Job{Kind: kind, Target: target, Actor: p.Name, BootID: s.BootID}, key,
-		s.audit(r, p.Name, kind, target, "queued"))
+		s.audit(r, p.Actor(), kind, target, "queued"))
 	if err != nil {
 		s.failStore(w, err)
 		return
@@ -1003,5 +1003,8 @@ func (s *Server) noteRestore() {
 	if err := s.Store.AddAudit(store.Audit{BootID: s.BootID, Actor: "restore", Origin: "local", Source: "unit",
 		Action: "restored", Target: report.Unit + " " + report.Created, Result: "ok"}); err == nil {
 		s.Store.SetMeta("restore_seen", seen)
+		// A restore signs everyone out: a backup has no sessions. The restore id, new at each, tells a phone that's why,
+		// so it keeps chats it hadn't sent (patai_docs notes/people.md, 4).
+		s.Store.SetMeta("restore_id", store.NewUID())
 	}
 }

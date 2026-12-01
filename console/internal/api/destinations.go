@@ -362,7 +362,7 @@ func (s *Server) formatBackupDisk(w http.ResponseWriter, r *http.Request, p *Pri
 	if err != nil {
 		result = err.Error()
 	}
-	if aerr := s.Store.AddAudit(s.audit(r, p.Name, "backup-disk-format", body.Device, result)); aerr != nil {
+	if aerr := s.Store.AddAudit(s.audit(r, p.Actor(), "backup-disk-format", body.Device, result)); aerr != nil {
 		s.failStore(w, aerr)
 		return
 	}

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"testing"
+	"time"
 )
 
 func TestAFormatThisReleaseCantReadIsTheReleasesFault(t *testing.T) {
@@ -89,21 +90,60 @@ func TestAuditIsBounded(t *testing.T) {
 	}
 	defer s.Close()
 	tx, _ := s.db.Begin()
-	if _, err := tx.Exec(`INSERT INTO audit (seq, boot_id, at, actor, origin, source, action, target, result)
-		VALUES (?, 'b', 't', 'a', 'local', 's', 'x', '', 'ok')`, 1); err != nil {
-		t.Fatal(err)
+	old := time.Now().UTC().Add(-accountKeep - time.Hour).Format(time.RFC3339)
+	for i, row := range []struct{ kind, at string }{{KindNode, now()}, {KindAccount, old}, {KindAccount, now()}} {
+		if _, err := tx.Exec(`INSERT INTO trail (seq, boot_id, at, kind, actor, origin, source, way, action, target, person,
+			device, session, app, result) VALUES (?, 'b', ?, ?, 'a', 'local', 's', '', 'x', '', '', '', '', '', 'ok')`,
+			i+1, row.at, row.kind); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if _, err := tx.Exec(`UPDATE sqlite_sequence SET seq = ? WHERE name = 'audit'`, auditKeep+499); err != nil {
+	if _, err := tx.Exec(`UPDATE sqlite_sequence SET seq = ? WHERE name = 'trail'`, auditKeep+499); err != nil {
 		t.Fatal(err)
 	}
 	tx.Commit()
 	if err := s.AddAudit(Audit{BootID: "b"}); err != nil {
 		t.Fatal(err)
 	}
-	var n int
-	s.db.QueryRow(`SELECT count(*) FROM audit`).Scan(&n)
-	if n != 1 {
-		t.Fatalf("%d rows kept, want 1: the old row should have gone", n)
+	var nodes, accounts int
+	s.db.QueryRow(`SELECT count(*) FROM trail WHERE kind = 'node'`).Scan(&nodes)
+	s.db.QueryRow(`SELECT count(*) FROM trail WHERE kind = 'account'`).Scan(&accounts)
+	if nodes != 1 || accounts != 1 {
+		t.Fatalf("%d node and %d account entries kept, want 1 and 1: the oldest node entry and the account entry past 90 days should have gone", nodes, accounts)
+	}
+}
+
+func TestRepeatedRefusalsAreCountedAndBounded(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	refusal := Audit{Kind: KindAccount, Action: "sign-in", Result: "wrong password", Source: "203.0.113.9", Person: "p"}
+	for range 5 {
+		s.AddAudit(refusal)
+	}
+	other := refusal
+	other.Source = "203.0.113.10"
+	s.AddAudit(other)
+	list, _ := s.Audits(AuditFilter{Kind: KindAccount})
+	if len(list) != 2 || list[1].Count != 5 || list[0].Count != 1 {
+		t.Fatalf("%+v", list)
+	}
+	// Past the cap, the oldest refusals go first.
+	tx, _ := s.db.Begin()
+	for i := range refusalMax + 10 {
+		tx.Exec(`INSERT INTO trail (boot_id, at, kind, actor, origin, source, way, action, target, person, device, session,
+			app, result) VALUES ('b', ?, 'account', '', '', ?, '', 'sign-in', '', '', '', '', '', 'unknown name')`, now(), strconv.Itoa(i))
+	}
+	tx.Commit()
+	if err := s.PruneTrail(time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	var refused int
+	s.db.QueryRow(`SELECT count(*) FROM trail WHERE kind = 'account' AND result != 'ok'`).Scan(&refused)
+	if refused != refusalMax {
+		t.Fatalf("%d refusals kept", refused)
 	}
 }
 

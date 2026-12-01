@@ -118,7 +118,7 @@ func (s *Server) putFront(w http.ResponseWriter, r *http.Request, p *Principal) 
 		s.failStore(w, err)
 		return
 	}
-	if err := s.Store.AddAudit(s.audit(r, p.Name, "front-page", target, "ok")); err != nil {
+	if err := s.Store.AddAudit(s.audit(r, p.Actor(), "front-page", target, "ok")); err != nil {
 		s.failStore(w, err)
 		return
 	}

@@ -114,7 +114,7 @@ func (s *Server) createKey(w http.ResponseWriter, r *http.Request, p *Principal)
 	}
 	plain := auth.NewToken()
 	created, err := s.Store.CreateKey(t, auth.HashSecret(plain), body.Limits,
-		s.audit(r, p.Name, "create-key", body.Name+" ("+limitWords(body.Limits)+")", "ok"))
+		s.audit(r, p.Actor(), "create-key", body.Name+" ("+limitWords(body.Limits)+")", "ok"))
 	if errors.Is(err, store.ErrExists) {
 		fail(w, http.StatusConflict, "exists", "a key or token has that name")
 		return
@@ -139,7 +139,7 @@ func (s *Server) setKeyLimits(w http.ResponseWriter, r *http.Request, p *Princip
 		fail(w, http.StatusBadRequest, "bad-limits", problem)
 		return
 	}
-	err := s.Store.SetLimits(id, l, s.audit(r, p.Name, "key-limits", strconv.FormatInt(id, 10)+" ("+limitWords(l)+")", "ok"))
+	err := s.Store.SetLimits(id, l, s.audit(r, p.Actor(), "key-limits", strconv.FormatInt(id, 10)+" ("+limitWords(l)+")", "ok"))
 	if errors.Is(err, store.ErrNotFound) {
 		fail(w, http.StatusNotFound, "not-found", "no such key")
 		return

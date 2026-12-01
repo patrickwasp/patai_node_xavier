@@ -298,7 +298,7 @@ func (s *Server) setDomain(w http.ResponseWriter, r *http.Request, p *Principal)
 		fail(w, http.StatusBadRequest, "dns-check", "Couldn't write a TXT record at _acme-challenge."+name+": "+shortProblem(err))
 		return
 	}
-	if err := s.Store.AddAudit(s.audit(r, p.Name, "domain-set", name+" at "+body.Provider, "ok")); err != nil {
+	if err := s.Store.AddAudit(s.audit(r, p.Actor(), "domain-set", name+" at "+body.Provider, "ok")); err != nil {
 		s.failStore(w, err)
 		return
 	}
@@ -336,7 +336,7 @@ func (s *Server) removeDomain(w http.ResponseWriter, r *http.Request, p *Princip
 		writeJSON(w, http.StatusOK, s.domainStatus(r.Context()))
 		return
 	}
-	if err := s.Store.AddAudit(s.audit(r, p.Name, "domain-remove", settings.Name, "ok")); err != nil {
+	if err := s.Store.AddAudit(s.audit(r, p.Actor(), "domain-remove", settings.Name, "ok")); err != nil {
 		s.failStore(w, err)
 		return
 	}

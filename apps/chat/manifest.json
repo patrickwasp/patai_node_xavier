@@ -2,7 +2,7 @@
   "name": "chat",
   "title": "Chat",
   "about": "patai's chat app, for each person on the unit.",
-  "version": "0.38.1",
+  "version": "0.39.0-people.1",
   "apis": [
     {
       "name": "chat",
@@ -72,5 +72,6 @@
   "key": "PATAI_GATEWAY_KEY",
   "node": true,
   "secrets": [{"name": "postgres", "env": "POSTGRES_PASSWORD"}],
-  "ui": {"port": 8443, "service": "chat-web", "routes": {"/api/": "chat-server"}}
+  "ui": {"port": 8443, "service": "chat-web", "routes": {"/api/": "chat-server"}, "cookies": []},
+  "people": {"sign_in": "node", "open": ["/api/v1/health"]}
 }

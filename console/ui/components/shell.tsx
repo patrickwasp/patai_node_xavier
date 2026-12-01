@@ -1,13 +1,13 @@
 "use client"
 
-import type { ReactNode } from "react"
+import { type ReactNode, useEffect } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { Activity, ArrowDownToLine, Boxes, CircleUser, DatabaseBackup, KeyRound, LogOut, ScrollText, Server } from "lucide-react"
+import { Activity, ArrowDownToLine, Boxes, CircleUser, DatabaseBackup, KeyRound, LayoutGrid, LogOut, ScrollText, Server, Users } from "lucide-react"
 
 import { useIdentity } from "@/components/gate"
 import { NetworkTrialBanner } from "@/components/network"
-import { canOperate, isOwner, useSession } from "@/components/session"
+import { isOwner, isPerson, useSession } from "@/components/session"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -23,44 +23,51 @@ import { usePath } from "@/lib/hooks"
 import { roleLabel } from "@/lib/labels"
 import { cn } from "@/lib/utils"
 
+// An owner running the node has these. A member, or an owner who chose not to now, has their apps and Account.
 const PAGES = [
-  { href: "/", label: "Status", icon: Activity, need: "viewer" },
-  { href: "/apps/", label: "Apps", icon: Boxes, need: "viewer" },
-  { href: "/updates/", label: "Updates", icon: ArrowDownToLine, need: "viewer" },
-  { href: "/system/", label: "System", icon: Server, need: "viewer" },
-  { href: "/access/", label: "Access", icon: KeyRound, need: "owner" },
-  { href: "/backups/", label: "Backups", icon: DatabaseBackup, need: "owner" },
-  // The audit log is a view of it, at /audit/ too.
-  { href: "/logs/", label: "Logs", icon: ScrollText, need: "operator", also: "/audit" },
+  { href: "/", label: "Status", icon: Activity },
+  { href: "/apps/", label: "Apps", icon: Boxes },
+  { href: "/people/", label: "People", icon: Users },
+  { href: "/updates/", label: "Updates", icon: ArrowDownToLine },
+  { href: "/system/", label: "System", icon: Server },
+  { href: "/access/", label: "Access", icon: KeyRound },
+  { href: "/backups/", label: "Backups", icon: DatabaseBackup },
+  // The audit trail is a view of it, at /audit/ too.
+  { href: "/logs/", label: "Logs", icon: ScrollText, also: "/audit" },
+]
+
+const PERSON_PAGES = [
+  { href: "/", label: "Apps", icon: LayoutGrid, also: undefined },
+  { href: "/account/", label: "Account", icon: CircleUser, also: undefined },
 ]
 
 function AccountMenu() {
   const router = useRouter()
   const session = useSession()
 
-  async function logOut() {
+  async function signOut() {
     await api("/api/v1/session", { method: "DELETE" }).catch(() => {})
-    window.location.assign("/login/")
+    window.location.assign("/_patai/sign-in/?next=%2F")
   }
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="ghost" size="sm" className="ml-auto max-w-40" />}>
         <CircleUser aria-hidden />
-        <span className="truncate">{session.name}</span>
+        <span className="truncate">{session.display_name || session.username}</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-52">
         <DropdownMenuGroup>
           <DropdownMenuLabel>{roleLabel(session.role)}</DropdownMenuLabel>
-          <DropdownMenuItem onClick={() => router.push("/access/#password")}>
-            <KeyRound aria-hidden />
-            Change my password
+          <DropdownMenuItem onClick={() => router.push("/account/")}>
+            <CircleUser aria-hidden />
+            Account
           </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={logOut}>
+        <DropdownMenuItem onClick={signOut}>
           <LogOut aria-hidden />
-          Log out
+          Sign out
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -71,13 +78,17 @@ export function Shell({ children }: { children: ReactNode }) {
   const path = usePath()
   const session = useSession()
   const { identity } = useIdentity()
-  const pages = PAGES.filter(
-    (page) => page.need === "viewer" || (page.need === "operator" ? canOperate(session) : isOwner(session))
-  )
+  const pages = isPerson(session) ? PERSON_PAGES : PAGES
+  const router = useRouter()
+  const elsewhere = isPerson(session) && path !== "/" && path !== "/account"
+  // A member has their apps and Account; the node's pages aren't for them.
+  useEffect(() => {
+    if (elsewhere) router.replace("/")
+  }, [elsewhere, router])
   const isCurrent = (href: string) =>
     href === "/"
       ? path === "/"
-      : path === href.slice(0, -1) || PAGES.some((page) => page.href === href && page.also === path)
+      : path === href.slice(0, -1) || pages.some((page) => page.href === href && page.also === path)
 
   return (
     <div className="min-h-svh pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-8">
@@ -107,8 +118,8 @@ export function Shell({ children }: { children: ReactNode }) {
       </header>
 
       <main className="mx-auto grid max-w-4xl gap-4 px-4 py-4 md:py-6">
-        {isOwner(session) && <NetworkTrialBanner />}
-        {children}
+        {isOwner(session) && !session.notNow && <NetworkTrialBanner />}
+        {elsewhere ? null : children}
       </main>
 
       <nav

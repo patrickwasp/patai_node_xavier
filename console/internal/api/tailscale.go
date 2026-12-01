@@ -178,7 +178,7 @@ func (s *Server) tailscaleChange(w http.ResponseWriter, r *http.Request, p *Prin
 }
 
 func (s *Server) tailscaleAudit(w http.ResponseWriter, r *http.Request, p *Principal, action, target string) bool {
-	if err := s.Store.AddAudit(s.audit(r, p.Name, action, target, "ok")); err != nil {
+	if err := s.Store.AddAudit(s.audit(r, p.Actor(), action, target, "ok")); err != nil {
 		s.failStore(w, err)
 		return false
 	}

@@ -97,7 +97,7 @@ func (s *Server) saveUpdateSettings(w http.ResponseWriter, r *http.Request, p *P
 		target = strings.TrimSpace(body.ChannelName) + " at " + strings.TrimSpace(body.Channel)
 	}
 	target += fmt.Sprintf(", install by itself %t, restart by itself %t", body.AutoInstall, body.AutoRestart)
-	if err := s.Store.AddAudit(s.audit(r, p.Name, "update-settings", target, "ok")); err != nil {
+	if err := s.Store.AddAudit(s.audit(r, p.Actor(), "update-settings", target, "ok")); err != nil {
 		s.failStore(w, err)
 		return
 	}
@@ -140,7 +140,7 @@ func (s *Server) uploadBundle(w http.ResponseWriter, r *http.Request, p *Princip
 	output, ok := s.ask(w, r, rootd.Request{Verb: "update-upload-verify"})
 	if !ok {
 		os.Remove(s.UploadPath)
-		if err := s.Store.AddAudit(s.audit(r, p.Name, "update-file", "", "refused")); err != nil {
+		if err := s.Store.AddAudit(s.audit(r, p.Actor(), "update-file", "", "refused")); err != nil {
 			log.Printf("audit: %v", err)
 		}
 		return
@@ -150,7 +150,7 @@ func (s *Server) uploadBundle(w http.ResponseWriter, r *http.Request, p *Princip
 		fail(w, http.StatusBadGateway, "rootd", "the unit couldn't say what that file is")
 		return
 	}
-	if err := s.Store.AddAudit(s.audit(r, p.Name, "update-file", upload.Version, "ok")); err != nil {
+	if err := s.Store.AddAudit(s.audit(r, p.Actor(), "update-file", upload.Version, "ok")); err != nil {
 		s.failStore(w, err)
 		return
 	}

@@ -229,6 +229,7 @@ func (s *Server) caller(w http.ResponseWriter, r *http.Request) (*Principal, *st
 	}
 	p := s.principal(r)
 	if p == nil {
+		s.unknownToken(r, "api")
 		apiError(w, http.StatusUnauthorized, "invalid_request_error", "invalid_api_key", "send an API key as a bearer token")
 		return nil, nil, false
 	}

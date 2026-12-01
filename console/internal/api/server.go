@@ -33,7 +33,7 @@ const (
 )
 
 // Features this release's API offers. Clients go by these, not by version.
-var features = []string{"claim", "login", "recovery-codes", "users", "tokens", "audit", "jobs",
+var features = []string{"claim", "login", "recovery-codes", "people", "sessions", "tokens", "audit", "trail", "jobs",
 	"status", "workloads", "reboot", "gateway", "disk", "factory-reset", "ssh-keys", "updates",
 	"workload-fetch", "network", "clock", "power-mode", "rename", "shutdown", "certificate", "logs", "support-bundle", "resources", "models",
 	"apps", "keys", "api-usage", "tailscale", "backups", "domain"}
@@ -50,6 +50,9 @@ type Config struct {
 
 	// The node key (certs.KeyFile), made the first time a way of reaching the unit needs it; nil in recovery mode.
 	NodeKey *certs.KeyFile
+	// The key the node signs people's assertions to apps with (assertion.go), made the first time one's needed; nil in
+	// recovery mode.
+	PeopleKey *certs.KeyFile
 
 	TLS           *certs.Selector
 	OwnerCertPath string // where an owner's certificate is kept; empty in recovery mode
@@ -92,7 +95,12 @@ type Config struct {
 
 type Server struct {
 	Config
-	sessions  *auth.Sessions
+	signins   signins
+	codes     codes
+	feed      peopleFeed
+	asserted  assertions
+	refusals  refusals
+	keyUses   keyUses
 	throttle  *auth.Throttle
 	uploading sync.Mutex
 	clockLock sync.Mutex
@@ -116,22 +124,72 @@ type Server struct {
 }
 
 func New(c Config) *Server {
-	return &Server{Config: c, sessions: auth.NewSessions(), throttle: auth.NewThrottle()}
+	return &Server{Config: c, throttle: auth.NewThrottle()}
 }
 
-// Principal is who a request is acting as.
+// Principal is who a request is acting as: a person, by a session, or a program, by a token.
 type Principal struct {
-	Name    string
-	Role    string
-	UserID  int64 // 0 for a token
-	TokenID int64 // 0 for a person
-	Session string
-	Kind    string // session or token
+	Name        string // a person's username, or token:<name>
+	UID         string // a person's id
+	Display     string // what apps call a person
+	Role        string // owner or member, or a token's scope
+	UserID      int64  // 0 for a token
+	TokenID     int64  // 0 for a person
+	Session     string // the session's hash
+	SessionID   int64
+	Kind        string // session or token
+	SessionKind string // browser or phone
+	Device      string
+	Ran         bool // an owner who may run the node now: their password typed in the last 12 hours
+	MustChange  bool // chooses a password before anything else
+	Setup       bool // signed in by a set-up code: chooses a password without the old one
+	apps        []string
 }
 
-var ranks = map[string]int{store.KeyScope: 1, "viewer": 2, "operator": 3, "owner": 4}
+// Scopes and roles, by what they reach. A member reaches only their own account and apps; an audit token what a viewer
+// does and the trail.
+const scopeAudit = "audit"
 
-func (p *Principal) has(role string) bool { return p != nil && ranks[p.Role] >= ranks[role] }
+var ranks = map[string]int{store.KeyScope: 1, store.RoleMember: 1, "viewer": 2, scopeAudit: 2, "operator": 3, store.RoleOwner: 4}
+
+// has says whether p reaches what role does. An owner's session runs the node only while Ran.
+func (p *Principal) has(role string) bool {
+	if p == nil {
+		return false
+	}
+	rank := ranks[p.Role]
+	if p.Kind == "session" && p.Role == store.RoleOwner && !p.Ran {
+		rank = ranks[store.RoleMember]
+	}
+	return rank >= ranks[role]
+}
+
+// Actor is how the trail names who did something: a person by their id, a token by its name.
+func (p *Principal) Actor() string {
+	if p == nil {
+		return "-"
+	}
+	if p.UID != "" {
+		return "person:" + p.UID
+	}
+	return p.Name
+}
+
+// hasApp says whether a person may use an app.
+func (p *Principal) hasApp(app string) bool {
+	if p == nil || p.Kind != "session" {
+		return false
+	}
+	if p.Role == store.RoleOwner {
+		return true
+	}
+	for _, a := range p.apps {
+		if a == app {
+			return true
+		}
+	}
+	return false
+}
 
 // isKey is true of an API key, which reaches the apps' APIs and nothing else.
 func (p *Principal) isKey() bool { return p != nil && p.Role == store.KeyScope }
@@ -174,33 +232,33 @@ func source(r *http.Request) string {
 }
 
 func (s *Server) audit(r *http.Request, actor, action, target, result string) store.Audit {
-	return store.Audit{BootID: s.BootID, Actor: actor, Origin: "local", Source: source(r),
-		Action: action, Target: target, Result: result}
+	return store.Audit{BootID: s.BootID, Kind: store.KindNode, Actor: actor, Origin: "local", Source: addressOf(r),
+		Way: wayOf(r, s), Action: action, Target: target, Result: result}
 }
 
-// principal finds who's calling, from a bearer token or a session cookie.
+// principal finds who's calling: a program by an API token, a phone by its session's token, both as a bearer token, or
+// a browser by its session's cookie.
 func (s *Server) principal(r *http.Request) *Principal {
+	seen := !polling(r)
 	if header := r.Header.Get("Authorization"); strings.HasPrefix(header, "Bearer ") {
-		t, err := s.Store.TokenByHash(auth.HashSecret(strings.TrimPrefix(header, "Bearer ")))
+		secret := strings.TrimPrefix(header, "Bearer ")
+		t, err := s.Store.TokenByHash(auth.HashSecret(secret))
 		if err != nil {
-			return nil
+			return s.sessionPrincipal(secret, seen)
 		}
 		if t.ExpiresAt != nil {
 			if at, err := time.Parse(time.RFC3339, *t.ExpiresAt); err == nil && time.Now().After(at) {
 				return nil
 			}
 		}
+		s.noteKeyUse(r, t)
 		return &Principal{Name: "token:" + t.Name, Role: t.Scope, TokenID: t.ID, Kind: "token"}
 	}
 	cookie, err := r.Cookie(sessionCookie)
 	if err != nil {
 		return nil
 	}
-	sess := s.sessions.Get(cookie.Value, !polling(r))
-	if sess == nil {
-		return nil
-	}
-	return &Principal{Name: sess.Name, Role: sess.Role, UserID: sess.UserID, Session: cookie.Value, Kind: "session"}
+	return s.sessionPrincipal(cookie.Value, seen)
 }
 
 // polling is the console's own background refresh, which isn't a person doing something. Following a log is
@@ -209,6 +267,7 @@ func polling(r *http.Request) bool {
 	return r.Method == http.MethodGet && (r.URL.Path == "/api/v1/status" || r.URL.Path == "/api/v1/updates" ||
 		r.URL.Path == "/api/v1/workloads/status" || r.URL.Path == "/api/v1/network" || r.URL.Path == "/api/v1/clock" ||
 		r.URL.Path == "/api/v1/power-mode" || r.URL.Path == "/api/v1/resources" || r.URL.Path == "/api/v1/tailscale" || r.URL.Path == "/api/v1/backups" || strings.HasPrefix(r.URL.Path, "/api/v1/jobs") ||
+		r.URL.Path == "/api/v1/audit/follow" ||
 		strings.HasPrefix(r.URL.Path, "/api/v1/logs/") && strings.HasSuffix(r.URL.Path, "/follow"))
 }
 
@@ -223,12 +282,24 @@ func (s *Server) need(role string, next authed) http.HandlerFunc {
 		}
 		p := s.principal(r)
 		if p == nil {
+			s.unknownToken(r, "console")
 			fail(w, http.StatusUnauthorized, "login", "log in first")
+			return
+		}
+		if p.MustChange && !beforePassword(r) {
+			fail(w, http.StatusForbidden, "choose-password", "choose a password first")
+			return
+		}
+		if p.Kind == "session" && p.Role == store.RoleOwner && !p.Ran && ranks[role] > ranks[store.RoleMember] {
+			fail(w, http.StatusUnauthorized, "password", "type your password to run the node")
 			return
 		}
 		if !p.has(role) || p.isKey() {
 			fail(w, http.StatusForbidden, "forbidden", "your role can't do that")
 			return
+		}
+		if p.Kind == "session" && !polling(r) {
+			s.signins.touch(p.Session, "console")
 		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			if p.Kind == "session" && !sameOrigin(r) {
@@ -242,6 +313,31 @@ func (s *Server) need(role string, next authed) http.HandlerFunc {
 		}
 		next(w, r, p)
 	}
+}
+
+// beforePassword is what a person who has to choose a password may do first.
+func beforePassword(r *http.Request) bool {
+	switch r.Method + " " + r.URL.Path {
+	case "GET /api/v1/session", "DELETE /api/v1/session", "GET /_patai/api/me", "POST /_patai/api/password",
+		"POST /_patai/api/sign-out":
+		return true
+	}
+	return false
+}
+
+// needTrail is for the audit trail and people's devices: an owner who may run the node, or a program with an audit token.
+func (s *Server) needTrail(next authed) http.HandlerFunc {
+	return s.need(store.RoleMember, func(w http.ResponseWriter, r *http.Request, p *Principal) {
+		if (p.Kind == "token" && p.Role == scopeAudit) || (p.Kind == "session" && p.has(store.RoleOwner)) {
+			next(w, r, p)
+			return
+		}
+		if p.Kind == "session" && p.Role == store.RoleOwner {
+			fail(w, http.StatusUnauthorized, "password", "type your password to run the node")
+			return
+		}
+		fail(w, http.StatusForbidden, "forbidden", "your role can't do that")
+	})
 }
 
 // open is for the few changes made before there's a login: claim, login and recovery.
@@ -346,11 +442,12 @@ func (s *Server) Handler() http.Handler {
 
 	mux.HandleFunc("POST /api/v1/claim", s.open(s.claim))
 	mux.HandleFunc("POST /api/v1/session", s.openLogin(s.login))
+	mux.HandleFunc("POST /api/v1/session/run", s.need(store.RoleMember, s.runNode))
 	mux.HandleFunc("POST /api/v1/recover", s.open(s.recover))
+	mux.Handle("/_patai/", s.personal(true))
 
-	mux.HandleFunc("GET /api/v1/session", s.need("viewer", s.whoami))
-	mux.HandleFunc("DELETE /api/v1/session", s.need("viewer", s.logout))
-	mux.HandleFunc("POST /api/v1/me/password", s.need("viewer", s.changePassword))
+	mux.HandleFunc("GET /api/v1/session", s.need(store.RoleMember, s.whoami))
+	mux.HandleFunc("DELETE /api/v1/session", s.need(store.RoleMember, s.logout))
 
 	mux.HandleFunc("GET /api/v1/capabilities", s.need("viewer", s.capabilities))
 	mux.HandleFunc("GET /api/v1/status", s.need("viewer", s.status))
@@ -385,10 +482,15 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/logs/{source}", s.need("operator", s.getLogs))
 	mux.HandleFunc("GET /api/v1/logs/{source}/follow", s.need("operator", s.followLogs))
 
-	mux.HandleFunc("GET /api/v1/users", s.need("owner", s.listUsers))
-	mux.HandleFunc("POST /api/v1/users", s.need("owner", s.createUser))
-	mux.HandleFunc("DELETE /api/v1/users/{id}", s.need("owner", s.deleteUser))
-	mux.HandleFunc("POST /api/v1/users/{id}/password", s.need("owner", s.resetPassword))
+	mux.HandleFunc("GET /api/v1/people", s.needTrail(s.listPeople))
+	mux.HandleFunc("POST /api/v1/people", s.need("owner", s.addPerson))
+	mux.HandleFunc("PATCH /api/v1/people/{id}", s.need("owner", s.changePerson))
+	mux.HandleFunc("DELETE /api/v1/people/{id}", s.need("owner", s.removePerson))
+	mux.HandleFunc("POST /api/v1/people/{id}/password", s.need("owner", s.resetPassword))
+	mux.HandleFunc("POST /api/v1/people/{id}/setup-code", s.need("owner", s.setupCode))
+	mux.HandleFunc("GET /api/v1/people/{id}/devices", s.needTrail(s.personDevices))
+	mux.HandleFunc("DELETE /api/v1/people/{id}/devices", s.need("owner", s.signOutPerson))
+	mux.HandleFunc("DELETE /api/v1/people/{id}/devices/{device}", s.need("owner", s.signOutDevice))
 	mux.HandleFunc("GET /api/v1/tokens", s.need("owner", s.listTokens))
 	mux.HandleFunc("POST /api/v1/tokens", s.need("owner", s.createToken))
 	mux.HandleFunc("DELETE /api/v1/tokens/{id}", s.need("owner", s.deleteToken))
@@ -396,7 +498,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/keys", s.need("owner", s.createKey))
 	mux.HandleFunc("PUT /api/v1/keys/{id}/limits", s.need("owner", s.setKeyLimits))
 	mux.HandleFunc("DELETE /api/v1/keys/{id}", s.need("owner", s.deleteToken))
-	mux.HandleFunc("GET /api/v1/audit", s.need("owner", s.listAudit))
+	mux.HandleFunc("GET /api/v1/audit", s.needTrail(s.listAudit))
+	mux.HandleFunc("GET /api/v1/audit/follow", s.needTrail(s.followAudit))
 	mux.HandleFunc("POST /api/v1/support-bundle", s.need("owner", s.supportBundle))
 
 	mux.HandleFunc("GET /api/v1/disk", s.need("viewer", s.disk))

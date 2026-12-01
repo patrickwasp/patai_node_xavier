@@ -17,7 +17,8 @@ behind them. Two apps can share a service, which runs once. The recipes and mani
 | `services` | Services it runs whatever its APIs |
 | `key` | For an app that reaches its APIs with a key of its own: the variable its `services` get it as. Its APIs are then its own, reached only through the gateway for apps, and owners' keys can't use them |
 | `secrets` | Secrets the node makes for the app, passed to its `services` by variable, such as its database's password |
-| `ui` | Its own web pages: the `port` the console serves them on, from one of its `service`s, and `routes` sending the paths under a prefix to another, such as `/api/` to its server, so a browser sees one origin. People sign in with the app's own accounts |
+| `ui` | Its own web pages: the `port` the console serves them on, from one of its `service`s, `routes` sending the paths under a prefix to another, such as `/api/` to its server, so a browser sees one origin, and the `cookies` it sets, the only ones it's sent |
+| `people` | How its people sign in: `sign_in: "node"`, the node's account and the proxy's assertion on every request, and the paths `open` to anyone, such as its health check (People, below) |
 
 `workloads/<service>/manifest.json`:
 
@@ -631,10 +632,32 @@ again once. The agentic API calls llama-server itself, so its requests take whic
 sessions at once are its requests at once: each needs its own cache for its whole context, so it's the memory that
 decides how many, and with Gemma 4 26B and both apps on that's 2 of 64k.
 
+## People
+
+An app with people signs them in to the node (patai_docs `notes/people.md`). For one whose manifest has `people.sign_in`
+`node`, the console's proxy:
+
+- signs a person in by the node's cookie or a phone's token, sends a page to `/_patai/sign-in/` and back and anything
+  else `401 signed-out`, and serves its `open` paths to anyone;
+- refuses someone without the app, "You don't have Chat." and `403 no-app`, and a change carrying the node's cookie from
+  another origin, each in the trail;
+- sends each request on with `X-Patai-Person`, a JWT, ES256, for that app (`aud`) and 60 seconds, with the person's id
+  (`sub`), `preferred_username`, `name`, `role`, the session's short id (`sid`) and whether it's a `browser`'s or a
+  `phone`'s (`kind`), signed with a key the node makes in
+  `/persist/console/people-key.pem`; a browser's own `X-Patai-Person` is taken off;
+- takes off the node's cookie, a phone's token and every cookie the app doesn't name in `ui.cookies`, as a browser sends
+  an app the cookies of every port of its name;
+- closes what's open on a session, a stream, a WebSocket, a download, when it ends or its person loses the app.
+
+On the gateway for apps, with the app's key: `GET /keys`, the JSON Web Key Set to check assertions with; `GET /people`,
+those who have the app, and `/people/{id}`, one with `has_app`, or `404` for someone the node doesn't know; and
+`GET /people/events`, server-sent events `added`, `changed`, `got_app`, `lost_app` and `removed`. An app deletes someone's
+data on `removed`, or on a `404` when it checks those it knows at start, never because a list came back short.
+
 ## The Chat app
 
-`apps/chat`: [patai_chat](https://github.com/patrickwasp/patai_chat), patai's own chat app, for each person with an
-account, on 8443. One image, `patai-chat`, holds both of its services: `chat-server`, the API at `/api/v1` with
+`apps/chat`: [patai_chat](https://github.com/patrickwasp/patai_chat), patai's own chat app, for each person on the
+node who has it, on 8443. One image, `patai-chat`, holds both of its services: `chat-server`, the API at `/api/v1` with
 people, sessions, chats and answers, and `chat-web`, the web app's pages. `chat-postgres` is Postgres 18 with
 pgvector 0.8.7, `patai-postgres`, with a database of its own. Open WebUI was the Chat app until 2026-11-17.
 
@@ -655,8 +678,8 @@ app's key reaches only these, through the gateway for apps.
   are first-party and the event stream and WebSockets pass through. On 8443, and at the unit's address when the owner
   puts Chat in front (`console.md`, The front page); owners then find the console on 9443, linked from Chat's menu. The server takes the name the console was reached
   by, which the console has checked, and its port is on loopback.
-- **The owner's account** is a username and a password, asked for when the app is first turned on and given once. The
-  owner adds everyone else in the app.
+- **Its people** are the node's (People, above): the proxy signs them in and sends each request on with their
+  assertion, and Chat keeps what's theirs by the node's id for them, deleting it when the node says they're removed.
 - **Isolation:** each runs as a user of its own on a read-only image. `chat-server` and `chat-postgres` share the
   network `patai-chat`, which is internal, and `chat-web` has only its own: the browser calls the API, not the pages'
   server. Only `chat-server` goes out, through `patai-web` (The internet).
