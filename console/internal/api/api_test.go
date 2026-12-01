@@ -153,7 +153,7 @@ func newRig(t *testing.T) *rig {
 		t.Fatal(err)
 	}
 	s := New(Config{Hostname: "patai-0001", Release: "test", BootID: "boot-1", Mode: ModeNormal, Fingerprint: "AA:BB",
-		NodeID: "0b7a1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d",
+		NodeID:  "0b7a1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d",
 		UnitPin: unitPin, NodeKey: &certs.KeyFile{Path: filepath.Join(dir, "node-key.pem")},
 		TLS: certs.NewSelector(unit), OwnerCertPath: filepath.Join(dir, "owner-tls.pem"),
 		Store: st, Rootd: f, UI: fstest.MapFS{"index.html": {Data: []byte("<html>")}},

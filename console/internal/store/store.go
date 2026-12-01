@@ -40,7 +40,13 @@ const (
 	accountMax   = 50000
 	refusalMax   = 10000
 	repeatWindow = time.Minute
+	// A token the node doesn't know comes from a device that keeps trying, unthrottled, so its refusals are counted on
+	// one entry an hour.
+	unknownTokenWindow = time.Hour
 )
+
+// UnknownToken is the result of a request with a bearer token the node doesn't know, or one that ran out.
+const UnknownToken = "unknown token"
 
 var (
 	ErrIncompatible = errors.New("state format not readable by this release")
@@ -327,10 +333,14 @@ func addAudit(tx *sql.Tx, a Audit) error {
 	if a.Kind == "" {
 		a.Kind = KindNode
 	}
-	// A refusal repeated from the same address, for the same reason and person, within a minute is counted on the entry
-	// it repeats rather than written again.
+	// A refusal repeated from the same address, for the same reason and person, within a minute (an hour for an unknown
+	// token) is counted on the entry it repeats rather than written again.
 	if a.Kind == KindAccount && a.Result != "ok" {
-		since := time.Now().UTC().Add(-repeatWindow).Format(time.RFC3339)
+		window := repeatWindow
+		if a.Result == UnknownToken {
+			window = unknownTokenWindow
+		}
+		since := time.Now().UTC().Add(-window).Format(time.RFC3339)
 		res, err := tx.Exec(`UPDATE trail SET count = count + 1 WHERE seq = (SELECT seq FROM trail WHERE kind = ? AND
 			action = ? AND result = ? AND source = ? AND person = ? AND app = ? AND at >= ? ORDER BY seq DESC LIMIT 1)`,
 			a.Kind, a.Action, a.Result, a.Source, a.Person, a.App, since)
@@ -396,9 +406,9 @@ func (s *Store) AddAudit(a Audit) error {
 // AuditFilter narrows the trail. Empty fields don't.
 type AuditFilter struct {
 	Kind, Action, Person, Result, Source, Since string
-	Before                                       int64 // a sequence number, for the next page
-	After                                        int64 // a sequence number, for following
-	Limit                                        int
+	Before                                      int64 // a sequence number, for the next page
+	After                                       int64 // a sequence number, for following
+	Limit                                       int
 }
 
 // AuditList is the trail, newest first, or oldest first after After, with names from People.

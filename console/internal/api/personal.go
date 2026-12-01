@@ -99,7 +99,9 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 }
 
 // native is a request from a phone or a program rather than a page: no Origin and no cookie. It gets a token to keep.
-func native(r *http.Request) bool { return r.Header.Get("Origin") == "" && r.Header.Get("Cookie") == "" }
+func native(r *http.Request) bool {
+	return r.Header.Get("Origin") == "" && r.Header.Get("Cookie") == ""
+}
 
 func (s *Server) signInHere(w http.ResponseWriter, r *http.Request) {
 	var body signInBody

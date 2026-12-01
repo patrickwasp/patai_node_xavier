@@ -282,6 +282,7 @@ func (s *Server) need(role string, next authed) http.HandlerFunc {
 		}
 		p := s.principal(r)
 		if p == nil {
+			s.unknownToken(r, "console")
 			fail(w, http.StatusUnauthorized, "login", "log in first")
 			return
 		}

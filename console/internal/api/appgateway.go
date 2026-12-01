@@ -194,6 +194,9 @@ func (s *Server) gate(w http.ResponseWriter, r *http.Request, app workloads.AppM
 	byToken := strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ")
 	p := s.principal(r)
 	if p == nil || p.Kind != "session" {
+		if p == nil {
+			s.unknownToken(r, app.Name)
+		}
 		signedOut(w, r)
 		return nil, false
 	}
@@ -279,6 +282,19 @@ func firstSegment(path string) string {
 type refusals struct {
 	mu   sync.Mutex
 	seen map[string]time.Time
+}
+
+// unknownToken writes a request with a bearer token the node doesn't know, or one that ran out, to the trail as a
+// refusal: where it came from, what sent it and how, never the token or any part of it, and no person, since it names
+// none. A phone left with an old token after a sign-out or a reset shows here (patai_docs notes/people.md, 10). One
+// address's repeats are counted on one entry an hour. A browser's stale cookie isn't written: it's sent to the sign-in.
+func (s *Server) unknownToken(r *http.Request, app string) {
+	if !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
+		return
+	}
+	a := s.accountEntry(r)
+	a.Action, a.Target, a.App, a.Result = "refused", r.Method+" "+firstSegment(r.URL.Path), app, store.UnknownToken
+	s.Store.AddAudit(a)
 }
 
 func (s *Server) refused(r *http.Request, p *Principal, app, why string) {

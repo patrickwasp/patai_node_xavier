@@ -185,9 +185,10 @@ are patai_docs `notes/people.md` (agreed 2026-11-30).
 - **The audit trail**: what owners change, kept to its newest 20,000, and account events, 90 days, swept daily: sign-ins
   taken and refused with why, sign-outs, running the node, codes, changes to people, tokens and keys made, and each
   one's first use a day from each address. Each has the person by id, named from People while they're here, the
-  device's words, the app, the address (IPv6 to its /64) and the way in. A refusal repeated within a minute is one
-  entry with a count; refusals are capped at 10,000 and account events at 50,000. Never a password, code, token or a
-  name typed that isn't anyone's. `GET /api/v1/audit` with `kind`, `action`, `person`, `result`, `address`, `since`
+  device's words, the app, the address (IPv6 to its /64) and the way in. A bearer token the node doesn't know, or one
+  that ran out, is a refusal with no person, so a phone left with an old token shows; a browser's stale cookie isn't
+  one. A refusal repeated within a minute, or an hour for an unknown token, is one entry with a count; refusals are
+  capped at 10,000 and account events at 50,000. Never a password, code, token or a name typed that isn't anyone's. `GET /api/v1/audit` with `kind`, `action`, `person`, `result`, `address`, `since`
   and `before`, and `/api/v1/audit/follow` as server-sent events.
 - **A forgotten password.** A member asks an owner. An owner's recovery codes, eight, are made at claim or their first
   sign-in as owner. Failing those, `patai-console reset-owner <username>` over SSH with a provisioned key or on the P4

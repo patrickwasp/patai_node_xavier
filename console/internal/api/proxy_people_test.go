@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"math/big"
 	"net/http"
@@ -284,5 +285,45 @@ func TestAnAppHearsOfItsPeople(t *testing.T) {
 	}
 	if resp, _ := get("/people/" + kim); resp.StatusCode != 404 {
 		t.Fatalf("%d", resp.StatusCode)
+	}
+}
+
+func TestATokenTheNodeDoesntKnowIsInTheTrail(t *testing.T) {
+	r := newRig(t)
+	h, _, _ := r.peopleApp(t)
+	owner, _ := r.claim()
+	const token = "patai_notatokenthisnodemade0123456789abcdefghij"
+	phone := map[string]string{"User-Agent": "patai-ios/1.0 (iPhone; iOS 26.1)"}
+	// A phone left with an old token keeps trying: one entry an hour from its address, counted.
+	for range 3 {
+		want(t, callApp(h, appReq{path: "/api/v1/chats/" + token, bearer: token, extra: phone}), 401)
+	}
+	want(t, r.do("GET", "/_patai/api/me", nil, opts{bearer: token, noOrigin: true, headers: phone}), 401)
+	// A browser's stale cookie goes to the sign-in, and isn't written; nor is a request that sent nothing.
+	want(t, callApp(h, appReq{path: "/api/v1/chats", cookie: "stale"}), 401)
+	want(t, callApp(h, appReq{path: "/api/v1/chats"}), 401)
+	// A token the node knows isn't refused.
+	want(t, callApp(h, appReq{path: "/api/v1/chats", cookie: owner}), 200)
+
+	list, err := r.s.Store.Audits(store.AuditFilter{Kind: store.KindAccount, Result: store.UnknownToken})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 2 {
+		t.Fatalf("%+v", list)
+	}
+	byApp := map[string]store.Audit{}
+	for _, a := range list {
+		byApp[a.App] = a
+		if a.Person != "" || a.Actor != "" || a.Session != "" || a.Action != "refused" || a.Device != "patai on iPhone" ||
+			a.Way != "lan" || a.Source == "" {
+			t.Fatalf("%+v", a)
+		}
+		if strings.Contains(fmt.Sprintf("%+v", a), token[7:15]) {
+			t.Fatalf("the token is in the trail: %+v", a)
+		}
+	}
+	if byApp["chat"].Count != 3 || byApp["chat"].Target != "GET /api" || byApp["console"].Count != 1 {
+		t.Fatalf("%+v", byApp)
 	}
 }
