@@ -2,7 +2,7 @@
   "name": "chat",
   "title": "Chat",
   "about": "patai's chat app, for each person on the unit.",
-  "version": "0.39.0-people.1",
+  "version": "0.39.0",
   "apis": [
     {
       "name": "chat",

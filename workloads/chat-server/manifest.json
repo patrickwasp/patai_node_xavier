@@ -1,16 +1,16 @@
 {
   "name": "chat-server",
   "title": "Chat server",
-  "version": "0.39.0-people.1",
+  "version": "0.39.0",
   "licences": {"patai chat": "Not chosen yet", "Node.js": "MIT"},
   "gpu": false,
   "ready": "http://127.0.0.1:18310/api/v1/health",
   "networks": ["patai-chat", "patai-web"],
   "image": {
-    "ref": "ghcr.io/patrickwasp/patai-chat:0.39.0-people.1",
-    "digest": "sha256:9030b4282d3022d59b93486d63de6d3c649fc2a581d879c76cbfb2f21eb6b623",
-    "id": "sha256:7ae8046e8280d9b422f64a200c63aed9cea9be4ef4ff8acef546d125fc30c342",
-    "size": 85291737,
+    "ref": "ghcr.io/patrickwasp/patai-chat:0.39.0",
+    "digest": "sha256:2f24e95b0771df288916f3f5bb5fd23169c3bb7d8f54d0422a68e9edcedfd9a4",
+    "id": "sha256:301131689c4b90722f7bd72e6d88567414aa8e47d794eaee38ec6053659bc075",
+    "size": 85291801,
     "unpacked": 353943562,
     "layers": [
       {
@@ -34,17 +34,17 @@
       },
       {"digest": "sha256:82cccd3081514f1f435c6a6d144375a1e5da4d7d3c451875bda669f669c598d2", "size": 8240},
       {
-        "digest": "sha256:1413e91afc4709aac72de755a097ab93b2f1d64de4198347a72b483d16b6a4c3",
-        "size": 4371558
+        "digest": "sha256:5ec143b70da2b4298296e0a85232770c76884a6d14171e2567fa8a494ed13169",
+        "size": 4371733
       },
       {
-        "digest": "sha256:609020448394011e62d4c7f0fb526c764a074b3ce35f5b75569211e5d783aaf0",
-        "size": 2910618
+        "digest": "sha256:7d8badf233005f002f493d79e22de783f367cbb366dde6cc2c215adbf95c04db",
+        "size": 2910508
       },
-      {"digest": "sha256:d23987fe131b81af5c479dcf825692af2cd1c6db5caa70b48d88553931a01e2f", "size": 667},
+      {"digest": "sha256:33bad64e105897e2576a48fcfb5303e8b506424075793955c262cc87fd7c2014", "size": 668},
       {
-        "digest": "sha256:742f0a801881ff0ecf59c5baabaacb9b67a5bddabb29bdff79f68ebaa86414f6",
-        "size": 1516090
+        "digest": "sha256:1a9cad7825be2fb802d1f7577f36b89deaa86805e1c32139d115a4dc3daac063",
+        "size": 1516088
       }
     ]
   },
