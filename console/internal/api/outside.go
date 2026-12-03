@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httputil"
+	"net/netip"
 	"net/url"
 	"os"
 	"regexp"
@@ -90,6 +91,8 @@ type provider struct {
 	Key    string         `json:"key,omitempty"`
 	Models []outsideModel `json:"models"`
 	Data   providerData   `json:"data"`
+	// Whether it's on the owner's network (nearby), as it was last worked out.
+	Local bool `json:"local,omitempty"`
 }
 
 // What a service may have of what a person uses patai for (patai_chat docs/outside-data.md): Like this node, which only
@@ -259,6 +262,8 @@ type modelEntry struct {
 	Provider string    `json:"provider,omitempty"`
 	Level    string    `json:"level,omitempty"`
 	Kinds    *[]string `json:"kinds,omitempty"`
+	// For an outside one: whether its service is on the owner's network rather than out on the internet (nearby).
+	Local *bool `json:"local,omitempty"`
 }
 
 // outsideModels are the outside models an app may use, or owners' keys as "ai-api".
@@ -274,7 +279,7 @@ func (s *Server) outsideModels(app string) []modelEntry {
 			level, kinds := p.Data.level()
 			entry := modelEntry{ID: p.ID + "/" + m.ID, Object: "model", Created: m.Created, OwnedBy: p.Title,
 				Name: m.Name, Architecture: arch, Outside: true, Efforts: m.Efforts, DefaultEffort: m.DefaultEffort,
-				API: apiOf(p.Kind, m.ID), Provider: p.ID, Level: level}
+				API: apiOf(p.Kind, m.ID), Provider: p.ID, Level: level, Local: &p.Local}
 			if level == "chosen" {
 				entry.Kinds = &kinds
 			}
@@ -430,6 +435,90 @@ func checkBase(base string) error {
 	return errors.New("use https, or http with an address on this network or your tailnet")
 }
 
+// Where a service is, which /v1/models says as `local` so an app can show the owner's own servers apart from the
+// clouds. It says nothing of what a service may have, which is its level, by the owner's word alone: a box on the LAN
+// can be a proxy to a cloud. A named service is on the internet. A custom one is on the owner's network when its address
+// is an IP on the unit's network or the owner's tailnet (loopback, RFC 1918, link-local, ULA or 100.64.0.0/10), a name
+// only such a network gives (one with no dot, or under .local, .lan, .home.arpa, .internal or .ts.net), or a name the
+// node resolves only to such addresses. It's worked out when a service is saved and when the console starts, never
+// while /v1/models waits, and kept with the service.
+var nearNames = []string{".local", ".lan", ".home.arpa", ".internal", ".ts.net"}
+
+var nearPrefixes = []netip.Prefix{netip.MustParsePrefix("100.64.0.0/10")}
+
+// How long a name may take to resolve, and how: a test stands in for DNS.
+const nearbyWait = 2 * time.Second
+
+var nearbyLookup = func(ctx context.Context, host string) ([]netip.Addr, error) {
+	return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+}
+
+func nearAddr(ip netip.Addr) bool {
+	ip = ip.Unmap()
+	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() ||
+		slices.ContainsFunc(nearPrefixes, func(n netip.Prefix) bool { return n.Contains(ip) })
+}
+
+// nearby says whether a service is on the owner's network. An error is a name DNS didn't answer for in time.
+func nearby(ctx context.Context, kind, base string) (bool, error) {
+	if kind != "custom" {
+		return false, nil
+	}
+	u, err := url.Parse(base)
+	if err != nil {
+		return false, nil
+	}
+	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	if host == "" {
+		return false, nil
+	}
+	if ip, err := netip.ParseAddr(host); err == nil {
+		return nearAddr(ip), nil
+	}
+	if !strings.Contains(host, ".") || slices.ContainsFunc(nearNames, func(end string) bool { return strings.HasSuffix(host, end) }) {
+		return true, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, nearbyWait)
+	defer cancel()
+	addrs, err := nearbyLookup(ctx, host)
+	if err != nil {
+		return false, err
+	}
+	return len(addrs) > 0 && !slices.ContainsFunc(addrs, func(ip netip.Addr) bool { return !nearAddr(ip) }), nil
+}
+
+// PlaceOutside works out again where each service is, when the console starts, as a name's addresses can change while
+// the unit is off. One whose name DNS doesn't answer for keeps what was kept.
+func (s *Server) PlaceOutside(ctx context.Context) {
+	if s.OutsidePath == "" {
+		return
+	}
+	moved := map[string]bool{}
+	for _, p := range s.outsideNow().Providers {
+		local, err := nearby(ctx, p.Kind, p.Base)
+		if err != nil {
+			log.Printf("models from services: where %s is: %v", p.ID, err)
+			continue
+		}
+		if local != p.Local {
+			moved[p.ID+" "+p.Base] = local
+		}
+	}
+	if len(moved) == 0 {
+		return
+	}
+	if _, err := s.changeOutside(func(cfg *outsideConfig) error {
+		for i, p := range cfg.Providers {
+			if local, ok := moved[p.ID+" "+p.Base]; ok {
+				cfg.Providers[i].Local = local
+			}
+		}
+		return nil
+	}); err != nil {
+		log.Printf("models from services: %v", err)
+	}
+}
+
 type providerJSON struct {
 	ID     string         `json:"id"`
 	Kind   string         `json:"kind"`
@@ -505,12 +594,14 @@ func (s *Server) putProvider(w http.ResponseWriter, r *http.Request, p *Principa
 	if !readJSON(w, r, &body) {
 		return
 	}
+	// Where it is, before the lock, as a name can take DNS a moment.
+	local, unsure := nearby(r.Context(), body.Kind, strings.TrimSuffix(strings.TrimSpace(body.Base), "/"))
 	s.outsideChange(w, r, p, "outside-service", id, func(cfg *outsideConfig) error {
 		kind, ok := outsideKinds[body.Kind]
 		if !providerID.MatchString(id) || !ok {
 			return badRequest{"bad-service", "give a service's id and kind: openrouter, openai, anthropic or custom"}
 		}
-		next := provider{ID: id, Kind: body.Kind, Title: strings.TrimSpace(body.Title), Base: kind.base, Key: strings.TrimSpace(body.Key)}
+		next := provider{ID: id, Kind: body.Kind, Title: strings.TrimSpace(body.Title), Base: kind.base, Key: strings.TrimSpace(body.Key), Local: local}
 		if body.Kind == "custom" {
 			next.Base = strings.TrimSuffix(strings.TrimSpace(body.Base), "/")
 			if err := checkBase(next.Base); err != nil {
@@ -534,6 +625,9 @@ func (s *Server) putProvider(w http.ResponseWriter, r *http.Request, p *Principa
 			if had.Kind == next.Kind && had.Base == next.Base {
 				next.Models = had.Models
 				next.Data = had.Data
+				if unsure != nil {
+					next.Local = had.Local
+				}
 			}
 			cfg.Providers[at] = next
 		} else {

@@ -203,6 +203,7 @@ func main() {
 		go server.WatchTailnet(ctx)
 		go server.WatchDomain(ctx)
 		go server.WatchBackups(ctx)
+		go server.PlaceOutside(ctx)
 	}
 	go publishScreen(server, cfg, screenPath)
 

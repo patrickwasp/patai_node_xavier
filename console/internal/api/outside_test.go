@@ -1,10 +1,15 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"io"
+	"maps"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -418,5 +423,186 @@ func TestACustomServiceIsHTTPOnlyNearby(t *testing.T) {
 		if err := checkBase(base); (err == nil) != ok {
 			t.Errorf("%s: %v", base, err)
 		}
+	}
+}
+
+// A stand-in for DNS: each name's addresses, or a failure for one it doesn't know, and the names it was asked.
+func standInDNS(t *testing.T, names map[string][]string) *[]string {
+	t.Helper()
+	asked := &[]string{}
+	was := nearbyLookup
+	nearbyLookup = func(ctx context.Context, host string) ([]netip.Addr, error) {
+		*asked = append(*asked, host)
+		addrs, ok := names[host]
+		if !ok {
+			return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
+		}
+		out := []netip.Addr{}
+		for _, a := range addrs {
+			out = append(out, netip.MustParseAddr(a))
+		}
+		return out, nil
+	}
+	t.Cleanup(func() { nearbyLookup = was })
+	return asked
+}
+
+// Whether a service is on the owner's network is by its address alone: an IP there, a name only such a network gives,
+// or a name that resolves only to addresses there. A named service never is.
+func TestWhereAServiceIs(t *testing.T) {
+	asked := standInDNS(t, map[string][]string{
+		"llm.example.net":    {"10.0.0.5", "fd00::5"},
+		"models.example.com": {"93.184.215.14"},
+		"split.example.com":  {"192.168.1.5", "93.184.215.14"},
+		"box.lan.example":    {"2606:2800:21f:cb07:6820:80da:af6b:8b2c"},
+		"empty.example.com":  {},
+	})
+	for base, want := range map[string]bool{
+		"http://192.168.1.20:8080/v1":       true,
+		"http://10.1.2.3/v1":                true,
+		"http://172.16.0.1/v1":              true,
+		"http://127.0.0.1:8080/v1":          true,
+		"http://[::1]:8080/v1":              true,
+		"http://169.254.10.1/v1":            true,
+		"http://[fe80::1%25eth0]:8080/v1":   true,
+		"http://[fd12:3456::1]/v1":          true,
+		"http://100.101.102.103:8080/v1":    true,
+		"http://[fd7a:115c:a1e0::1]/v1":     true,
+		"http://[::ffff:192.168.1.20]/v1":   true,
+		"http://100.128.0.1/v1":             false,
+		"http://93.184.215.14/v1":           false,
+		"http://172.32.0.1/v1":              false,
+		"https://gpu-box.local/v1":          true,
+		"https://GPU-BOX.LAN./v1":           true,
+		"https://box.home.arpa/v1":          true,
+		"https://llm.internal/v1":           true,
+		"https://box.tail1234.ts.net/v1":    true,
+		"https://gpubox:8443/v1":            true,
+		"https://llm.example.net/v1":        true,
+		"https://models.example.com/v1":     false,
+		"https://split.example.com/v1":      false,
+		"https://box.lan.example/v1":        false,
+		"https://empty.example.com/v1":      false,
+		"https://nowhere.example.com/v1":    false,
+		"https://notlocal/v1":               true,
+		"https://evil-local.com.example/v1": false,
+	} {
+		got, _ := nearby(context.Background(), "custom", base)
+		if got != want {
+			t.Errorf("%s: %v", base, got)
+		}
+	}
+	if _, err := nearby(context.Background(), "custom", "https://nowhere.example.com/v1"); err == nil {
+		t.Error("a name DNS doesn't answer for is unsure")
+	}
+	// DNS is asked only for a name that doesn't say.
+	slices.Sort(*asked)
+	if want := []string{"box.lan.example", "empty.example.com", "evil-local.com.example", "llm.example.net",
+		"models.example.com", "nowhere.example.com", "nowhere.example.com", "split.example.com"}; !slices.Equal(*asked, want) {
+		t.Fatal(*asked)
+	}
+	// The services patai names are out on the internet, whatever their names resolve to here.
+	for _, kind := range []string{"openrouter", "openai", "anthropic"} {
+		if got, err := nearby(context.Background(), kind, outsideKinds[kind].base); got || err != nil {
+			t.Error(kind, got, err)
+		}
+	}
+}
+
+// /v1/models tells an app where each outside model's service is, worked out when it's saved and again at the console's
+// start, and kept: one DNS doesn't answer for keeps what it was.
+func TestAppsAreToldWhereEachServiceIs(t *testing.T) {
+	names := map[string][]string{"llm.example.net": {"10.0.0.5"}, "models.example.com": {"93.184.215.14"}}
+	standInDNS(t, names)
+	r := newRig(t)
+	chat := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		io.WriteString(w, `{"usage": {"prompt_tokens": 1, "completion_tokens": 1}}`)
+	})
+	key := r.chatApp(t, chat, nil, http.NotFoundHandler(), false)
+	r.s.OutsidePath = filepath.Join(r.dir, "outside.json")
+	owner, _ := r.claim()
+	svc, _, _ := outsideService(t)
+	put := func(id, base, key string) {
+		t.Helper()
+		want(t, r.do("PUT", "/api/v1/outside/services/"+id, map[string]string{"kind": "custom", "title": id, "base": base, "key": key}, opts{cookie: owner}), 200)
+	}
+	put("lan", svc.URL+"/v1", "")
+	put("box", "https://llm.example.net/v1", "")
+	put("cloud", "https://models.example.com/v1", "")
+	want(t, r.do("PUT", "/api/v1/outside/services/or", map[string]string{"kind": "openrouter", "key": "sk-or"}, opts{cookie: owner}), 200)
+	// Chosen as kept, without asking the services for their lists.
+	if _, err := r.s.changeOutside(func(cfg *outsideConfig) error {
+		for i := range cfg.Providers {
+			cfg.Providers[i].Models = []outsideModel{{ID: "m1", Name: "Model One", Input: []string{"text"}, Output: []string{"text"}}}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	want(t, r.do("PUT", "/api/v1/outside/apps", map[string]any{"apps": []string{"chat"}}, opts{cookie: owner}), 200)
+
+	listed := func() (map[string]bool, string) {
+		t.Helper()
+		req := httptest.NewRequest("GET", "http://172.17.0.1:18000/v1/models", nil)
+		req.Header.Set("Authorization", "Bearer "+key)
+		w := httptest.NewRecorder()
+		r.s.AppsHandler().ServeHTTP(w, req)
+		var list struct {
+			Data []map[string]json.RawMessage `json:"data"`
+		}
+		json.Unmarshal(w.Body.Bytes(), &list)
+		where := map[string]bool{}
+		for _, m := range list.Data {
+			var id string
+			json.Unmarshal(m["id"], &id)
+			local, said := m["local"]
+			if string(m["outside"]) != "true" {
+				// The unit's own models don't say: they're the node's.
+				if said {
+					t.Fatal(w.Body.String())
+				}
+				continue
+			}
+			if !said {
+				t.Fatal("an outside model always says", w.Body.String())
+			}
+			where[id] = string(local) == "true"
+		}
+		return where, w.Body.String()
+	}
+	if where, body := listed(); !maps.Equal(where, map[string]bool{"lan/m1": true, "box/m1": true, "cloud/m1": false, "or/m1": false}) {
+		t.Fatal(body)
+	}
+	// Kept with the service.
+	kept, _ := os.ReadFile(r.s.OutsidePath)
+	var cfg outsideConfig
+	json.Unmarshal(kept, &cfg)
+	for _, p := range cfg.Providers {
+		if p.Local != (p.ID == "lan" || p.ID == "box") {
+			t.Fatal(string(kept))
+		}
+	}
+
+	// At the next start a name that moved is worked out again; one DNS doesn't answer for keeps what it was.
+	names["llm.example.net"] = []string{"93.184.215.14"}
+	delete(names, "models.example.com")
+	r.s.PlaceOutside(context.Background())
+	if where, body := listed(); !maps.Equal(where, map[string]bool{"lan/m1": true, "box/m1": false, "cloud/m1": false, "or/m1": false}) {
+		t.Fatal(body)
+	}
+	names["models.example.com"] = []string{"192.168.1.9"}
+	r.s.PlaceOutside(context.Background())
+	if where, body := listed(); !where["cloud/m1"] {
+		t.Fatal(body)
+	}
+	// Saved again while DNS doesn't answer, the same address keeps what it was; another address is worked out anew.
+	delete(names, "models.example.com")
+	put("cloud", "https://models.example.com/v1", "sk-new")
+	if where, body := listed(); !where["cloud/m1"] {
+		t.Fatal(body)
+	}
+	put("cloud", "https://other.example.com/v1", "")
+	if where, body := listed(); where["cloud/m1"] {
+		t.Fatal(body)
 	}
 }
