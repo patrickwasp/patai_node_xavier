@@ -801,6 +801,14 @@ kinds of data and each person's choice, is patai_chat `docs/outside-data.md`, wi
   hold to; the gateway logs and sends as now. Owners' keys for the AI API are unaffected: what they send is theirs.
 - **A tailnet server:** a custom service may also be http at a tailnet address, 100.64.0.0/10 or fd7a:115c:a1e0::/48,
   as at a LAN one, so a box on the owner's tailnet needs no certificate.
+- **Where it is** (2026-12-03, for the apps' model menus: the owner's own servers apart from the clouds): `/v1/models`
+  gives each outside model `local`, true when its service is on the owner's network. That's a custom service whose
+  address is an IP on the unit's network or the owner's tailnet (loopback, RFC 1918, link-local, ULA or 100.64.0.0/10),
+  a name only such a network gives (one with no dot, or under `.local`, `.lan`, `.home.arpa`, `.internal` or
+  `.ts.net`), or a name the unit resolves only to such addresses. OpenRouter, OpenAI and Anthropic never are. It's worked
+  out when a service is saved and when the console starts, with 2 s for DNS, and kept in `outside.json` as `local`, so
+  `/v1/models` never waits on DNS; a name DNS doesn't answer for keeps what it was. It says nothing of what the service
+  may have: that's its level, by the owner's word.
 
 ## The terminal
 
