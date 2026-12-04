@@ -1,17 +1,17 @@
 {
   "name": "chat-web",
   "title": "Chat web app",
-  "version": "0.41.0",
+  "version": "0.42.0",
   "licences": {"patai chat": "Not chosen yet", "Node.js": "MIT", "Next.js": "MIT"},
   "gpu": false,
   "ready": "http://127.0.0.1:18320/health",
   "networks": [],
   "image": {
-    "ref": "ghcr.io/patrickwasp/patai-chat:0.41.0",
-    "digest": "sha256:9cfa5f48e7f02f559094e00367003fd270a5ff87c538c4857ad07f4629f72db5",
-    "id": "sha256:9a3fa443ab89a53d4bd3e7dd5786a92b738503d31c7200b26bcfbe7892fa04aa",
-    "size": 85294168,
-    "unpacked": 353952169,
+    "ref": "ghcr.io/patrickwasp/patai-chat:0.42.0",
+    "digest": "sha256:d6d771c49733478e8d36990927c6abf401d15ef459e6d1a86500e7be77a1c3ad",
+    "id": "sha256:99ae95006b201295866bb2fc92aada5715f793a39e04880692a37330dd66171e",
+    "size": 85298956,
+    "unpacked": 354013435,
     "layers": [
       {
         "digest": "sha256:901d35ff8923036b60514029892ad83eddb7fc9fdfaf5e638cd33a3bfc8bcef2",
@@ -34,17 +34,17 @@
       },
       {"digest": "sha256:59936a052889f6c13510158306d9703256bae1abd189d326ffe8bbdbba6248a6", "size": 8436},
       {
-        "digest": "sha256:3cf0518b02b8447be01469e0989c069acb9c56f97f92ead7f5f958c9a58aedfd",
-        "size": 4372889
+        "digest": "sha256:a30880fc924bc0f60673ab981d0d25159bbd7b327722af5a396f437c95689747",
+        "size": 4373438
       },
       {
-        "digest": "sha256:376dd7f5b910e2b6328ba313b722494b1239f95255a1ec81c7eeba9d1178cafa",
-        "size": 2910248
+        "digest": "sha256:0d20dabd8b93b779266d798e23776dd2f466143f79a12e68856afb736af53393",
+        "size": 2908434
       },
-      {"digest": "sha256:b5503094bfb93fa382281ce5ef3f5cd0a11129a41bd9cf510e963239b10ccda5", "size": 666},
+      {"digest": "sha256:b515abe8de1ab08fb0e91367cb8b7aba895616d87a23ff704eae1860640de1c6", "size": 6715},
       {
-        "digest": "sha256:b783a3a5cc9521e89cce01b8eb1ee2743f16b62efaa17d22714428f654b1a847",
-        "size": 1516087
+        "digest": "sha256:257ac78870e6c5ee736bbbd801b82e03ee23d635fba1e0572e32356b9ec63641",
+        "size": 1516091
       }
     ]
   },
