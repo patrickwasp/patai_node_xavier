@@ -152,8 +152,9 @@ func (s *Server) oidcSignIn(w http.ResponseWriter, r *http.Request) {
 		started, _ = s.Store.SessionStarted(who.SessionID)
 	}
 	// prompt=login and max_age want a password typed since: a sign-in this request didn't see doesn't do.
-	fresh := slices.Contains(req.Prompt, oidc.PromptLogin) && started.Before(req.Created) ||
-		req.MaxAge != nil && time.Since(started) > time.Duration(*req.MaxAge)*time.Second
+	// Only a session there is can be too old: signed out, the sign-in to come is fresh anyway.
+	fresh := signedIn && (slices.Contains(req.Prompt, oidc.PromptLogin) && started.Before(req.Created) ||
+		req.MaxAge != nil && time.Since(started) > time.Duration(*req.MaxAge)*time.Second)
 	if (!signedIn || fresh) && slices.Contains(req.Prompt, oidc.PromptNone) {
 		op.AuthRequestError(w, r, oidcRequest{req}, oidc.ErrLoginRequired(), o)
 		return

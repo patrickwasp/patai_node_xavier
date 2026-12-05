@@ -286,3 +286,34 @@ func TestAnAppCanAskForThePasswordAgain(t *testing.T) {
 		}
 	}
 }
+
+// A max_age the session is younger than signs in with no page.
+func TestAMaxAgeTheSessionMeetsNeedsNoPage(t *testing.T) {
+	r := oidcRig(t)
+	owner, _ := r.claim()
+	q := url.Values{"client_id": {"home"}, "redirect_uri": {"https://10.0.0.5:8123/auth/oidc/callback"},
+		"response_type": {"code"}, "scope": {"openid"}, "state": {"st"}, "code_challenge": {strings.Repeat("a", 43)},
+		"code_challenge_method": {"S256"}, "max_age": {"10000"}}
+	w := r.raw("GET", "/_patai/oidc/authorize?"+q.Encode(), "", owner, "")
+	w = r.raw("GET", w.Header().Get("Location"), "", owner, "")
+	if loc := w.Header().Get("Location"); !strings.HasPrefix(loc, "/_patai/oidc/authorize/callback?id=") {
+		t.Fatalf("%d %s", w.Code, loc)
+	}
+	// Signed out, it's the sign-in page, not "again": there's no sign-in yet to be too old.
+	w = r.raw("GET", "/_patai/oidc/authorize?"+q.Encode(), "", "", "")
+	w = r.raw("GET", w.Header().Get("Location"), "", "", "")
+	if loc := w.Header().Get("Location"); !strings.HasPrefix(loc, "/_patai/sign-in/?app=home") || strings.Contains(loc, "again") {
+		t.Fatalf("%d %s", w.Code, loc)
+	}
+	// The harness's sign-in is told it's a first one, not a fresh one.
+	var gotFresh bool
+	r.s.oidcTestSignIn = func(w http.ResponseWriter, req *http.Request, fresh bool) (*Principal, bool) {
+		gotFresh = fresh
+		return nil, false
+	}
+	w = r.raw("GET", "/_patai/oidc/authorize?"+q.Encode(), "", "", "")
+	r.raw("GET", w.Header().Get("Location"), "", "", "")
+	if gotFresh {
+		t.Fatal("a first sign-in was taken for a fresh one")
+	}
+}
