@@ -9,6 +9,8 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"fmt"
+	"html"
 	"math/big"
 	"net/http"
 	"os"
@@ -31,9 +33,10 @@ func TestServeForConformance(t *testing.T) {
 	r.s.Hostname = host // the console serves only its own names
 	r.s.OIDCIssuer = "https://" + host + ":9443/_patai/oidc"
 	r.s.OIDCKeyPath = r.dir + "/oidc-key.pem"
-	for _, c := range []struct{ id, secret string }{{"conformance", os.Getenv("OIDC_SECRET")}, {"conformance2", os.Getenv("OIDC_SECRET2")}} {
+	for _, c := range []struct{ id, secret, auth string }{{"conformance", os.Getenv("OIDC_SECRET"), ""},
+		{"conformance2", os.Getenv("OIDC_SECRET2"), ""}, {"conformance-post", os.Getenv("OIDC_SECRET3"), "post"}} {
 		cb := suite + "/test/a/patai/callback"
-		r.s.OIDCTestClients = append(r.s.OIDCTestClients, idp.Client{ID: c.id, Title: "Conformance",
+		r.s.OIDCTestClients = append(r.s.OIDCTestClients, idp.Client{ID: c.id, Title: "Conformance", Auth: c.auth,
 			SecretHash: idp.Hash(c.secret), RedirectURIs: []string{cb, cb + "?dummy1=lorem&dummy2=ipsum"},
 			PostLogoutURIs: []string{suite + "/test/a/patai/post_logout_redirect"},
 			Backchannel:    suite + "/test/a/patai/backchannel_logout"})
@@ -42,12 +45,22 @@ func TestServeForConformance(t *testing.T) {
 	r.s.OIDCLogoutClient = &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
 	r.claim()
 	ada, _ := r.s.Store.PersonByUsername("ada")
-	r.s.oidcTestSignIn = func(w http.ResponseWriter, req *http.Request) *Principal {
+	// Asked for the password again (prompt=login, max_age), a page that says so first, which the suite photographs, as
+	// the node's sign-in page would be; its button signs in.
+	r.s.oidcTestSignIn = func(w http.ResponseWriter, req *http.Request, fresh bool) (*Principal, bool) {
+		if fresh && req.URL.Query().Get("again") != "1" {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			fmt.Fprintf(w, `<!doctype html><html><body><h1>Sign-in</h1><p>Sign in again to Conformance.</p>
+<form method="get" action="%s"><input type="hidden" name="id" value="%s"><input type="hidden" name="again" value="1">
+<button type="submit" class="login-submit">Sign in</button></form></body></html>`,
+				html.EscapeString(req.URL.Path), html.EscapeString(req.URL.Query().Get("id")))
+			return nil, true
+		}
 		token, err := r.s.startSession(w, req, ada, kindBrowser, "password", true, false)
 		if err != nil {
-			return nil
+			return nil, false
 		}
-		return r.s.sessionPrincipal(token, true)
+		return r.s.sessionPrincipal(token, true), false
 	}
 
 	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)

@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	idp "patai/console/internal/provider"
 	"patai/console/internal/store"
@@ -100,13 +101,12 @@ func (r *rig) signInToHome(t *testing.T, cookie, scope string) tokens {
 		"redirect_uri": {"https://10.0.0.5:8123/auth/oidc/callback"}, "client_id": {"home"}, "code_verifier": {verifier}}
 	w = r.raw("POST", "/_patai/oidc/oauth/token", form.Encode(), "", "")
 	want(t, w, 200)
+	if w.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("a token's answer may be cached: %v", w.Header())
+	}
 	var out tokens
 	json.Unmarshal(w.Body.Bytes(), &out)
-	// The code is good once.
-	w = r.raw("POST", "/_patai/oidc/oauth/token", form.Encode(), "", "")
-	if w.Code != 400 || !strings.Contains(w.Body.String(), "invalid_grant") {
-		t.Fatalf("a code used twice: %d %s", w.Code, w.Body.String())
-	}
+	r.lastCode = form
 	return out
 }
 
@@ -165,6 +165,17 @@ func TestTheNodeSignsAnAppInByOpenIDConnect(t *testing.T) {
 	if got.RefreshToken == "" || claimsOf(t, got.AccessToken)["sub"] != ada.UID {
 		t.Fatalf("%+v", got)
 	}
+	// A code is good once, and trying it again revokes what it was traded for (RFC 6749, 4.1.2).
+	reused := r.signInToHome(t, owner, "openid offline_access")
+	w = r.raw("POST", "/_patai/oidc/oauth/token", r.lastCode.Encode(), "", "")
+	if w.Code != 400 || !strings.Contains(w.Body.String(), "invalid_grant") {
+		t.Fatalf("a code used twice: %d %s", w.Code, w.Body.String())
+	}
+	if w := r.raw("GET", "/_patai/oidc/userinfo", "", "", reused.AccessToken); w.Code == 200 {
+		t.Fatal("an access token outlived its code's reuse")
+	}
+	form := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {reused.RefreshToken}, "client_id": {"home"}}
+	want(t, r.raw("POST", "/_patai/oidc/oauth/token", form.Encode(), "", ""), 400)
 	// The trail has the app's sign-in.
 	entries, _ := r.s.Store.Audits(auditFilterOf("sign-in"))
 	found := false
@@ -250,4 +261,28 @@ func TestTheProvidersKey(t *testing.T) {
 		t.Fatal(w.Body.String())
 	}
 	_ = store.ShortID
+}
+
+// prompt=login and max_age want a password typed since the request: a session from before goes to the node's page,
+// which asks again even signed in (again=1), in the app's look. The conformance suite's tests of these need a
+// screenshot of that page, which its harness can't give, so this holds them.
+func TestAnAppCanAskForThePasswordAgain(t *testing.T) {
+	r := oidcRig(t)
+	owner, _ := r.claim()
+	for _, extra := range []url.Values{{"prompt": {"login"}}, {"max_age": {"0"}}} {
+		q := url.Values{"client_id": {"home"}, "redirect_uri": {"https://10.0.0.5:8123/auth/oidc/callback"},
+			"response_type": {"code"}, "scope": {"openid"}, "state": {"st"}, "code_challenge": {strings.Repeat("a", 43)},
+			"code_challenge_method": {"S256"}}
+		for k, v := range extra {
+			q[k] = v
+		}
+		time.Sleep(1100 * time.Millisecond) // the session is from before the request, to the second
+		w := r.raw("GET", "/_patai/oidc/authorize?"+q.Encode(), "", owner, "")
+		w = r.raw("GET", w.Header().Get("Location"), "", owner, "")
+		want(t, w, http.StatusSeeOther)
+		if loc := w.Header().Get("Location"); !strings.HasPrefix(loc, "/_patai/sign-in/?app=home&next=") ||
+			!strings.HasSuffix(loc, "&again=1") {
+			t.Fatalf("%v: %s", extra, loc)
+		}
+	}
 }

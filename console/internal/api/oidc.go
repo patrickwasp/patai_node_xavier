@@ -120,6 +120,11 @@ func (s *Server) oidcHandler() http.Handler {
 		if p := s.principal(r); p != nil && p.Kind == "session" {
 			r = r.WithContext(context.WithValue(r.Context(), oidcPrincipal{}, p))
 		}
+		// A token's answer is never cached, a refresh's included (RFC 6749, 5.1).
+		if r.URL.Path == oidcPrefix+"/oauth/token" {
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("Pragma", "no-cache")
+		}
 		http.StripPrefix(oidcPrefix, o).ServeHTTP(w, r)
 	})
 }
@@ -157,8 +162,12 @@ func (s *Server) oidcSignIn(w http.ResponseWriter, r *http.Request) {
 	// The conformance harness (oidc_conformance_test.go) signs its person in here, as the node's page would: never set
 	// otherwise.
 	if (!signedIn || fresh) && s.oidcTestSignIn != nil {
-		if who = s.oidcTestSignIn(w, r); who != nil {
-			signedIn, fresh = true, false
+		next, done := s.oidcTestSignIn(w, r, fresh)
+		if done {
+			return
+		}
+		if next != nil {
+			who, signedIn, fresh = next, true, false
 			started, _ = s.Store.SessionStarted(who.SessionID)
 		}
 	}
@@ -527,6 +536,9 @@ func (o *oidcStorage) CreateAccessToken(_ context.Context, req op.TokenRequest) 
 	}
 	id, exp := o.p().IssueAccess(idp.Access{ClientID: g.ClientID, Person: person, SessionID: g.SessionID,
 		Scopes: g.Scopes, AuthTime: g.AuthTime})
+	if r, ok := req.(oidcRequest); ok {
+		o.p().Traded(r.r.ID, id, "")
+	}
 	return id, exp, nil
 }
 
@@ -536,9 +548,12 @@ func (o *oidcStorage) CreateAccessAndRefreshTokens(ctx context.Context, req op.T
 		return "", "", time.Time{}, err
 	}
 	g, _, _ := grantOf(req)
-	refresh, err := o.p().IssueRefresh(g)
+	refresh, chain, err := o.p().IssueRefresh(g)
 	if err != nil {
 		return "", "", time.Time{}, err
+	}
+	if r, ok := req.(oidcRequest); ok {
+		o.p().Traded(r.r.ID, "", chain)
 	}
 	return id, refresh, exp, nil
 }

@@ -14,6 +14,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -118,6 +119,8 @@ type rig struct {
 	dir    string
 	rootd  *fakeRootd
 	cookie string
+	// lastCode is the last OpenID code traded in a test, to try again (oidc_test.go).
+	lastCode url.Values
 }
 
 func newRig(t *testing.T) *rig {
