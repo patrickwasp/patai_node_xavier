@@ -82,6 +82,8 @@ func persistUsable(dir string) error {
 }
 
 func main() {
+	// The OpenID library logs apps' whole requests by default: only its errors' kinds (privacy audit, gap 81).
+	api.QuietLibraryLog()
 	dir := env("PATAI_CONSOLE_DIR", "/persist/console")
 	httpsAddr := env("PATAI_HTTPS_ADDR", ":443")
 	httpAddr := env("PATAI_HTTP_ADDR", ":80")

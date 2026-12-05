@@ -94,6 +94,15 @@ func (s *Store) SessionStarted(id int64) (time.Time, error) {
 	return time.Parse(time.RFC3339, at)
 }
 
+// SessionSID is one of the node's sessions' short id, as apps know it, by its row id.
+func (s *Store) SessionSID(id int64) (string, error) {
+	var hash string
+	if err := s.db.QueryRow(`SELECT token_hash FROM sessions WHERE id = ?`, id).Scan(&hash); err != nil {
+		return "", err
+	}
+	return ShortID(hash), nil
+}
+
 // SessionAlive says whether one of the node's sessions is still there, by its id.
 func (s *Store) SessionAlive(id int64) bool {
 	var one int
