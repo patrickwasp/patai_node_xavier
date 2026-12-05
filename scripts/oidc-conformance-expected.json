@@ -2,7 +2,7 @@
   {
     "test-name": "oidcc-server",
     "variant": "*",
-    "configuration-filename": "config.json",
+    "configuration-filename": "*",
     "current-block": "",
     "condition": "EnsureIdTokenDoesNotContainNonRequestedClaims",
     "expected-result": "warning",
@@ -11,7 +11,7 @@
   {
     "test-name": "*",
     "variant": "*",
-    "configuration-filename": "config.json",
+    "configuration-filename": "*",
     "current-block": "Verify authorization endpoint response",
     "condition": "EnsureIdTokenDoesNotContainEmailForScopeEmail",
     "expected-result": "warning",
@@ -20,7 +20,7 @@
   {
     "test-name": "oidcc-scope-profile",
     "variant": "*",
-    "configuration-filename": "config.json",
+    "configuration-filename": "*",
     "current-block": "",
     "condition": "VerifyScopesReturnedInUserInfoClaims",
     "expected-result": "warning",
@@ -29,7 +29,7 @@
   {
     "test-name": "oidcc-ensure-request-with-acr-values-succeeds",
     "variant": "*",
-    "configuration-filename": "config.json",
+    "configuration-filename": "*",
     "current-block": "Verify authorization endpoint response",
     "condition": "ValidateIdTokenACRClaimAgainstAcrValuesRequest",
     "expected-result": "warning",
@@ -38,7 +38,7 @@
   {
     "test-name": "oidcc-claims-essential",
     "variant": "*",
-    "configuration-filename": "config.json",
+    "configuration-filename": "*",
     "current-block": "",
     "condition": "EnsureUserInfoContainsName",
     "expected-result": "warning",

@@ -117,13 +117,17 @@ cat > "$out/config.json" <<EOF
     "oidcc-rp-initiated-logout-bad-id-token-hint": {"browser": [$signin, $(error_page end_session "Not possible")]},
     "oidcc-rp-initiated-logout-no-post-logout-redirect-uri": {"browser": [$signin, $signed_out]},
     "oidcc-rp-initiated-logout-no-params": {"browser": [$signin, $signed_out]},
+    "oidcc-rp-initiated-logout-no-id-token-hint": {"browser": [$signin, $signed_out]},
     "oidcc-rp-initiated-logout-only-state": {"browser": [$signin, $signed_out]}
   }
 }
 EOF
 
+# run_plans expected|none plan...: expected says the run's known warnings and skips are Basic OP's, which only its group has.
 run_plans() {
-  local args=(--expected-failures-file /expected.json --expected-skips-file /skips.json)
+  local args=()
+  [[ $1 == expected ]] && args=(--expected-failures-file /expected.json --expected-skips-file /skips.json)
+  shift
   for plan in "$@"; do args+=("$plan" /out/config.json); done
   stop patai-oidc-runner
   docker run --name patai-oidc-runner --network "$network" --memory 512m \
@@ -144,13 +148,13 @@ status=0
 if [[ ${#plain[@]} -gt 0 ]]; then
   start_harness 0
   echo "runner: ${plain[*]}"
-  run_plans "${plain[@]}" || status=$?
+  run_plans expected "${plain[@]}" || status=$?
 fi
 if [[ ${#backchannel[@]} -gt 0 ]]; then
   docker logs patai-oidc-node > "$out/harness-plain.log" 2>&1 || true
   start_harness 1
   echo "runner: ${backchannel[*]}"
-  run_plans "${backchannel[@]}" || status=$?
+  run_plans none "${backchannel[@]}" || status=$?
 fi
 sed 's/\x1b\[[0-9;]*m//g' "$out/runner.log" | grep -E "Overall totals|did not run|DID NOT RUN|Unexpected|Condition:|Exiting|Results for" | tail -40
 echo "results in $out (exit $status)"
