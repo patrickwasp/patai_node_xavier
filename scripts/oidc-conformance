@@ -3,7 +3,7 @@
 # build steps 3 and 4), on this PC or in CI: the provider is the console's code, run by its conformance harness
 # (console/internal/api/oidc_conformance_test.go), and the suite is the Foundation's own images at a pinned release.
 #
-#   scripts/oidc-conformance [plan ...]     default: Basic OP and Config OP, then RP-initiated and back-channel logout
+#   scripts/oidc-conformance [plan ...]     default: Basic OP, Config OP, RP-initiated logout and back-channel logout
 #
 # Everything runs in Docker on one network: the suite (MongoDB, nginx, its server), the harness as patai-oidc,
 # and the suite's runner. Results go to out/oidc-conformance/. It needs about 3 GB of memory while it runs.
@@ -20,6 +20,8 @@ if [[ ${#plans[@]} -eq 0 ]]; then
   plans=(
     "oidcc-basic-certification-test-plan[server_metadata=discovery][client_registration=static_client]"
     "oidcc-config-certification-test-plan"
+    "oidcc-rp-initiated-logout-certification-test-plan[response_type=code][client_registration=static_client]"
+    "oidcc-backchannel-rp-initiated-logout-certification-test-plan[response_type=code][client_registration=static_client]"
   )
 fi
 
@@ -78,6 +80,12 @@ cat > "$out/config.json" <<EOF
       "match": "https://patai-oidc:9443/_patai/oidc/authorize*",
       "tasks": [
         {"task": "Verify Complete", "match": "*/test/*/callback*", "commands": [["wait", "id", "submission_complete", 10]]}
+      ]
+    },
+    {
+      "match": "https://patai-oidc:9443/_patai/oidc/end_session*",
+      "tasks": [
+        {"task": "Verify Complete", "match": "*/test/*/post_logout_redirect*", "commands": [["wait", "id", "submission_complete", 10]]}
       ]
     }
   ]

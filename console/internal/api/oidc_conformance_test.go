@@ -38,6 +38,8 @@ func TestServeForConformance(t *testing.T) {
 			PostLogoutURIs: []string{suite + "/test/a/patai/post_logout_redirect"},
 			Backchannel:    suite + "/test/a/patai/backchannel_logout"})
 	}
+	// The suite's own address has a certificate of its own making: its back-channel takes a logout token anyway.
+	r.s.OIDCLogoutClient = &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
 	r.claim()
 	ada, _ := r.s.Store.PersonByUsername("ada")
 	r.s.oidcTestSignIn = func(w http.ResponseWriter, req *http.Request) *Principal {

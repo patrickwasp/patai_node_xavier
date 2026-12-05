@@ -99,3 +99,30 @@ func (s *Store) SessionAlive(id int64) bool {
 	var one int
 	return s.db.QueryRow(`SELECT 1 FROM sessions WHERE id = ?`, id).Scan(&one) == nil
 }
+
+// SessionApps is one of the node's sessions with the apps it was used for and its person's id, read at the console's
+// start so a back-channel logout still reaches the apps a session signed in to before a restart.
+type SessionApps struct {
+	Hash string
+	UID  string
+	Apps []string
+}
+
+func (s *Store) AllSessionApps() ([]SessionApps, error) {
+	rows, err := s.db.Query(`SELECT s.token_hash, p.uid, s.apps FROM sessions s JOIN people p ON p.user_id = s.user_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var list []SessionApps
+	for rows.Next() {
+		var sa SessionApps
+		var apps string
+		if err := rows.Scan(&sa.Hash, &sa.UID, &apps); err != nil {
+			return nil, err
+		}
+		sa.Apps = splitList(apps)
+		list = append(list, sa)
+	}
+	return list, rows.Err()
+}

@@ -129,11 +129,14 @@ type Provider struct {
 	requests map[string]*Request
 	codes    map[string]string // the SHA-256 of a code, to its request's id
 	access   map[string]*Access
+	// signedTo is each of the node's sessions, by its sid, to the apps it signed in to and its person's id: where a
+	// back-channel logout goes when it ends.
+	signedTo map[string]map[string]string
 }
 
 func New(store Store) *Provider {
 	return &Provider{store: store, now: time.Now, requests: map[string]*Request{}, codes: map[string]string{},
-		access: map[string]*Access{}}
+		access: map[string]*Access{}, signedTo: map[string]map[string]string{}}
 }
 
 // Hash is a secret as it's kept: its SHA-256, in hex.
@@ -204,7 +207,31 @@ func (p *Provider) SignedIn(id string, person Person, sessionID int64, sid strin
 		return ErrNotFound
 	}
 	r.Person, r.SessionID, r.SID, r.AuthTime = &person, sessionID, sid, at
+	p.noteSignedIn(sid, r.ClientID, person.UID)
 	return nil
+}
+
+// NoteSignedIn records that a session signed in to an app before: the node's sessions' apps, read at start.
+func (p *Provider) NoteSignedIn(sid, client, uid string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.noteSignedIn(sid, client, uid)
+}
+
+func (p *Provider) noteSignedIn(sid, client, uid string) {
+	if p.signedTo[sid] == nil {
+		p.signedTo[sid] = map[string]string{}
+	}
+	p.signedTo[sid][client] = uid
+}
+
+// TakeSignedTo is the apps a session that ended had signed in to, with its person's id, forgotten as it's given.
+func (p *Provider) TakeSignedTo(sid string) map[string]string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	apps := p.signedTo[sid]
+	delete(p.signedTo, sid)
+	return apps
 }
 
 // SaveCode gives a signed-in request its code, kept as its SHA-256.
@@ -350,4 +377,5 @@ func (p *Provider) EndAll() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.requests, p.codes, p.access = map[string]*Request{}, map[string]string{}, map[string]*Access{}
+	p.signedTo = map[string]map[string]string{}
 }

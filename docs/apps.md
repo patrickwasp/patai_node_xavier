@@ -698,8 +698,16 @@ and cookies it doesn't name. The provider is the console's (`internal/provider`,
 - **The key** is RS256, `/persist/console/oidc-key.pem`, made on the node. Backups leave it out, and their database
   leaves out refresh tokens, so a restore signs everyone out of upstream apps too.
 - **An app's sign-out** (RP-initiated logout) signs the browser out of the node at that name.
-- **Conformance:** `scripts/oidc-conformance` runs the OpenID Foundation's suite, Basic and Config OP, against the
-  console's harness, and CI runs it at every push to main.
+- **Signing out reaches apps** (patai_docs `notes/app-sign-in.md`, decision 6). When a node session ends, however it
+  ends, each app it signed in to that has a `backchannel` gets a logout token (Back-Channel Logout 1.0: `typ`
+  `logout+jwt`, RS256, `sid` and `sub`), posted to its server with a 5-second wait. Signed out everywhere, a new
+  password, a reset, a set-up code, removal, or the app taken away: one by `sub` alone. An app with no back-channel
+  hears of those through its adapter (`OIDCAdapter`), such as Home Assistant's turning its person off; one browser's
+  sign-out doesn't reach it. After a restore, every person's `sub`, once, for up to 10 minutes while the apps start.
+  The trail has each: `sign-out`, target `app`, the app, and whether it answered. A sign-out never waits for an app.
+  Which apps a session signed in to is in its `apps`, read again at start, so this outlives a restart.
+- **Conformance:** `scripts/oidc-conformance` runs the OpenID Foundation's suite, Basic OP, Config OP, RP-initiated
+  logout and back-channel logout, against the console's harness, and CI runs it at every push to main.
 
 ## The Chat app
 

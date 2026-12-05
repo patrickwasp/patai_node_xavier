@@ -82,6 +82,7 @@ func (s *Server) oidcProvider() (*idp.Provider, *op.Provider, error) {
 	st := &s.oidc
 	st.once.Do(func() {
 		st.p = idp.New(s.Store)
+		s.oidcRemember(st.p)
 		var crypto [32]byte
 		rand.Read(crypto[:]) // codes are the library's, encrypted with it, and only good in memory anyway
 		config := &op.Config{
@@ -326,6 +327,9 @@ func (s *Server) oidcEndPerson(userID int64, app string) {
 		p.EndPerson(userID, app)
 	}
 	s.Store.DeleteRefreshFor(userID, app)
+	if person, err := s.Store.PersonByID(userID); err == nil {
+		s.oidcEverywhere(person.UID, true, app)
+	}
 }
 
 // oidcEndSessions drops what's in memory for sessions that ended: their refresh tokens went with them.

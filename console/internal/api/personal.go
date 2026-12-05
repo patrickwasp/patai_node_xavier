@@ -330,6 +330,7 @@ func (s *Server) ownPassword(w http.ResponseWriter, r *http.Request, p *Principa
 	ended, err := s.Store.EndSessionsOf(p.UserID, p.Session, out)
 	if err == nil {
 		s.signins.ended(ended...)
+		s.oidcEverywhere(p.UID, false, "")
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -385,6 +386,7 @@ func (s *Server) signOutEverywhere(w http.ResponseWriter, r *http.Request, p *Pr
 		return
 	}
 	s.signins.ended(ended...)
+	s.oidcEverywhere(p.UID, false, "")
 	if !others {
 		clearSession(w)
 	}

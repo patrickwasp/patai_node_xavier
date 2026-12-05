@@ -59,6 +59,10 @@ type Config struct {
 	OIDCKeyPath     string
 	OIDCIssuer      string
 	OIDCTestClients []idp.Client
+	// OIDCLogoutClient sends logout tokens, if not a plain one; OIDCAdapters end a person's sessions in an app that
+	// takes none, by app.
+	OIDCLogoutClient *http.Client
+	OIDCAdapters     map[string]OIDCAdapter
 
 	TLS           *certs.Selector
 	OwnerCertPath string // where an owner's certificate is kept; empty in recovery mode
@@ -133,7 +137,9 @@ type Server struct {
 }
 
 func New(c Config) *Server {
-	return &Server{Config: c, throttle: auth.NewThrottle()}
+	s := &Server{Config: c, throttle: auth.NewThrottle()}
+	s.signins.onEnded = s.oidcSessionsEnded
+	return s
 }
 
 // Principal is who a request is acting as: a person, by a session, or a program, by a token.
