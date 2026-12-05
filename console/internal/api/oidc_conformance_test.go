@@ -38,8 +38,12 @@ func TestServeForConformance(t *testing.T) {
 		cb := suite + "/test/a/patai/callback"
 		r.s.OIDCTestClients = append(r.s.OIDCTestClients, idp.Client{ID: c.id, Title: "Conformance", Auth: c.auth,
 			SecretHash: idp.Hash(c.secret), RedirectURIs: []string{cb, cb + "?dummy1=lorem&dummy2=ipsum"},
-			PostLogoutURIs: []string{suite + "/test/a/patai/post_logout_redirect"},
-			Backchannel:    suite + "/test/a/patai/backchannel_logout"})
+			PostLogoutURIs: []string{suite + "/test/a/patai/post_logout_redirect"}})
+		// Only the back-channel plan serves a logout token's address; the others count one as a failure.
+		if os.Getenv("OIDC_BACKCHANNEL") == "1" {
+			last := &r.s.OIDCTestClients[len(r.s.OIDCTestClients)-1]
+			last.Backchannel = suite + "/test/a/patai/backchannel_logout"
+		}
 	}
 	r.claim()
 	ada, _ := r.s.Store.PersonByUsername("ada")

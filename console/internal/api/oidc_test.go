@@ -412,3 +412,40 @@ func (r *rig) claimAgain() (string, error) {
 	w := r.do("POST", "/api/v1/session", map[string]string{"name": "ada", "password": password}, opts{})
 	return cookieOf(r.t, w), nil
 }
+
+// An app's sign-out with no ID token as its hint asks first, on the node's page, whose form posts from this origin; a
+// post from elsewhere signs nobody out. One the library refuses gets the node's page.
+func TestAnAppsSignOutWithoutAHintAsksFirst(t *testing.T) {
+	r := oidcRig(t)
+	owner, _ := r.claim()
+	w := r.raw("GET", "/_patai/oidc/end_session?client_id=home&post_logout_redirect_uri="+url.QueryEscape("https://10.0.0.5:8123/"), "", owner, "")
+	want(t, w, 200)
+	if !strings.Contains(w.Body.String(), "Sign out of "+r.s.Hostname+"?") || !strings.Contains(w.Body.String(), `name="confirm" value="1"`) {
+		t.Fatal(w.Body.String())
+	}
+	post := func(origin string) *httptest.ResponseRecorder {
+		body := url.Values{"client_id": {"home"}, "post_logout_redirect_uri": {"https://10.0.0.5:8123/"}, "confirm": {"1"}}
+		req := httptest.NewRequest("POST", "https://10.0.0.5:9443/_patai/oidc/end_session", strings.NewReader(body.Encode()))
+		req.Host = "10.0.0.5:9443"
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Origin", origin)
+		req.AddCookie(&http.Cookie{Name: sessionCookie, Value: owner})
+		w := httptest.NewRecorder()
+		r.s.Handler().ServeHTTP(w, req)
+		return w
+	}
+	post("https://elsewhere.example")
+	want(t, r.do("GET", "/_patai/api/me", nil, opts{cookie: owner}), 200)
+	w = post("https://10.0.0.5:9443")
+	if loc := w.Header().Get("Location"); !strings.HasPrefix(loc, "https://10.0.0.5:8123/") {
+		t.Fatalf("%d %v", w.Code, w.Header())
+	}
+	want(t, r.do("GET", "/_patai/api/me", nil, opts{cookie: owner}), 401)
+	// A redirect Home didn't register: the node's page, not JSON.
+	again, _ := r.claimAgain()
+	got := r.signInToHome(t, again, "openid")
+	w = r.raw("GET", "/_patai/oidc/end_session?id_token_hint="+got.IDToken+"&post_logout_redirect_uri="+url.QueryEscape("https://evil.example/"), "", again, "")
+	if w.Code < 400 || !strings.Contains(w.Body.String(), "Not possible") || strings.Contains(w.Header().Get("Content-Type"), "json") {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+}

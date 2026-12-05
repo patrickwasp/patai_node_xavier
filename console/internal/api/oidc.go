@@ -87,7 +87,7 @@ func (s *Server) oidcProvider() (*idp.Provider, *op.Provider, error) {
 		rand.Read(crypto[:]) // codes are the library's, encrypted with it, and only good in memory anyway
 		config := &op.Config{
 			CryptoKey:                crypto,
-			DefaultLogoutRedirectURI: "/_patai/sign-in/",
+			DefaultLogoutRedirectURI: oidcPrefix + "/signed-out",
 			CodeMethodS256:           true,
 			AuthMethodPost:           true,
 			GrantTypeRefreshToken:    true,
@@ -116,10 +116,18 @@ func (s *Server) oidcHandler() http.Handler {
 			return
 		}
 		// Who's signed in at this browser, for the end-session endpoint, which signs it out of the node.
-		if p := s.principal(r); p != nil && p.Kind == "session" {
-			r = r.WithContext(context.WithValue(r.Context(), oidcPrincipal{}, oidcAt{p, r}))
+		who := s.principal(r)
+		if who != nil && who.Kind == "session" {
+			confirmed := r.Method == http.MethodPost && sameOrigin(r) && r.PostFormValue("confirm") == "1"
+			r = r.WithContext(context.WithValue(r.Context(), oidcPrincipal{}, oidcAt{who, r, confirmed}))
 		}
 		switch r.URL.Path {
+		case oidcPrefix + "/signed-out":
+			oidcPage(w, http.StatusOK, "Signed out", "Signed out.")
+			return
+		case oidcPrefix + "/end_session":
+			s.oidcEndSession(w, r, o, who)
+			return
 		case oidcPrefix + "/oauth/token":
 			// A token's answer is never cached, a refresh's included (RFC 6749, 5.1).
 			w.Header().Set("Cache-Control", "no-store")
@@ -136,11 +144,50 @@ func (s *Server) oidcHandler() http.Handler {
 
 type oidcPrincipal struct{}
 
-// oidcAt is who's signed in at this browser, and the request, for the trail's address and device.
+// oidcAt is who's signed in at this browser, and the request, for the trail's address and device. confirmed is a
+// sign-out the person asked for on the node's own page, with no app's word for who it is.
 type oidcAt struct {
-	who *Principal
-	r   *http.Request
+	who       *Principal
+	r         *http.Request
+	confirmed bool
 }
+
+// oidcEndSession is an app's sign-out (RP-initiated logout). With the app's ID token as the hint, it signs the browser
+// out at once. With none, the person says so on the node's page, whose form posts here from this origin: a page
+// elsewhere can't, as the node's cookie doesn't go with another site's post. A request the library refuses gets a page
+// of the node's rather than its JSON.
+func (s *Server) oidcEndSession(w http.ResponseWriter, r *http.Request, o http.Handler, who *Principal) {
+	if r.Method == http.MethodGet && r.URL.Query().Get("id_token_hint") == "" && who != nil && who.Kind == "session" {
+		setPageHeaders(w)
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		var fields strings.Builder
+		for k, vs := range r.URL.Query() {
+			for _, v := range vs {
+				fmt.Fprintf(&fields, `<input type="hidden" name="%s" value="%s">`, html.EscapeString(k), html.EscapeString(v))
+			}
+		}
+		fmt.Fprintf(w, oidcConfirmPage, html.EscapeString(s.Hostname), oidcPrefix+"/end_session", fields.String(),
+			html.EscapeString(s.Hostname))
+		return
+	}
+	rec := httptest.NewRecorder()
+	http.StripPrefix(oidcPrefix, o).ServeHTTP(rec, r)
+	if rec.Code >= 400 {
+		oidcPage(w, rec.Code, "Not possible", "Not possible: the app's sign-out request isn't one this node takes.")
+		return
+	}
+	for k, v := range rec.Header() {
+		w.Header()[k] = v
+	}
+	w.WriteHeader(rec.Code)
+	w.Write(rec.Body.Bytes())
+}
+
+const oidcConfirmPage = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign out</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;margin:0;display:grid;place-items:center;min-height:100vh;background:#fafafa;color:#171717}
+@media (prefers-color-scheme:dark){body{background:#0a0a0a;color:#ededed}}main{text-align:center;padding:16px}button{font:inherit;padding:8px 20px}</style></head>
+<body><main><p>Sign out of %s?</p><form method="post" action="%s">%s<input type="hidden" name="confirm" value="1">
+<button type="submit" autofocus>Sign out</button></form><p><a href="/">Stay signed in to %s</a></p></main></body></html>`
 
 // oidcCheckRequest puts an app's sign-in the library will refuse in the trail first: an unknown client or a redirect it
 // didn't register. Never the redirect itself, which can carry anything.
@@ -652,7 +699,7 @@ func personHasApp(p store.Person, app string) bool {
 func (o *oidcStorage) TerminateSession(ctx context.Context, userID, clientID string) error {
 	at, _ := ctx.Value(oidcPrincipal{}).(oidcAt)
 	who := at.who
-	if who == nil || who.UID != userID {
+	if who == nil || who.UID != userID && !(userID == "" && at.confirmed) {
 		return nil
 	}
 	// As the sign-in's entry: the app, the device, the address and the way in (privacy audit, gap 82).
