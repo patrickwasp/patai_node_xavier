@@ -4,12 +4,15 @@ import (
 	"errors"
 	"io/fs"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 
 	"patai/console/internal/auth"
 	"patai/console/internal/store"
+	"patai/console/internal/workloads"
 )
 
 // personal is /_patai/ on every origin the node serves: the console's on 9443, each app's own port, and 443 whatever is
@@ -19,13 +22,17 @@ import (
 // On an app's origin a flaw in the app runs with the browser's cookie, so there the cookie does only what's harmless:
 // sign in, sign out, and say who's signed in. Everything else that's a person's own, their password, their devices and
 // Connect phone, takes the console's origin, or a phone's token, which no page can send.
-func (s *Server) personal(console bool) http.Handler {
+//
+// app is the app whose origin it is, nil on the console's: its look dresses the sign-in page (lookOf).
+func (s *Server) personal(console bool, app *workloads.AppManifest) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /_patai/sign-in", s.signInPage)
 	mux.HandleFunc("GET /_patai/sign-in/", s.signInPage)
+	mux.HandleFunc("GET /_patai/api/look", s.lookOf(app))
+	mux.HandleFunc("GET /_patai/look/mark.svg", s.markOf(app))
 	mux.HandleFunc("GET /_patai/_next/", s.uiAsset)
 	mux.HandleFunc("GET /_patai/api/health", s.health)
-	mux.HandleFunc("POST /_patai/api/sign-in", s.openLogin(s.signInHere))
+	mux.HandleFunc("POST /_patai/api/sign-in", s.openLogin(s.signInHere(console)))
 	mux.HandleFunc("POST /_patai/api/pair", s.openLogin(s.pair))
 	mux.HandleFunc("POST /_patai/api/sign-out", s.need(store.RoleMember, s.signOutHere))
 	mux.HandleFunc("GET /_patai/api/me", s.need(store.RoleMember, s.me))
@@ -41,10 +48,48 @@ func (s *Server) personal(console bool) http.Handler {
 	mux.HandleFunc("DELETE /_patai/api/devices/{id}", own(s.signOutOwnDevice))
 	mux.HandleFunc("POST /_patai/api/connect", own(s.connectPhone))
 	mux.HandleFunc("GET /_patai/api/activity", own(s.ownActivity))
+	mux.HandleFunc("POST /_patai/api/recovery-codes", own(s.recoveryCodes))
 	mux.HandleFunc("/_patai/", func(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusNotFound, "not-found", "no such route")
 	})
 	return mux
+}
+
+// lookOf answers the sign-in page with the look of the app on this origin, or none: the console's is the node's own.
+func (s *Server) lookOf(app *workloads.AppManifest) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if app == nil || app.Look == nil {
+			writeJSON(w, http.StatusOK, map[string]any{"look": nil})
+			return
+		}
+		look := map[string]any{"title": app.Title, "line": app.Look.Line, "accent": app.Look.Accent,
+			"background": app.Look.Background}
+		if app.Look.Mark != "" {
+			look["mark"] = "/_patai/look/mark.svg"
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"look": look})
+	}
+}
+
+// markOf serves the app's mark, from its folder in the signed release. The page shows it as an image, where an SVG's
+// script never runs, and the policy here refuses one anyway, opened on its own.
+func (s *Server) markOf(app *workloads.AppManifest) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if app == nil || app.Look == nil || app.Look.Mark == "" {
+			http.NotFound(w, r)
+			return
+		}
+		data, err := os.ReadFile(filepath.Join(s.AppsPath, app.Name, filepath.Base(app.Look.Mark)))
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		h := w.Header()
+		h.Set("Content-Type", "image/svg+xml")
+		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+		h.Set("Cache-Control", "no-cache")
+		w.Write(data)
+	}
 }
 
 // ownOnly lets a cookie through on the console's origin only; a phone's token anywhere.
@@ -103,28 +148,32 @@ func native(r *http.Request) bool {
 	return r.Header.Get("Origin") == "" && r.Header.Get("Cookie") == ""
 }
 
-func (s *Server) signInHere(w http.ResponseWriter, r *http.Request) {
-	var body signInBody
-	if !readJSON(w, r, &body) {
-		return
+// signInHere is a password's sign-in on any origin. On an app's, the page may be the app's own (people.page), so an
+// owner's recovery codes wait for the console's origin.
+func (s *Server) signInHere(console bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var body signInBody
+		if !readJSON(w, r, &body) {
+			return
+		}
+		p, ok := s.signIn(w, r, body, "password")
+		if !ok {
+			return
+		}
+		kind := kindBrowser
+		if native(r) {
+			kind = kindPhone
+		}
+		token, err := s.startSession(w, r, p, kind, "password", true, false)
+		if err != nil {
+			s.failStore(w, err)
+			return
+		}
+		if kind == kindBrowser {
+			token = ""
+		}
+		s.signedIn(w, p, token, false, console)
 	}
-	p, ok := s.signIn(w, r, body, "password")
-	if !ok {
-		return
-	}
-	kind := kindBrowser
-	if native(r) {
-		kind = kindPhone
-	}
-	token, err := s.startSession(w, r, p, kind, "password", true, false)
-	if err != nil {
-		s.failStore(w, err)
-		return
-	}
-	if kind == kindBrowser {
-		token = ""
-	}
-	s.signedIn(w, p, token, false)
 }
 
 // pair trades a Connect phone or set-up code for a phone's session, as its person.
@@ -166,7 +215,7 @@ func (s *Server) pair(w http.ResponseWriter, r *http.Request) {
 		s.failStore(w, err)
 		return
 	}
-	s.signedIn(w, p, token, cd.setup)
+	s.signedIn(w, p, token, cd.setup, false)
 }
 
 func (s *Server) signOutHere(w http.ResponseWriter, r *http.Request, p *Principal) {
@@ -187,7 +236,9 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request, p *Principal) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"person": person, "must_change_password": person.MustChange,
 		"runs_node": p.Ran, "device": p.Device, "session": p.SessionID,
-		"apps": s.appsWithPeople()})
+		"apps": s.appsWithPeople(),
+		"recovery_codes_waiting": person.Role == store.RoleOwner && p.SessionKind == kindBrowser &&
+			!s.Store.HadRecoveryCodes(person.UID)})
 }
 
 // nodeForPhone is what a Connect phone code says of the node, for a phone already signed in: its id, name, keys and

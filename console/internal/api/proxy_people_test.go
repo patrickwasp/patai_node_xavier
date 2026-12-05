@@ -329,3 +329,163 @@ func TestATokenTheNodeDoesntKnowIsInTheTrail(t *testing.T) {
 		t.Fatalf("%+v", byApp)
 	}
 }
+
+// An app with a sign-in page of its own (patai_docs notes/app-sign-in.md, 1): a signed-out page goes there, the page and
+// what it loads are open, and signing in on the app's origin keeps an owner's recovery codes for the console's.
+func TestAnAppsOwnSignInPage(t *testing.T) {
+	r := newRig(t)
+	_, _, seen := r.peopleApp(t)
+	path := filepath.Join(r.s.AppsPath, "chat", "manifest.json")
+	data, _ := os.ReadFile(path)
+	var m map[string]any
+	json.Unmarshal(data, &m)
+	m["people"] = map[string]any{"sign_in": "node", "page": "/sign-in", "open": []string{"/api/v1/health", "/_next/static/"}}
+	data, _ = json.Marshal(m)
+	os.WriteFile(path, data, 0o644)
+	app, err := workloads.ReadApp(r.s.AppsPath, "chat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := r.s.AppUI(*app)
+	owner, _ := r.claim()
+
+	w := callApp(h, appReq{path: "/c/1?x=2", accept: "text/html"})
+	want(t, w, 303)
+	if loc := w.Header().Get("Location"); loc != "/sign-in?next=%2Fc%2F1%3Fx%3D2" {
+		t.Fatal(loc)
+	}
+	want(t, callApp(h, appReq{path: "/api/v1/chats"}), 401)
+	for _, open := range []string{"/sign-in?next=%2F", "/_next/static/chunks/app.js"} {
+		want(t, callApp(h, appReq{path: open, accept: "text/html"}), 200)
+		if req := <-seen; req.Header.Get(assertionHeader) != "" {
+			t.Fatal("an open page got an assertion")
+		}
+	}
+	// Not a prefix: the page is one path.
+	want(t, callApp(h, appReq{path: "/sign-in/other", accept: "text/html"}), 303)
+
+	// An owner added on People who first signs in on the app's page: no codes in the answer, which says they wait.
+	w = r.do("POST", "/api/v1/people", map[string]any{"username": "bo", "name": "Bo", "role": "owner", "apps": []string{"chat"},
+		"current_password": password}, opts{cookie: owner})
+	want(t, w, 201)
+	var made struct{ Password string }
+	json.Unmarshal(w.Body.Bytes(), &made)
+	signIn := func(pw string) *httptest.ResponseRecorder {
+		body, _ := json.Marshal(map[string]string{"username": "bo", "password": pw})
+		req := httptest.NewRequest("POST", "https://10.0.0.5:8443/_patai/api/sign-in", strings.NewReader(string(body)))
+		req.Host = "10.0.0.5:8443"
+		req.Header.Set("Origin", "https://10.0.0.5:8443")
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		return w
+	}
+	w = signIn(made.Password)
+	want(t, w, 200)
+	bo := cookieOf(t, w)
+	var answer map[string]any
+	json.Unmarshal(w.Body.Bytes(), &answer)
+	if answer["must_change_password"] != true || answer["recovery_codes"] != nil || answer["recovery_codes_waiting"] != true {
+		t.Fatalf("%v", answer)
+	}
+	// Made with a password: their pages go to the app's page, to choose one there.
+	w = callApp(h, appReq{path: "/", cookie: bo, accept: "text/html"})
+	want(t, w, 303)
+	if loc := w.Header().Get("Location"); loc != "/sign-in?next=%2F" {
+		t.Fatal(loc)
+	}
+	req := httptest.NewRequest("POST", "https://10.0.0.5:8443/_patai/api/password",
+		strings.NewReader(`{"current":"`+made.Password+`","password":"`+password+`"}`))
+	req.Host = "10.0.0.5:8443"
+	req.Header.Set("Origin", "https://10.0.0.5:8443")
+	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: bo})
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	want(t, w, 204)
+	want(t, callApp(h, appReq{path: "/api/v1/chats", cookie: bo}), 200)
+	<-seen
+
+	// The codes are on the console's origin only, for the owner's browser, once.
+	var me map[string]any
+	w = r.do("GET", "/_patai/api/me", nil, opts{cookie: bo})
+	want(t, w, 200)
+	json.Unmarshal(w.Body.Bytes(), &me)
+	if me["recovery_codes_waiting"] != true {
+		t.Fatalf("%v", me)
+	}
+	codes := httptest.NewRequest("POST", "https://10.0.0.5:8443/_patai/api/recovery-codes", strings.NewReader("{}"))
+	codes.Host = "10.0.0.5:8443"
+	codes.Header.Set("Origin", "https://10.0.0.5:8443")
+	codes.AddCookie(&http.Cookie{Name: sessionCookie, Value: bo})
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, codes)
+	want(t, w, 403)
+	w = r.do("POST", "/_patai/api/recovery-codes", nil, opts{cookie: bo})
+	want(t, w, 200)
+	var shown struct {
+		RecoveryCodes []string `json:"recovery_codes"`
+	}
+	json.Unmarshal(w.Body.Bytes(), &shown)
+	if len(shown.RecoveryCodes) != recoveryCodes {
+		t.Fatalf("%s", w.Body.String())
+	}
+	want(t, r.do("POST", "/_patai/api/recovery-codes", nil, opts{cookie: bo}), 409)
+	w = r.do("GET", "/_patai/api/me", nil, opts{cookie: bo})
+	json.Unmarshal(w.Body.Bytes(), &me)
+	if me["recovery_codes_waiting"] != false {
+		t.Fatalf("%v", me)
+	}
+	// A member is never given any.
+	r.person(owner, "kim", "member", "chat")
+	kim := cookieOf(t, r.do("POST", "/api/v1/session", map[string]string{"name": "kim", "password": password}, opts{}))
+	want(t, r.do("POST", "/_patai/api/recovery-codes", nil, opts{cookie: kim}), 403)
+}
+
+// The node's sign-in page in an app's look (patai_docs notes/app-sign-in.md, 1): its origin says the app's title, line,
+// colours and mark; the console's says none.
+func TestTheSignInPageWearsTheAppsLook(t *testing.T) {
+	r := newRig(t)
+	r.peopleApp(t)
+	dir := filepath.Join(r.s.AppsPath, "chat")
+	data, _ := os.ReadFile(filepath.Join(dir, "manifest.json"))
+	var m map[string]any
+	json.Unmarshal(data, &m)
+	m["look"] = map[string]any{"line": "Yours, on this node.", "mark": "mark.svg",
+		"accent": map[string]string{"light": "#1c1c1c", "dark": "#f0f0f0"},
+		"background": map[string]string{"light": "#f7f7f7", "dark": "#0f0f0f"}}
+	data, _ = json.Marshal(m)
+	os.WriteFile(filepath.Join(dir, "manifest.json"), data, 0o644)
+	os.WriteFile(filepath.Join(dir, "mark.svg"), []byte(`<svg xmlns="http://www.w3.org/2000/svg"></svg>`), 0o644)
+	app, err := workloads.ReadApp(r.s.AppsPath, "chat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := r.s.AppUI(*app)
+
+	w := callApp(h, appReq{path: "/_patai/api/look"})
+	want(t, w, 200)
+	var got struct {
+		Look struct {
+			Title, Line, Mark  string
+			Accent, Background map[string]string
+		}
+	}
+	json.Unmarshal(w.Body.Bytes(), &got)
+	if got.Look.Title != app.Title || got.Look.Line != "Yours, on this node." || got.Look.Mark != "/_patai/look/mark.svg" ||
+		got.Look.Accent["dark"] != "#f0f0f0" || got.Look.Background["light"] != "#f7f7f7" {
+		t.Fatalf("%s", w.Body.String())
+	}
+	w = callApp(h, appReq{path: "/_patai/look/mark.svg"})
+	want(t, w, 200)
+	if w.Header().Get("Content-Type") != "image/svg+xml" || !strings.Contains(w.Header().Get("Content-Security-Policy"), "sandbox") ||
+		!strings.HasPrefix(w.Body.String(), "<svg") {
+		t.Fatalf("%v %s", w.Header(), w.Body.String())
+	}
+	// The console's origin is the node's own look.
+	w = r.do("GET", "/_patai/api/look", nil, opts{})
+	want(t, w, 200)
+	if strings.TrimSpace(w.Body.String()) != `{"look":null}` {
+		t.Fatal(w.Body.String())
+	}
+	want(t, r.do("GET", "/_patai/look/mark.svg", nil, opts{}), 404)
+}

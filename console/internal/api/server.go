@@ -444,7 +444,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/session", s.openLogin(s.login))
 	mux.HandleFunc("POST /api/v1/session/run", s.need(store.RoleMember, s.runNode))
 	mux.HandleFunc("POST /api/v1/recover", s.open(s.recover))
-	mux.Handle("/_patai/", s.personal(true))
+	mux.Handle("/_patai/", s.personal(true, nil))
 
 	mux.HandleFunc("GET /api/v1/session", s.need(store.RoleMember, s.whoami))
 	mux.HandleFunc("DELETE /api/v1/session", s.need(store.RoleMember, s.logout))

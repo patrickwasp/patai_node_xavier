@@ -3,6 +3,7 @@ package workloads
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -31,13 +32,22 @@ type AppManifest struct {
 	Node bool `json:"node,omitempty"`
 	// People says how the app's people sign in, for an app that has people (patai_docs notes/people.md, 2).
 	People *People `json:"people,omitempty"`
+	// Look dresses the node's sign-in page on the app's origin in the app's identity (patai_docs
+	// notes/app-sign-in.md, 1 and decision 8): data only, never code.
+	Look *Look `json:"look,omitempty"`
 }
 
 // People is how an app learns who's calling. SignIn "node": the proxy signs a person in to the node, refuses one without
 // the app, and sends each request on with X-Patai-Person, the node's signed assertion of who it is, which the app checks
 // against GET /keys on the gateway for apps. Open are path prefixes it serves to anyone, such as its health check.
+//
+// Page is the app's own sign-in page, a path of its pages, served to anyone (patai_docs notes/app-sign-in.md, 1): the
+// proxy sends a signed-out page there instead of the node's /_patai/sign-in, and the page signs in with the node's API on
+// the app's own origin, so its look is the app's and the session is still the node's. Open has to hold what the page
+// loads, such as its scripts.
 type People struct {
 	SignIn string   `json:"sign_in"`
+	Page   string   `json:"page,omitempty"`
 	Open   []string `json:"open,omitempty"`
 }
 
@@ -49,12 +59,40 @@ func (p *People) IsOpen(path string) bool {
 	if p == nil {
 		return true
 	}
+	if p.Page != "" && path == p.Page {
+		return true
+	}
 	for _, prefix := range p.Open {
 		if path == prefix || strings.HasSuffix(prefix, "/") && strings.HasPrefix(path, prefix) {
 			return true
 		}
 	}
 	return false
+}
+
+// Look is an app's identity on the node's sign-in page: its title (the manifest's), a line under it, its mark, an SVG
+// file beside the manifest that the page shows as an image, and an accent and a background for light and dark, as
+// #rrggbb. Nothing of the app's runs there, so a look can't read what's typed.
+type Look struct {
+	Line       string `json:"line,omitempty"`
+	Mark       string `json:"mark,omitempty"`
+	Accent     Shades `json:"accent"`
+	Background Shades `json:"background"`
+}
+
+// Shades is a colour for a light page and one for a dark page.
+type Shades struct {
+	Light string `json:"light"`
+	Dark  string `json:"dark"`
+}
+
+// SignInPage is where a signed-out page goes, coming back to next afterwards: the app's own page, or the node's.
+func (p *People) SignInPage(next string) string {
+	page := "/_patai/sign-in"
+	if p != nil && p.Page != "" {
+		page = p.Page
+	}
+	return page + "?next=" + url.QueryEscape(next)
 }
 
 // UI is an app's own web pages, which the console serves from one of its services on a port of their own. People sign

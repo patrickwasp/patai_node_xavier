@@ -8,7 +8,6 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httputil"
-	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -110,7 +109,7 @@ func keyHash(r *http.Request) string {
 // one without the app, and sends each request on with their assertion, so the app keeps no passwords or sessions. The
 // node's cookie never reaches an app, nor does a phone's token, and an app gets only the cookies it sets.
 func (s *Server) AppUI(app workloads.AppManifest) http.Handler {
-	personal := s.personal(false)
+	personal := s.personal(false, &app)
 	port := app.UI.Port
 	proxies := map[string]*httputil.ReverseProxy{}
 	for _, name := range append([]string{app.UI.Service}, slices.Collect(maps.Values(app.UI.Routes))...) {
@@ -197,12 +196,12 @@ func (s *Server) gate(w http.ResponseWriter, r *http.Request, app workloads.AppM
 		if p == nil {
 			s.unknownToken(r, app.Name)
 		}
-		signedOut(w, r)
+		signedOut(w, r, app.People)
 		return nil, false
 	}
 	if p.MustChange {
 		if wantsPage(r) {
-			http.Redirect(w, r, "/_patai/sign-in?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusSeeOther)
+			http.Redirect(w, r, app.People.SignInPage(r.URL.RequestURI()), http.StatusSeeOther)
 			return nil, false
 		}
 		fail(w, http.StatusForbidden, "choose-password", "choose a password first")
@@ -251,10 +250,11 @@ func wantsPage(r *http.Request) bool {
 		(r.Header.Get("Sec-Fetch-Mode") == "navigate" || strings.Contains(r.Header.Get("Accept"), "text/html"))
 }
 
-// signedOut sends a page to the sign-in page, which comes back to it, and anything else a 401.
-func signedOut(w http.ResponseWriter, r *http.Request) {
+// signedOut sends a page to the sign-in page, the app's own or the node's, which comes back to it, and anything else a
+// 401.
+func signedOut(w http.ResponseWriter, r *http.Request, people *workloads.People) {
 	if wantsPage(r) {
-		http.Redirect(w, r, "/_patai/sign-in?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusSeeOther)
+		http.Redirect(w, r, people.SignInPage(r.URL.RequestURI()), http.StatusSeeOther)
 		return
 	}
 	fail(w, http.StatusUnauthorized, "signed-out", "sign in first")

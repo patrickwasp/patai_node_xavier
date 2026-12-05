@@ -73,5 +73,6 @@
   "node": true,
   "secrets": [{"name": "postgres", "env": "POSTGRES_PASSWORD"}],
   "ui": {"port": 8443, "service": "chat-web", "routes": {"/api/": "chat-server"}, "cookies": []},
-  "people": {"sign_in": "node", "open": ["/api/v1/health"]}
+  "people": {"sign_in": "node", "page": "/sign-in", "open": ["/api/v1/health", "/_next/static/", "/icon.svg", "/apple-icon.png"]},
+  "look": {"mark": "mark.svg", "accent": {"light": "#1c1c1c", "dark": "#f0f0f0"}, "background": {"light": "#f7f7f7", "dark": "#0f0f0f"}}
 }

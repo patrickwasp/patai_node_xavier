@@ -173,7 +173,7 @@ func TestOnAnAppsOriginACookieOnlySignsInAndOut(t *testing.T) {
 	r := newRig(t)
 	owner, _ := r.claim()
 	phone := r.signInPhone("ada", password)
-	app := r.s.personal(false)
+	app := r.s.personal(false, nil)
 	call := func(method, path, cookie, bearer string) int {
 		req := httptest.NewRequest(method, "https://10.0.0.5:8443"+path, strings.NewReader("{}"))
 		req.Host = "10.0.0.5:8443"
