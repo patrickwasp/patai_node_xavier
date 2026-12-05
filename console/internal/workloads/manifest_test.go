@@ -325,6 +325,38 @@ func TestShippedApps(t *testing.T) {
 	}
 }
 
+// checkOIDCClient holds an upstream app's client of the node's OpenID provider to what the node allows
+// (patai_docs notes/app-sign-in.md, Security): pages of its own, exact redirects that are its own paths or its phone
+// app's own scheme, never another site; a made secret of its own unless it's public; and a back-channel path.
+func checkOIDCClient(t *testing.T, app AppManifest) {
+	t.Helper()
+	c := app.People.OIDC
+	if c == nil || app.UI == nil || len(c.Redirects) == 0 || app.People.Page != "" {
+		t.Errorf("%s: an OpenID client needs pages, redirects, and no page of its own", app.Name)
+		return
+	}
+	scheme := regexp.MustCompile(`^[a-z][a-z0-9+.-]*:/`)
+	for _, uri := range append(slices.Clone(c.Redirects), c.PostLogout...) {
+		own := strings.HasPrefix(uri, "/") && !strings.HasPrefix(uri, "//") && !strings.HasPrefix(uri, "/_patai/")
+		phone := scheme.MatchString(uri) && !strings.HasPrefix(uri, "http:") && !strings.HasPrefix(uri, "https:")
+		if !own && !phone || strings.ContainsAny(uri, "*?#") {
+			t.Errorf("%s: redirect %q isn't its own path or its phone app's scheme", app.Name, uri)
+		}
+	}
+	if c.Public == (c.Secret != "") {
+		t.Errorf("%s: a client is public, or has a secret", app.Name)
+	}
+	if c.Secret != "" && !slices.ContainsFunc(app.Secrets, func(s Secret) bool { return s.Name == c.Secret }) {
+		t.Errorf("%s: its client secret %q isn't one of its secrets", app.Name, c.Secret)
+	}
+	if c.Auth != "" && c.Auth != "basic" && c.Auth != "post" {
+		t.Errorf("%s: auth %q", app.Name, c.Auth)
+	}
+	if c.Backchannel != "" && !strings.HasPrefix(c.Backchannel, "/") {
+		t.Errorf("%s: back-channel %q isn't a path", app.Name, c.Backchannel)
+	}
+}
+
 // checkLook holds an app's look on the node's sign-in page to data (patai_docs notes/app-sign-in.md, decision 8): an app
 // with people's pages, colours as #rrggbb, one short line, and a mark that's an SVG beside the manifest with nothing in it
 // that runs or reaches out: no script, event handler, foreign object, link or url() to anywhere.
@@ -395,8 +427,13 @@ func checkOwnKey(t *testing.T, app AppManifest) {
 	// People sign in to the node (patai_docs notes/people.md, 2): only the node's assertion so far, for an app with a key,
 	// which reads the people and the keys with it; what's open without a person is a path or a folder.
 	if p := app.People; p != nil {
-		if p.SignIn != SignInNode || app.Key == "" || app.UI == nil {
+		switch {
+		case p.SignIn == SignInNode && (app.Key == "" || app.UI == nil || p.OIDC != nil):
 			t.Errorf("%s: its people %+v sign in to the node only with pages and a key of its own", app.Name, p)
+		case p.SignIn == SignInOIDC:
+			checkOIDCClient(t, app)
+		case p.SignIn != SignInNode && p.SignIn != SignInOIDC:
+			t.Errorf("%s: its people sign in by %q", app.Name, p.SignIn)
 		}
 		for _, open := range p.Open {
 			if !strings.HasPrefix(open, "/") || strings.HasPrefix(open, "/_patai/") {

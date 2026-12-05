@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"patai/console/internal/store"
+	"patai/console/internal/workloads"
 )
 
 // What apps hear of people (patai_docs notes/people.md, 2): someone added with the app, changed, given it, losing it, or
@@ -99,6 +100,13 @@ func (s *Server) peopleChanged(before, after store.Person) {
 	if before.Name != after.Name || before.Role != after.Role {
 		if len(now) > 0 {
 			s.feed.send(eventOf("changed", after), now...)
+		}
+	}
+	// An upstream app signs its people in by OpenID Connect: their tokens for one they lost end too.
+	for _, app := range workloads.ReadApps(s.AppsPath) {
+		if app.People != nil && app.People.SignIn == workloads.SignInOIDC && personHasApp(before, app.Name) &&
+			!personHasApp(after, app.Name) {
+			s.oidcEndPerson(after.ID, app.Name)
 		}
 	}
 	if len(lost) > 0 {

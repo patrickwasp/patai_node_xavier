@@ -451,7 +451,7 @@ func TestTheSignInPageWearsTheAppsLook(t *testing.T) {
 	var m map[string]any
 	json.Unmarshal(data, &m)
 	m["look"] = map[string]any{"line": "Yours, on this node.", "mark": "mark.svg",
-		"accent": map[string]string{"light": "#1c1c1c", "dark": "#f0f0f0"},
+		"accent":     map[string]string{"light": "#1c1c1c", "dark": "#f0f0f0"},
 		"background": map[string]string{"light": "#f7f7f7", "dark": "#0f0f0f"}}
 	data, _ = json.Marshal(m)
 	os.WriteFile(filepath.Join(dir, "manifest.json"), data, 0o644)

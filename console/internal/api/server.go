@@ -21,6 +21,7 @@ import (
 	"patai/console/internal/auth"
 	"patai/console/internal/certs"
 	"patai/console/internal/jobs"
+	idp "patai/console/internal/provider"
 	"patai/console/internal/rootd"
 	"patai/console/internal/store"
 )
@@ -53,6 +54,11 @@ type Config struct {
 	// The key the node signs people's assertions to apps with (assertion.go), made the first time one's needed; nil in
 	// recovery mode.
 	PeopleKey *certs.KeyFile
+	// The node's OpenID provider (oidc.go): its key's file, its issuer if not the node's .local name on 9443, and clients
+	// a test adds beside those apps' manifests make.
+	OIDCKeyPath     string
+	OIDCIssuer      string
+	OIDCTestClients []idp.Client
 
 	TLS           *certs.Selector
 	OwnerCertPath string // where an owner's certificate is kept; empty in recovery mode
@@ -100,6 +106,7 @@ type Server struct {
 	feed      peopleFeed
 	asserted  assertions
 	refusals  refusals
+	oidc      oidcState
 	keyUses   keyUses
 	throttle  *auth.Throttle
 	uploading sync.Mutex
@@ -445,6 +452,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/session/run", s.need(store.RoleMember, s.runNode))
 	mux.HandleFunc("POST /api/v1/recover", s.open(s.recover))
 	mux.Handle("/_patai/", s.personal(true, nil))
+	mux.Handle(oidcPrefix+"/", s.oidcHandler())
 
 	mux.HandleFunc("GET /api/v1/session", s.need(store.RoleMember, s.whoami))
 	mux.HandleFunc("DELETE /api/v1/session", s.need(store.RoleMember, s.logout))

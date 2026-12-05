@@ -49,10 +49,36 @@ type People struct {
 	SignIn string   `json:"sign_in"`
 	Page   string   `json:"page,omitempty"`
 	Open   []string `json:"open,omitempty"`
+	// OIDC is the app as a client of the node's OpenID provider, for SignIn "oidc".
+	OIDC *OIDCClient `json:"oidc,omitempty"`
 }
 
-// SignInNode is the node's assertion on every request.
-const SignInNode = "node"
+// The ways an app learns who's calling: the node's assertion on every request, or OpenID Connect with the node as the
+// provider, for an upstream app that takes it (patai_docs notes/app-sign-in.md, 2), which the proxy then leaves alone.
+const (
+	SignInNode = "node"
+	SignInOIDC = "oidc"
+)
+
+// OIDCClient is an app's client of the node's OpenID provider, made from its manifest when it's installed: the node
+// registers no other. Its id is the app's name.
+//
+// Redirects are the app's paths, such as /auth/oidc/callback, which the node allows at each of its names on the app's
+// own port, or a custom scheme its phone app comes back to, such as app.immich:///oauth-callback. PostLogout are the
+// same for after signing out. Backchannel is a path of its server that takes a logout token. Public is a client with no
+// secret, held to its request by PKCE alone; otherwise the app's made secret Secret is its client secret, which the node
+// knows only by its SHA-256. Auth is how a confidential client sends it: "basic" (the default) or "post". Roles are claims
+// of the app's own by the person's role, such as {"immich_role": {"owner": "admin", "member": "user"}}; a "groups" one is
+// a list.
+type OIDCClient struct {
+	Redirects   []string                     `json:"redirects"`
+	PostLogout  []string                     `json:"post_logout,omitempty"`
+	Backchannel string                       `json:"backchannel,omitempty"`
+	Public      bool                         `json:"public,omitempty"`
+	Secret      string                       `json:"secret,omitempty"`
+	Auth        string                       `json:"auth,omitempty"`
+	Roles       map[string]map[string]string `json:"roles,omitempty"`
+}
 
 // IsOpen says whether a path is served without a person.
 func (p *People) IsOpen(path string) bool {
@@ -220,8 +246,10 @@ type Shown struct {
 	Secrets  map[string]map[string]bool `json:"secrets"`
 	Used     map[string][]string        `json:"used"`
 	Keys     map[string]string          `json:"keys"`
-	People   map[string][]string        `json:"people"` // each service run for each person: the people whose runs
-	Memory   *Memory                    `json:"memory"`
+	// OIDC is each app's OpenID client secret, as its SHA-256, once it's been made.
+	OIDC   map[string]string   `json:"oidc"`
+	People map[string][]string `json:"people"` // each service run for each person: the people whose runs
+	Memory *Memory             `json:"memory"`
 }
 
 // AppStatuses puts each app this release has together with what's chosen. An app without a version of its own has

@@ -70,9 +70,10 @@ async function call<T>(path: string, method = "GET", body?: unknown): Promise<T>
 
 /** Only a path on this origin: never another site. */
 function safeNext(raw: string | null): string {
-  if (!raw || !raw.startsWith("/") || raw.startsWith("//") || raw.startsWith("/\\") || raw.startsWith("/_patai/")) {
-    return "/"
-  }
+  if (!raw || !raw.startsWith("/") || raw.startsWith("//") || raw.startsWith("/\\")) return "/"
+  // An upstream app's sign-in comes back to the node's hand-off (patai_docs notes/app-sign-in.md, 2); nothing else of
+  // the node's.
+  if (raw.startsWith("/_patai/") && !raw.startsWith("/_patai/oidc/login?")) return "/"
   return raw
 }
 
@@ -112,7 +113,9 @@ export default function SignInPage() {
     const query = new URLSearchParams(window.location.search)
     const target = safeNext(query.get("next"))
     setNext(target)
-    Promise.all([call<{ name: string }>("health"), call<{ look: Look | null }>("look").catch(() => ({ look: null }))])
+    const app = query.get("app")
+    const lookPath = app ? `look?app=${encodeURIComponent(app)}` : "look"
+    Promise.all([call<{ name: string }>("health"), call<{ look: Look | null }>(lookPath).catch(() => ({ look: null }))])
       .then(([health, dressed]) => {
         setNode(health.name)
         setLook(dressed.look)
@@ -127,7 +130,12 @@ export default function SignInPage() {
           setStep("choose")
           return
         }
-        window.location.replace(target)
+        // An app asked for the password again (prompt=login): the form, even signed in.
+        if (query.get("again") !== "1") {
+          window.location.replace(target)
+          return
+        }
+        setStep("sign-in")
       } catch {
         setStep(query.get("recover") === "1" ? "recover" : "sign-in")
       }

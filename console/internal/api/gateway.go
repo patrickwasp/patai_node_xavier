@@ -33,6 +33,7 @@ type view struct {
 	known    map[string]string            // every such API's path, on or not, to its title
 	own      map[string]map[string]route  // the APIs that are on of each app with a key of its own, by app
 	keys     map[string]string            // each app's key, as its SHA-256 in hex, to the app
+	oidc     map[string]string            // each app's OpenID client secret, as its SHA-256 in hex, by app
 	titles   map[string]string            // each app's title
 	models   map[string][]string          // each service's models, the one it runs first
 	settings map[string]map[string]any    // each service's settings, for the model it runs
@@ -121,7 +122,7 @@ func (s *Server) view(ctx context.Context) (*view, error) {
 	v := &view{routes: map[string]route{}, known: map[string]string{}, own: map[string]map[string]route{},
 		keys: map[string]string{}, titles: map[string]string{}, models: map[string][]string{},
 		settings: map[string]map[string]any{}, ui: map[int]bool{}, people: map[string]map[string]string{},
-		running: shown.People, node: map[string]bool{}}
+		running: shown.People, node: map[string]bool{}, oidc: shown.OIDC}
 	for _, app := range workloads.ReadApps(s.AppsPath) {
 		on := slices.Contains(shown.Chosen, app.Name)
 		v.titles[app.Name] = app.Title

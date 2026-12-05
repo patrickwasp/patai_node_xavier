@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io/fs"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -56,8 +57,18 @@ func (s *Server) personal(console bool, app *workloads.AppManifest) http.Handler
 }
 
 // lookOf answers the sign-in page with the look of the app on this origin, or none: the console's is the node's own.
-func (s *Server) lookOf(app *workloads.AppManifest) http.HandlerFunc {
+//
+// On the console's origin, an upstream app's sign-in (oidc.go) names the app, whose look the page wears there: such an
+// app's people never type the node's password on its own origin.
+func (s *Server) lookOf(own *workloads.AppManifest) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		app := own
+		if app == nil && r.URL.Query().Get("app") != "" {
+			if named, err := workloads.ReadApp(s.AppsPath, r.URL.Query().Get("app")); err == nil && named.People != nil &&
+				named.People.SignIn == workloads.SignInOIDC {
+				app = named
+			}
+		}
 		if app == nil || app.Look == nil {
 			writeJSON(w, http.StatusOK, map[string]any{"look": nil})
 			return
@@ -66,6 +77,9 @@ func (s *Server) lookOf(app *workloads.AppManifest) http.HandlerFunc {
 			"background": app.Look.Background}
 		if app.Look.Mark != "" {
 			look["mark"] = "/_patai/look/mark.svg"
+			if own == nil {
+				look["mark"] = "/_patai/look/mark.svg?app=" + url.QueryEscape(app.Name)
+			}
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"look": look})
 	}
@@ -73,8 +87,15 @@ func (s *Server) lookOf(app *workloads.AppManifest) http.HandlerFunc {
 
 // markOf serves the app's mark, from its folder in the signed release. The page shows it as an image, where an SVG's
 // script never runs, and the policy here refuses one anyway, opened on its own.
-func (s *Server) markOf(app *workloads.AppManifest) http.HandlerFunc {
+func (s *Server) markOf(own *workloads.AppManifest) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		app := own
+		if app == nil && r.URL.Query().Get("app") != "" {
+			if named, err := workloads.ReadApp(s.AppsPath, r.URL.Query().Get("app")); err == nil && named.People != nil &&
+				named.People.SignIn == workloads.SignInOIDC {
+				app = named
+			}
+		}
 		if app == nil || app.Look == nil || app.Look.Mark == "" {
 			http.NotFound(w, r)
 			return

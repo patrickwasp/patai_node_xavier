@@ -1,0 +1,253 @@
+package api
+
+import (
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	idp "patai/console/internal/provider"
+	"patai/console/internal/store"
+)
+
+const testIssuer = "https://10.0.0.5:9443/_patai/oidc"
+
+// oidcRig is the rig with the node as an OpenID provider and Home as a public client with PKCE, as hass-oidc-auth is.
+func oidcRig(t *testing.T) *rig {
+	t.Helper()
+	r := newRig(t)
+	r.s.OIDCIssuer = testIssuer
+	r.s.OIDCKeyPath = filepath.Join(r.dir, "oidc-key.pem")
+	r.s.OIDCTestClients = []idp.Client{{ID: "home", Title: "Home", Public: true,
+		RedirectURIs:   []string{"https://10.0.0.5:8123/auth/oidc/callback"},
+		PostLogoutURIs: []string{"https://10.0.0.5:8123/"},
+		Roles:          map[string]map[string]string{"groups": {"owner": "admins", "member": "users"}}}}
+	return r
+}
+
+// raw is a request to the console's origin as a browser or an app's server sends it, without the rig's Origin.
+func (r *rig) raw(method, target, body, cookie, bearer string) *httptest.ResponseRecorder {
+	r.t.Helper()
+	req := httptest.NewRequest(method, "https://10.0.0.5:9443"+target, strings.NewReader(body))
+	req.Host = "10.0.0.5:9443"
+	if body != "" {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	}
+	if cookie != "" {
+		req.AddCookie(&http.Cookie{Name: sessionCookie, Value: cookie})
+	}
+	if bearer != "" {
+		req.Header.Set("Authorization", "Bearer "+bearer)
+	}
+	w := httptest.NewRecorder()
+	r.s.Handler().ServeHTTP(w, req)
+	return w
+}
+
+type tokens struct {
+	AccessToken  string `json:"access_token"`
+	IDToken      string `json:"id_token"`
+	RefreshToken string `json:"refresh_token"`
+	Error        string `json:"error"`
+}
+
+func claimsOf(t *testing.T, jwt string) map[string]any {
+	t.Helper()
+	parts := strings.Split(jwt, ".")
+	if len(parts) != 3 {
+		t.Fatalf("not a JWT: %q", jwt)
+	}
+	data, _ := base64.RawURLEncoding.DecodeString(parts[1])
+	var claims map[string]any
+	json.Unmarshal(data, &claims)
+	return claims
+}
+
+// signInToHome runs an app's sign-in with the browser's cookie and gives the tokens.
+func (r *rig) signInToHome(t *testing.T, cookie, scope string) tokens {
+	t.Helper()
+	verifier := idp.Random()
+	sum := sha256.Sum256([]byte(verifier))
+	q := url.Values{"client_id": {"home"}, "redirect_uri": {"https://10.0.0.5:8123/auth/oidc/callback"},
+		"response_type": {"code"}, "scope": {scope}, "state": {"st"}, "nonce": {"n1"},
+		"code_challenge": {base64.RawURLEncoding.EncodeToString(sum[:])}, "code_challenge_method": {"S256"}}
+	w := r.raw("GET", "/_patai/oidc/authorize?"+q.Encode(), "", cookie, "")
+	if w.Code != http.StatusFound && w.Code != http.StatusSeeOther {
+		t.Fatalf("authorize: %d %s", w.Code, w.Body.String())
+	}
+	login := w.Header().Get("Location")
+	if !strings.HasPrefix(login, "/_patai/oidc/login?id=") {
+		t.Fatal(login)
+	}
+	w = r.raw("GET", login, "", cookie, "")
+	want(t, w, http.StatusSeeOther)
+	callback := w.Header().Get("Location")
+	if !strings.HasPrefix(callback, "/_patai/oidc/authorize/callback?id=") {
+		t.Fatal(callback)
+	}
+	w = r.raw("GET", callback, "", cookie, "")
+	back, _ := url.Parse(w.Header().Get("Location"))
+	if back == nil || back.Host != "10.0.0.5:8123" || back.Query().Get("state") != "st" || back.Query().Get("code") == "" {
+		t.Fatalf("%d %v", w.Code, w.Header())
+	}
+	form := url.Values{"grant_type": {"authorization_code"}, "code": {back.Query().Get("code")},
+		"redirect_uri": {"https://10.0.0.5:8123/auth/oidc/callback"}, "client_id": {"home"}, "code_verifier": {verifier}}
+	w = r.raw("POST", "/_patai/oidc/oauth/token", form.Encode(), "", "")
+	want(t, w, 200)
+	var out tokens
+	json.Unmarshal(w.Body.Bytes(), &out)
+	// The code is good once.
+	w = r.raw("POST", "/_patai/oidc/oauth/token", form.Encode(), "", "")
+	if w.Code != 400 || !strings.Contains(w.Body.String(), "invalid_grant") {
+		t.Fatalf("a code used twice: %d %s", w.Code, w.Body.String())
+	}
+	return out
+}
+
+func TestTheNodeSignsAnAppInByOpenIDConnect(t *testing.T) {
+	r := oidcRig(t)
+	owner, _ := r.claim()
+	ada, _ := r.s.Store.PersonByUsername("ada")
+
+	// Discovery: the issuer at the node's .local name, the endpoints under it, back-channel logout, no implicit flow.
+	w := r.raw("GET", "/_patai/oidc/.well-known/openid-configuration", "", "", "")
+	want(t, w, 200)
+	var disc map[string]any
+	json.Unmarshal(w.Body.Bytes(), &disc)
+	if disc["issuer"] != testIssuer || disc["authorization_endpoint"] != testIssuer+"/authorize" ||
+		disc["backchannel_logout_supported"] != true || strings.Contains(w.Body.String(), `"token id_token"`) {
+		t.Fatalf("%s", w.Body.String())
+	}
+
+	// Signed out, the hand-off goes to the node's page on this origin, in the app's look, and back.
+	q := url.Values{"client_id": {"home"}, "redirect_uri": {"https://10.0.0.5:8123/auth/oidc/callback"},
+		"response_type": {"code"}, "scope": {"openid"}, "state": {"st"}, "code_challenge": {strings.Repeat("a", 43)},
+		"code_challenge_method": {"S256"}}
+	w = r.raw("GET", "/_patai/oidc/authorize?"+q.Encode(), "", "", "")
+	login := w.Header().Get("Location")
+	w = r.raw("GET", login, "", "", "")
+	want(t, w, http.StatusSeeOther)
+	if loc := w.Header().Get("Location"); !strings.HasPrefix(loc, "/_patai/sign-in/?app=home&next=%2F_patai%2Foidc%2Flogin%3Fid%3D") {
+		t.Fatal(loc)
+	}
+	// prompt=none, signed out: straight back to the app with login_required.
+	q.Set("prompt", "none")
+	w = r.raw("GET", "/_patai/oidc/authorize?"+q.Encode(), "", "", "")
+	w = r.raw("GET", w.Header().Get("Location"), "", "", "")
+	if back, _ := url.Parse(w.Header().Get("Location")); back == nil || back.Query().Get("error") != "login_required" {
+		t.Fatalf("%d %v", w.Code, w.Header())
+	}
+	// A redirect it didn't register is refused before anything.
+	q.Del("prompt")
+	q.Set("redirect_uri", "https://evil.example/cb")
+	w = r.raw("GET", "/_patai/oidc/authorize?"+q.Encode(), "", owner, "")
+	if w.Code == http.StatusFound || strings.Contains(w.Header().Get("Location"), "evil") {
+		t.Fatalf("%d %v", w.Code, w.Header())
+	}
+
+	// Signed in: no page, a code, tokens; the ID token says who, for Home, with the role as its group.
+	got := r.signInToHome(t, owner, "openid profile email offline_access groups")
+	claims := claimsOf(t, got.IDToken)
+	if claims["sub"] != ada.UID || !strings.Contains(fmt.Sprint(claims["aud"]), "home") ||
+		claims["iss"] != testIssuer || claims["nonce"] != "n1" || claims["preferred_username"] != "ada" ||
+		claims["email"] != "ada@"+r.s.Hostname+".invalid" {
+		t.Fatalf("%v", claims)
+	}
+	if groups, _ := claims["groups"].([]any); len(groups) != 1 || groups[0] != "admins" {
+		t.Fatalf("groups %v", claims["groups"])
+	}
+	if got.RefreshToken == "" || claimsOf(t, got.AccessToken)["sub"] != ada.UID {
+		t.Fatalf("%+v", got)
+	}
+	// The trail has the app's sign-in.
+	entries, _ := r.s.Store.Audits(auditFilterOf("sign-in"))
+	found := false
+	for _, e := range entries {
+		found = found || e.App == "home" && e.Target == "app" && e.Person == ada.UID
+	}
+	if !found {
+		t.Fatalf("%+v", entries)
+	}
+
+	// Userinfo with the access token.
+	w = r.raw("GET", "/_patai/oidc/userinfo", "", "", got.AccessToken)
+	want(t, w, 200)
+	if !strings.Contains(w.Body.String(), `"sub":"`+ada.UID+`"`) {
+		t.Fatal(w.Body.String())
+	}
+
+	// A refresh token is good once: the next in its chain works, and using the first again ends the chain.
+	refresh := func(token string) *httptest.ResponseRecorder {
+		form := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {token}, "client_id": {"home"}}
+		return r.raw("POST", "/_patai/oidc/oauth/token", form.Encode(), "", "")
+	}
+	w = refresh(got.RefreshToken)
+	want(t, w, 200)
+	var next tokens
+	json.Unmarshal(w.Body.Bytes(), &next)
+	if next.RefreshToken == "" || next.RefreshToken == got.RefreshToken {
+		t.Fatalf("%s", w.Body.String())
+	}
+	want(t, refresh(got.RefreshToken), 400)
+	want(t, refresh(next.RefreshToken), 400)
+	// Kept as hashes: no token is in the database.
+	if _, err := r.s.Store.UseRefresh(next.RefreshToken); err == nil {
+		t.Fatal("a refresh token was kept as it is")
+	}
+
+	// Signing the browser out of the node ends what Home was given on it.
+	again := r.signInToHome(t, owner, "openid offline_access")
+	want(t, r.do("POST", "/_patai/api/sign-out", map[string]string{}, opts{cookie: owner}), 204)
+	want(t, refresh(again.RefreshToken), 400)
+	if w := r.raw("GET", "/_patai/oidc/userinfo", "", "", again.AccessToken); w.Code == 200 {
+		t.Fatalf("userinfo after sign-out: %s", w.Body.String())
+	}
+}
+
+func TestAnAppsOIDCSignInNeedsTheApp(t *testing.T) {
+	r := oidcRig(t)
+	owner, _ := r.claim()
+	r.person(owner, "kim", "member")
+	kim := cookieOf(t, r.do("POST", "/api/v1/session", map[string]string{"name": "kim", "password": password}, opts{}))
+	q := url.Values{"client_id": {"home"}, "redirect_uri": {"https://10.0.0.5:8123/auth/oidc/callback"},
+		"response_type": {"code"}, "scope": {"openid"}, "state": {"st"}, "code_challenge": {strings.Repeat("a", 43)},
+		"code_challenge_method": {"S256"}}
+	w := r.raw("GET", "/_patai/oidc/authorize?"+q.Encode(), "", kim, "")
+	w = r.raw("GET", w.Header().Get("Location"), "", kim, "")
+	want(t, w, http.StatusForbidden)
+	if !strings.Contains(w.Body.String(), "You don't have Home.") {
+		t.Fatal(w.Body.String())
+	}
+	refused, _ := r.s.Store.Audits(auditFilterOf("refused"))
+	if len(refused) != 1 || refused[0].App != "home" || refused[0].Result != "no app" {
+		t.Fatalf("%+v", refused)
+	}
+	// And without PKCE, a public client gets nothing.
+	q.Del("code_challenge")
+	q.Del("code_challenge_method")
+	w = r.raw("GET", "/_patai/oidc/authorize?"+q.Encode(), "", owner, "")
+	if loc := w.Header().Get("Location"); strings.HasPrefix(loc, "/_patai/oidc/login") {
+		t.Fatalf("no PKCE got to sign-in: %s", loc)
+	}
+}
+
+// The provider's key is the node's own, kept 0600, and left out of what a backup takes.
+func TestTheProvidersKey(t *testing.T) {
+	r := oidcRig(t)
+	key, err := r.s.oidcKey()
+	if err != nil || key.N.BitLen() != 2048 {
+		t.Fatal(err)
+	}
+	w := r.raw("GET", "/_patai/oidc/keys", "", "", "")
+	want(t, w, 200)
+	if !strings.Contains(w.Body.String(), `"alg":"RS256"`) || !strings.Contains(w.Body.String(), keyID(&key.PublicKey)) {
+		t.Fatal(w.Body.String())
+	}
+	_ = store.ShortID
+}
