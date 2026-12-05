@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -13,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"patai/console/internal/auth"
 	idp "patai/console/internal/provider"
 	"patai/console/internal/store"
 )
@@ -316,4 +318,97 @@ func TestAMaxAgeTheSessionMeetsNeedsNoPage(t *testing.T) {
 	if gotFresh {
 		t.Fatal("a first sign-in was taken for a fresh one")
 	}
+}
+
+// What privacy-audit's trace of step 3 asked for: the library's log keeps only error kinds (gap 81), an app's sign-out is
+// in the trail as its sign-in is (gap 82), the ID token names the session, discovery offers only what the node does,
+// someone without the app goes back to it with access_denied, and refused requests are in the trail.
+func TestTheProviderAfterPrivacyAuditsTrace(t *testing.T) {
+	r := oidcRig(t)
+	owner, _ := r.claim()
+
+	// Gap 81: an error of the library's leaves only its kind in the log.
+	var logged strings.Builder
+	before := slog.Default()
+	slog.SetDefault(slog.New(libraryLog{next: slog.NewTextHandler(&logged, nil)}))
+	q := url.Values{"client_id": {"home"}, "redirect_uri": {"https://10.0.0.5:8123/cb-secret-path"},
+		"response_type": {"code"}, "scope": {"openid"}, "state": {"state-secret"}, "code_challenge": {strings.Repeat("a", 43)},
+		"code_challenge_method": {"S256"}}
+	r.raw("GET", "/_patai/oidc/authorize?"+q.Encode(), "", owner, "")
+	slog.Info("the console's own line", "kept", "yes")
+	slog.SetDefault(before)
+	if out := logged.String(); strings.Contains(out, "secret") || !strings.Contains(out, "kind=invalid_request") ||
+		!strings.Contains(out, "kept=yes") {
+		t.Fatalf("%s", out)
+	}
+	// A bad redirect is in the trail, without the redirect.
+	refused, _ := r.s.Store.Audits(auditFilterOf("refused"))
+	if len(refused) != 1 || refused[0].App != "home" || refused[0].Result != "bad redirect" || strings.Contains(fmt.Sprint(refused[0]), "secret") {
+		t.Fatalf("%+v", refused)
+	}
+	q.Set("client_id", "nobody")
+	r.raw("GET", "/_patai/oidc/authorize?"+q.Encode(), "", "", "")
+	refused, _ = r.s.Store.Audits(auditFilterOf("refused"))
+	if len(refused) != 2 || refused[0].Result != "unknown client" || refused[0].App != "" {
+		t.Fatalf("%+v", refused)
+	}
+
+	// Discovery offers the code flow and refresh tokens only.
+	w := r.raw("GET", "/_patai/oidc/.well-known/openid-configuration", "", "", "")
+	var disc struct {
+		ResponseTypes []string `json:"response_types_supported"`
+		GrantTypes    []string `json:"grant_types_supported"`
+		Issuer        string   `json:"issuer"`
+	}
+	json.Unmarshal(w.Body.Bytes(), &disc)
+	if fmt.Sprint(disc.ResponseTypes) != "[code]" || fmt.Sprint(disc.GrantTypes) != "[authorization_code refresh_token]" || disc.Issuer != testIssuer {
+		t.Fatalf("%s", w.Body.String())
+	}
+
+	// The ID token names the node's session; a refresh's does too.
+	got := r.signInToHome(t, owner, "openid offline_access")
+	sid := store.ShortID(auth.HashSecret(owner))
+	if claimsOf(t, got.IDToken)["sid"] != sid {
+		t.Fatalf("%v", claimsOf(t, got.IDToken))
+	}
+	form := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {got.RefreshToken}, "client_id": {"home"}}
+	w = r.raw("POST", "/_patai/oidc/oauth/token", form.Encode(), "", "")
+	var refreshed tokens
+	json.Unmarshal(w.Body.Bytes(), &refreshed)
+	if refreshed.IDToken == "" || claimsOf(t, refreshed.IDToken)["sid"] != sid {
+		t.Fatalf("%s", w.Body.String())
+	}
+
+	// Gap 82: Home's sign-out signs the browser out of the node, in the trail with the app and the address.
+	end := url.Values{"id_token_hint": {got.IDToken}, "client_id": {"home"}, "post_logout_redirect_uri": {"https://10.0.0.5:8123/"}}
+	w = r.raw("GET", "/_patai/oidc/end_session?"+end.Encode(), "", owner, "")
+	if loc := w.Header().Get("Location"); !strings.HasPrefix(loc, "https://10.0.0.5:8123/") {
+		t.Fatalf("%d %v", w.Code, w.Header())
+	}
+	outs, _ := r.s.Store.Audits(auditFilterOf("sign-out"))
+	if len(outs) == 0 || outs[0].App != "home" || outs[0].Target != "app" || outs[0].Source == "" || outs[0].Way == "" {
+		t.Fatalf("%+v", outs)
+	}
+	want(t, r.do("GET", "/_patai/api/me", nil, opts{cookie: owner}), 401)
+
+	// Someone without the app learns why, and goes back to it with access_denied.
+	again, _ := r.claimAgain()
+	r.person(again, "kim", "member")
+	kim := cookieOf(t, r.do("POST", "/api/v1/session", map[string]string{"name": "kim", "password": password}, opts{}))
+	q = url.Values{"client_id": {"home"}, "redirect_uri": {"https://10.0.0.5:8123/auth/oidc/callback"},
+		"response_type": {"code"}, "scope": {"openid"}, "state": {"st"}, "code_challenge": {strings.Repeat("a", 43)},
+		"code_challenge_method": {"S256"}}
+	w = r.raw("GET", "/_patai/oidc/authorize?"+q.Encode(), "", kim, "")
+	w = r.raw("GET", w.Header().Get("Location"), "", kim, "")
+	want(t, w, http.StatusForbidden)
+	if body := w.Body.String(); !strings.Contains(body, "You don't have Home.") ||
+		!strings.Contains(body, `href="https://10.0.0.5:8123/auth/oidc/callback?error=access_denied&amp;state=st"`) {
+		t.Fatal(body)
+	}
+}
+
+// claimAgain signs the rig's owner in again, for a test whose first session ended.
+func (r *rig) claimAgain() (string, error) {
+	w := r.do("POST", "/api/v1/session", map[string]string{"name": "ada", "password": password}, opts{})
+	return cookieOf(r.t, w), nil
 }

@@ -8,13 +8,14 @@ import (
 	"crypto/subtle"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
 	"html"
-	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"slices"
@@ -96,9 +97,8 @@ func (s *Server) oidcProvider() (*idp.Provider, *op.Provider, error) {
 			BackChannelLogoutSupported:        true,
 			BackChannelLogoutSessionSupported: true,
 		}
-		// The library's own log would keep apps' requests, their states and redirects; the trail keeps what happened.
-		st.op, st.err = op.NewProvider(config, &oidcStorage{s: s}, op.StaticIssuer(s.issuer()),
-			op.WithLogger(slog.New(slog.DiscardHandler)))
+		// The library logs through slog's default logger, which QuietLibraryLog (liblog.go) keeps to error kinds.
+		st.op, st.err = op.NewProvider(config, &oidcStorage{s: s}, op.StaticIssuer(s.issuer()))
 	})
 	return st.p, st.op, st.err
 }
@@ -117,18 +117,73 @@ func (s *Server) oidcHandler() http.Handler {
 		}
 		// Who's signed in at this browser, for the end-session endpoint, which signs it out of the node.
 		if p := s.principal(r); p != nil && p.Kind == "session" {
-			r = r.WithContext(context.WithValue(r.Context(), oidcPrincipal{}, p))
+			r = r.WithContext(context.WithValue(r.Context(), oidcPrincipal{}, oidcAt{p, r}))
 		}
-		// A token's answer is never cached, a refresh's included (RFC 6749, 5.1).
-		if r.URL.Path == oidcPrefix+"/oauth/token" {
+		switch r.URL.Path {
+		case oidcPrefix + "/oauth/token":
+			// A token's answer is never cached, a refresh's included (RFC 6749, 5.1).
 			w.Header().Set("Cache-Control", "no-store")
 			w.Header().Set("Pragma", "no-cache")
+		case oidcPrefix + "/authorize":
+			s.oidcCheckRequest(r)
+		case oidcPrefix + "/.well-known/openid-configuration":
+			s.oidcDiscovery(w, r, o)
+			return
 		}
 		http.StripPrefix(oidcPrefix, o).ServeHTTP(w, r)
 	})
 }
 
 type oidcPrincipal struct{}
+
+// oidcAt is who's signed in at this browser, and the request, for the trail's address and device.
+type oidcAt struct {
+	who *Principal
+	r   *http.Request
+}
+
+// oidcCheckRequest puts an app's sign-in the library will refuse in the trail first: an unknown client or a redirect it
+// didn't register. Never the redirect itself, which can carry anything.
+func (s *Server) oidcCheckRequest(r *http.Request) {
+	q := r.URL.Query()
+	why, app := "", ""
+	if c, ok := s.oidcClient(r.Context(), q.Get("client_id")); !ok {
+		why = "unknown client"
+	} else if app = c.ID; !slices.Contains(c.RedirectURIs, q.Get("redirect_uri")) {
+		why = "bad redirect"
+	}
+	if why == "" {
+		return
+	}
+	a := s.accountEntry(r)
+	a.Action, a.Target, a.App, a.Result = "refused", "GET /authorize", app, why
+	if who := s.principal(r); who != nil && who.Kind == "session" {
+		a.Actor, a.Person, a.Device, a.Session = who.Actor(), who.UID, who.Device, store.ShortID(who.Session)
+	}
+	s.Store.AddAudit(a)
+}
+
+// oidcDiscovery is the library's discovery with only what the node does: the code flow and refresh tokens. The
+// library would also offer the implicit flow and its response types, which every client here refuses.
+func (s *Server) oidcDiscovery(w http.ResponseWriter, r *http.Request, o http.Handler) {
+	rec := httptest.NewRecorder()
+	http.StripPrefix(oidcPrefix, o).ServeHTTP(rec, r)
+	var doc map[string]any
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &doc) != nil {
+		w.WriteHeader(rec.Code)
+		w.Write(rec.Body.Bytes())
+		return
+	}
+	doc["response_types_supported"] = []string{string(oidc.ResponseTypeCode)}
+	doc["grant_types_supported"] = []oidc.GrantType{oidc.GrantTypeCode, oidc.GrantTypeRefreshToken}
+	doc["response_modes_supported"] = []string{"query"}
+	for k, v := range rec.Header() {
+		if k != "Content-Length" {
+			w.Header()[k] = v
+		}
+	}
+	writeJSON(w, http.StatusOK, doc)
+}
 
 // oidcSignIn is where an app's sign-in comes once the library has checked it: the node's session at this name signs it
 // in, or the node's sign-in page in the app's look first.
@@ -181,11 +236,21 @@ func (s *Server) oidcSignIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !who.hasApp(req.ClientID) {
+		// The person learns why; the app hears access_denied when they go back to it.
 		s.refused(r, who, req.ClientID, "no app")
+		back, _ := url.Parse(req.RedirectURI)
+		q := back.Query()
+		q.Set("error", "access_denied")
+		if req.State != "" {
+			q.Set("state", req.State)
+		}
+		back.RawQuery = q.Encode()
+		p.Forget(id)
 		setPageHeaders(w)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(http.StatusForbidden)
-		fmt.Fprintf(w, noAppPage, html.EscapeString(client.Title), html.EscapeString(client.Title))
+		fmt.Fprintf(w, oidcNoAppPage, html.EscapeString(client.Title), html.EscapeString(client.Title),
+			html.EscapeString(back.String()), html.EscapeString(client.Title))
 		return
 	}
 	person := idp.Person{UserID: who.UserID, UID: who.UID, Username: who.Name, Name: who.Display, Role: who.Role}
@@ -200,6 +265,12 @@ func (s *Server) oidcSignIn(w http.ResponseWriter, r *http.Request) {
 	s.signins.touch(who.Session, req.ClientID)
 	http.Redirect(w, r, oidcPrefix+"/authorize/callback?id="+url.QueryEscape(id), http.StatusSeeOther)
 }
+
+// oidcNoAppPage says someone doesn't have the app, with the way back to it, which tells it access_denied.
+const oidcNoAppPage = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>%s</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;margin:0;display:grid;place-items:center;min-height:100vh;background:#fafafa;color:#171717}
+@media (prefers-color-scheme:dark){body{background:#0a0a0a;color:#ededed}a{color:#ededed}}main{text-align:center;padding:16px}a{color:#171717}</style></head>
+<body><main><p>You don't have %s.</p><p><a href="%s">Back to %s</a></p><p><a href="/_patai/sign-in/?switch=1">Sign in as someone else</a></p></main></body></html>`
 
 // oidcPage is a page of the node's for what can't go back to the app.
 func oidcPage(w http.ResponseWriter, status int, title, text string) {
@@ -218,13 +289,17 @@ func (s *Server) oidcClients(ctx context.Context) map[string]idp.Client {
 	for _, c := range s.OIDCTestClients {
 		clients[c.ID] = c
 	}
-	hashes := map[string]string{}
-	if v, err := s.view(ctx); err == nil {
-		hashes = v.oidc
+	v, err := s.view(ctx)
+	if err != nil {
+		return clients
 	}
+	hashes := v.oidc
 	names := s.oidcNames(ctx)
 	for _, app := range workloads.ReadApps(s.AppsPath) {
-		if app.People == nil || app.People.SignIn != workloads.SignInOIDC || app.People.OIDC == nil || app.UI == nil {
+		// An app is a client while it's installed and on, as its pages are: one the release has but the owner hasn't
+		// turned on signs nobody in.
+		if app.People == nil || app.People.SignIn != workloads.SignInOIDC || app.People.OIDC == nil || app.UI == nil ||
+			!v.ui[app.UI.Port] {
 			continue
 		}
 		m := app.People.OIDC
@@ -574,13 +649,16 @@ func personHasApp(p store.Person, app string) bool {
 
 // TerminateSession is an app's sign-out (RP-initiated logout): it signs this browser out of the node at this name, so
 // out of every app here, as Sign out anywhere does (decision 6).
-func (o *oidcStorage) TerminateSession(ctx context.Context, userID, _ string) error {
-	who, _ := ctx.Value(oidcPrincipal{}).(*Principal)
+func (o *oidcStorage) TerminateSession(ctx context.Context, userID, clientID string) error {
+	at, _ := ctx.Value(oidcPrincipal{}).(oidcAt)
+	who := at.who
 	if who == nil || who.UID != userID {
 		return nil
 	}
-	a := store.Audit{BootID: o.s.BootID, Kind: store.KindAccount, Origin: "local", Actor: who.Actor(), Person: who.UID,
-		Action: "sign-out", Target: "app", Device: who.Device, Session: store.ShortID(who.Session), Result: "ok"}
+	// As the sign-in's entry: the app, the device, the address and the way in (privacy audit, gap 82).
+	a := o.s.accountEntry(at.r)
+	a.Actor, a.Person, a.Action, a.Target, a.Device, a.Session, a.App, a.Result = who.Actor(), who.UID, "sign-out",
+		"app", who.Device, store.ShortID(who.Session), clientID, "ok"
 	if o.s.Store.EndSession(who.Session, a) == nil {
 		o.s.signins.ended(who.Session)
 		o.s.oidcEndSessions(who.SessionID)
@@ -660,6 +738,16 @@ func (o *oidcStorage) SetUserinfoFromRequest(ctx context.Context, info *oidc.Use
 		return err
 	}
 	o.userinfo(ctx, info, person, req.GetClientID(), scopes)
+	// The node's session, by its sid, in the ID token, so an app can match a logout token to its own session
+	// (Back-Channel Logout 1.0, 2.1). The library writes none.
+	switch r := req.(type) {
+	case oidcRequest:
+		info.AppendClaims("sid", r.r.SID)
+	case *oidcRefresh:
+		if sid, err := o.s.Store.SessionSID(r.g.SessionID); err == nil {
+			info.AppendClaims("sid", sid)
+		}
+	}
 	return nil
 }
 
