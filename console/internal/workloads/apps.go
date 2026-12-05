@@ -32,6 +32,9 @@ type AppManifest struct {
 	Node bool `json:"node,omitempty"`
 	// People says how the app's people sign in, for an app that has people (patai_docs notes/people.md, 2).
 	People *People `json:"people,omitempty"`
+	// Look dresses the node's sign-in page on the app's origin in the app's identity (patai_docs
+	// notes/app-sign-in.md, 1 and decision 8): data only, never code.
+	Look *Look `json:"look,omitempty"`
 }
 
 // People is how an app learns who's calling. SignIn "node": the proxy signs a person in to the node, refuses one without
@@ -65,6 +68,22 @@ func (p *People) IsOpen(path string) bool {
 		}
 	}
 	return false
+}
+
+// Look is an app's identity on the node's sign-in page: its title (the manifest's), a line under it, its mark, an SVG
+// file beside the manifest that the page shows as an image, and an accent and a background for light and dark, as
+// #rrggbb. Nothing of the app's runs there, so a look can't read what's typed.
+type Look struct {
+	Line       string `json:"line,omitempty"`
+	Mark       string `json:"mark,omitempty"`
+	Accent     Shades `json:"accent"`
+	Background Shades `json:"background"`
+}
+
+// Shades is a colour for a light page and one for a dark page.
+type Shades struct {
+	Light string `json:"light"`
+	Dark  string `json:"dark"`
 }
 
 // SignInPage is where a signed-out page goes, coming back to next afterwards: the app's own page, or the node's.

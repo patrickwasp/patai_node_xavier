@@ -273,6 +273,9 @@ func TestShippedApps(t *testing.T) {
 				t.Errorf("%s: version %q isn't its pages' %s", app.Name, app.Version, app.UI.Service)
 			}
 		}
+		if app.Look != nil {
+			checkLook(t, app)
+		}
 		if len(app.ServicesFor(apiNames(app.APIs))) == 0 {
 			t.Errorf("%s: runs nothing", app.Name)
 		}
@@ -318,6 +321,48 @@ func TestShippedApps(t *testing.T) {
 				routes[route] = app.Name + "/" + api.Name
 				owners[route] = api
 			}
+		}
+	}
+}
+
+// checkLook holds an app's look on the node's sign-in page to data (patai_docs notes/app-sign-in.md, decision 8): an app
+// with people's pages, colours as #rrggbb, one short line, and a mark that's an SVG beside the manifest with nothing in it
+// that runs or reaches out: no script, event handler, foreign object, link or url() to anywhere.
+func checkLook(t *testing.T, app AppManifest) {
+	t.Helper()
+	look := app.Look
+	if app.UI == nil || app.People == nil {
+		t.Errorf("%s: a look is for an app whose people sign in on its pages", app.Name)
+	}
+	hex := regexp.MustCompile(`^#[0-9a-f]{6}$`)
+	for _, colour := range []string{look.Accent.Light, look.Accent.Dark, look.Background.Light, look.Background.Dark} {
+		if !hex.MatchString(colour) {
+			t.Errorf("%s: colour %q isn't #rrggbb", app.Name, colour)
+		}
+	}
+	if len(look.Line) > 80 || strings.ContainsAny(look.Line, "<>\n") {
+		t.Errorf("%s: line %q", app.Name, look.Line)
+	}
+	if look.Mark == "" {
+		return
+	}
+	if !regexp.MustCompile(`^[a-z0-9-]+\.svg$`).MatchString(look.Mark) {
+		t.Errorf("%s: mark %q isn't an SVG beside the manifest", app.Name, look.Mark)
+		return
+	}
+	data, err := os.ReadFile(filepath.Join(shippedApps, app.Name, look.Mark))
+	if err != nil || len(data) > 64<<10 || !strings.Contains(string(data), "<svg") {
+		t.Errorf("%s: mark %s: %v", app.Name, look.Mark, err)
+		return
+	}
+	svg := strings.ToLower(string(data))
+	for _, bad := range []*regexp.Regexp{
+		regexp.MustCompile(`<script`), regexp.MustCompile(`<foreignobject`), regexp.MustCompile(`\son[a-z]+\s*=`),
+		regexp.MustCompile(`href\s*=`), regexp.MustCompile(`url\(`), regexp.MustCompile(`@import`),
+		regexp.MustCompile(`javascript:`), regexp.MustCompile(`<!entity`), regexp.MustCompile(`<iframe|<embed|<object`),
+	} {
+		if bad.MatchString(svg) {
+			t.Errorf("%s: mark %s has %s", app.Name, look.Mark, bad)
 		}
 	}
 }

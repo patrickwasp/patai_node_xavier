@@ -440,3 +440,52 @@ func TestAnAppsOwnSignInPage(t *testing.T) {
 	kim := cookieOf(t, r.do("POST", "/api/v1/session", map[string]string{"name": "kim", "password": password}, opts{}))
 	want(t, r.do("POST", "/_patai/api/recovery-codes", nil, opts{cookie: kim}), 403)
 }
+
+// The node's sign-in page in an app's look (patai_docs notes/app-sign-in.md, 1): its origin says the app's title, line,
+// colours and mark; the console's says none.
+func TestTheSignInPageWearsTheAppsLook(t *testing.T) {
+	r := newRig(t)
+	r.peopleApp(t)
+	dir := filepath.Join(r.s.AppsPath, "chat")
+	data, _ := os.ReadFile(filepath.Join(dir, "manifest.json"))
+	var m map[string]any
+	json.Unmarshal(data, &m)
+	m["look"] = map[string]any{"line": "Yours, on this node.", "mark": "mark.svg",
+		"accent": map[string]string{"light": "#1c1c1c", "dark": "#f0f0f0"},
+		"background": map[string]string{"light": "#f7f7f7", "dark": "#0f0f0f"}}
+	data, _ = json.Marshal(m)
+	os.WriteFile(filepath.Join(dir, "manifest.json"), data, 0o644)
+	os.WriteFile(filepath.Join(dir, "mark.svg"), []byte(`<svg xmlns="http://www.w3.org/2000/svg"></svg>`), 0o644)
+	app, err := workloads.ReadApp(r.s.AppsPath, "chat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := r.s.AppUI(*app)
+
+	w := callApp(h, appReq{path: "/_patai/api/look"})
+	want(t, w, 200)
+	var got struct {
+		Look struct {
+			Title, Line, Mark  string
+			Accent, Background map[string]string
+		}
+	}
+	json.Unmarshal(w.Body.Bytes(), &got)
+	if got.Look.Title != app.Title || got.Look.Line != "Yours, on this node." || got.Look.Mark != "/_patai/look/mark.svg" ||
+		got.Look.Accent["dark"] != "#f0f0f0" || got.Look.Background["light"] != "#f7f7f7" {
+		t.Fatalf("%s", w.Body.String())
+	}
+	w = callApp(h, appReq{path: "/_patai/look/mark.svg"})
+	want(t, w, 200)
+	if w.Header().Get("Content-Type") != "image/svg+xml" || !strings.Contains(w.Header().Get("Content-Security-Policy"), "sandbox") ||
+		!strings.HasPrefix(w.Body.String(), "<svg") {
+		t.Fatalf("%v %s", w.Header(), w.Body.String())
+	}
+	// The console's origin is the node's own look.
+	w = r.do("GET", "/_patai/api/look", nil, opts{})
+	want(t, w, 200)
+	if strings.TrimSpace(w.Body.String()) != `{"look":null}` {
+		t.Fatal(w.Body.String())
+	}
+	want(t, r.do("GET", "/_patai/look/mark.svg", nil, opts{}), 404)
+}

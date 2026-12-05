@@ -109,7 +109,7 @@ func keyHash(r *http.Request) string {
 // one without the app, and sends each request on with their assertion, so the app keeps no passwords or sessions. The
 // node's cookie never reaches an app, nor does a phone's token, and an app gets only the cookies it sets.
 func (s *Server) AppUI(app workloads.AppManifest) http.Handler {
-	personal := s.personal(false)
+	personal := s.personal(false, &app)
 	port := app.UI.Port
 	proxies := map[string]*httputil.ReverseProxy{}
 	for _, name := range append([]string{app.UI.Service}, slices.Collect(maps.Values(app.UI.Routes))...) {
