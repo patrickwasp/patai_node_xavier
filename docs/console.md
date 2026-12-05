@@ -191,7 +191,8 @@ are patai_docs `notes/people.md` (agreed 2026-11-30).
   capped at 10,000 and account events at 50,000. Never a password, code, token or a name typed that isn't anyone's. `GET /api/v1/audit` with `kind`, `action`, `person`, `result`, `address`, `since`
   and `before`, and `/api/v1/audit/follow` as server-sent events.
 - **A forgotten password.** A member asks an owner. An owner's recovery codes, eight, are made at claim or their first
-  sign-in as owner. Failing those, `patai-console reset-owner <username>` over SSH with a provisioned key or on the P4
+  sign-in as owner on the console's address. One who first signs in on an app's own page gets them on Account, once:
+  an app's page never sees them. Failing those, `patai-console reset-owner <username>` over SSH with a provisioned key or on the P4
   serial console, which signs them out and has them choose a password. Failing those, a reflash. After claim the
   screen never shows a secret. There's no master password, so nobody else can get into an owner's node.
 

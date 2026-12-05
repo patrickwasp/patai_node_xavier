@@ -358,6 +358,12 @@ func checkOwnKey(t *testing.T, app AppManifest) {
 				t.Errorf("%s: open path %q", app.Name, open)
 			}
 		}
+		// Its own sign-in page is a page of its own, open to anyone, which the proxy sends a signed-out page to with
+		// ?next=, so a plain path (patai_docs notes/app-sign-in.md, 1).
+		if p.Page != "" && (!regexp.MustCompile(`^/[a-z0-9][a-z0-9/_-]*$`).MatchString(p.Page) ||
+			strings.HasPrefix(p.Page, "/_patai/") || strings.HasPrefix(p.Page, "/api/")) {
+			t.Errorf("%s: sign-in page %q", app.Name, p.Page)
+		}
 	}
 	if app.UI == nil {
 		return

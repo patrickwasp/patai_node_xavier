@@ -56,6 +56,8 @@ export type Me = {
   device: string
   session: number
   apps: AppRef[]
+  /** An owner who first signed in on an app's own page: their recovery codes are shown here, once. */
+  recovery_codes_waiting: boolean
 }
 
 export type Code = { url: string; expires_at: string }

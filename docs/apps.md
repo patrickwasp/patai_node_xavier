@@ -18,7 +18,7 @@ behind them. Two apps can share a service, which runs once. The recipes and mani
 | `key` | For an app that reaches its APIs with a key of its own: the variable its `services` get it as. Its APIs are then its own, reached only through the gateway for apps, and owners' keys can't use them |
 | `secrets` | Secrets the node makes for the app, passed to its `services` by variable, such as its database's password |
 | `ui` | Its own web pages: the `port` the console serves them on, from one of its `service`s, `routes` sending the paths under a prefix to another, such as `/api/` to its server, so a browser sees one origin, and the `cookies` it sets, the only ones it's sent |
-| `people` | How its people sign in: `sign_in: "node"`, the node's account and the proxy's assertion on every request, and the paths `open` to anyone, such as its health check (People, below) |
+| `people` | How its people sign in: `sign_in: "node"`, the node's account and the proxy's assertion on every request; `page`, its own sign-in page; and the paths `open` to anyone, such as its health check and what its page loads (People, below) |
 
 `workloads/<service>/manifest.json`:
 
@@ -637,8 +637,9 @@ decides how many, and with Gemma 4 26B and both apps on that's 2 of 64k.
 An app with people signs them in to the node (patai_docs `notes/people.md`). For one whose manifest has `people.sign_in`
 `node`, the console's proxy:
 
-- signs a person in by the node's cookie or a phone's token, sends a page to `/_patai/sign-in/` and back and anything
-  else `401 signed-out`, and serves its `open` paths to anyone;
+- signs a person in by the node's cookie or a phone's token, sends a page to the app's own sign-in page (`page`) or the
+  node's `/_patai/sign-in/`, and back, and anything else `401 signed-out`, and serves its `page` and `open` paths to
+  anyone;
 - refuses someone without the app, "You don't have Chat." and `403 no-app`, and a change carrying the node's cookie from
   another origin, each in the trail;
 - sends each request on with `X-Patai-Person`, a JWT, ES256, for that app (`aud`) and 60 seconds, with the person's id
@@ -648,6 +649,16 @@ An app with people signs them in to the node (patai_docs `notes/people.md`). For
 - takes off the node's cookie, a phone's token and every cookie the app doesn't name in `ui.cookies`, as a browser sends
   an app the cookies of every port of its name;
 - closes what's open on a session, a stream, a WebSocket, a download, when it ends or its person loses the app.
+
+**An app's own sign-in page** (patai_docs `notes/app-sign-in.md`, 1) is a page of the app's, in its own look, open to
+anyone. It signs in with the node's API on the app's own origin: `POST /_patai/api/sign-in` with `username` and
+`password`, which the proxy answers itself and which sets the node's cookie for the whole name, so the app's server never
+sees the password or the session. Its errors are the node's codes (`bad-login`, `throttled` with `Retry-After`).
+`must_change_password` in the answer, or in `GET /_patai/api/me` for someone already signed in, means choosing one with
+`POST /_patai/api/password` (`current`, `password`) there too. `next` goes back only to a path on its own origin. The page
+loads nothing from elsewhere and keeps the password in no state, storage or log. An owner's recovery codes are never in
+an answer on an app's origin (`recovery_codes_waiting` says so): Account shows them, once. Use a recovery code and Sign
+in as someone else stay on the node's page, `/_patai/sign-in/?recover=1` and `?switch=1`.
 
 On the gateway for apps, with the app's key: `GET /keys`, the JSON Web Key Set to check assertions with; `GET /people`,
 those who have the app, and `/people/{id}`, one with `has_app`, or `404` for someone the node doesn't know; and

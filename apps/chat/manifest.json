@@ -73,5 +73,5 @@
   "node": true,
   "secrets": [{"name": "postgres", "env": "POSTGRES_PASSWORD"}],
   "ui": {"port": 8443, "service": "chat-web", "routes": {"/api/": "chat-server"}, "cookies": []},
-  "people": {"sign_in": "node", "open": ["/api/v1/health"]}
+  "people": {"sign_in": "node", "page": "/sign-in", "open": ["/api/v1/health", "/_next/static/", "/icon.svg", "/apple-icon.png"]}
 }
