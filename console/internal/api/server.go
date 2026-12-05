@@ -101,21 +101,21 @@ type Config struct {
 
 type Server struct {
 	Config
-	signins   signins
-	codes     codes
-	feed      peopleFeed
-	asserted  assertions
-	refusals  refusals
-	oidc      oidcState
+	signins  signins
+	codes    codes
+	feed     peopleFeed
+	asserted assertions
+	refusals refusals
+	oidc     oidcState
 	// oidcTestSignIn signs someone in at an app's sign-in, for the conformance harness only.
 	oidcTestSignIn func(http.ResponseWriter, *http.Request) *Principal
-	keyUses   keyUses
-	throttle  *auth.Throttle
-	uploading sync.Mutex
-	clockLock sync.Mutex
-	certLock  sync.Mutex
-	bundling  sync.Mutex
-	follows   follows
+	keyUses        keyUses
+	throttle       *auth.Throttle
+	uploading      sync.Mutex
+	clockLock      sync.Mutex
+	certLock       sync.Mutex
+	bundling       sync.Mutex
+	follows        follows
 
 	// The gateway's (gateway.go, images.go).
 	views    views
