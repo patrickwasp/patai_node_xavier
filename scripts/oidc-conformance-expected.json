@@ -9,7 +9,16 @@
     "comment": "zitadel/oidc puts client_id in the ID token: harmless, and not ours to remove"
   },
   {
-    "test-name": "*",
+    "test-name": "oidcc-scope-email",
+    "variant": "*",
+    "configuration-filename": "*",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "EnsureIdTokenDoesNotContainEmailForScopeEmail",
+    "expected-result": "warning",
+    "comment": "the ID token carries the userinfo claims on purpose, for apps that read them there (IDTokenUserinfoClaimsAssertion)"
+  },
+  {
+    "test-name": "oidcc-alternate-happy-flow",
     "variant": "*",
     "configuration-filename": "*",
     "current-block": "Verify authorization endpoint response",
