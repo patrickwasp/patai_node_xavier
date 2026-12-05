@@ -1,0 +1,36 @@
+# The OpenID Foundation's conformance suite against the node's OpenID provider (scripts/oidc-conformance), at every
+# release: a release is a push to main. The provider is our code on zitadel/oidc, which isn't certified as a provider
+# itself, so this is what certification would check (patai_docs notes/app-sign-in.md, Security).
+name: OpenID conformance
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'console/**'
+      - 'scripts/oidc-conformance'
+      - '.github/workflows/oidc-conformance.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oidc-conformance-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  conformance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run the suite
+        run: scripts/oidc-conformance
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: oidc-conformance
+          path: out/oidc-conformance/
+          retention-days: 30

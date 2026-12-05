@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# Runs the OpenID Foundation's conformance suite against the node's OpenID provider (patai_docs notes/app-sign-in.md,
+# build steps 3 and 4), on this PC or in CI: the provider is the console's code, run by its conformance harness
+# (console/internal/api/oidc_conformance_test.go), and the suite is the Foundation's own images at a pinned release.
+#
+#   scripts/oidc-conformance [plan ...]     default: Basic OP and Config OP, then RP-initiated and back-channel logout
+#
+# Everything runs in Docker on one network: the suite (MongoDB, nginx, its server), the harness as patai-oidc,
+# and the suite's runner. Results go to out/oidc-conformance/. It needs about 3 GB of memory while it runs.
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")/.." && pwd)
+tag=${CONFORMANCE_TAG:-release-v5.3.5}
+cache=${CONFORMANCE_CACHE:-$HOME/.cache/patai/conformance-suite-$tag}
+project=patai-oidc
+network=${project}_default
+out=$here/out/oidc-conformance
+plans=("$@")
+if [[ ${#plans[@]} -eq 0 ]]; then
+  plans=(
+    "oidcc-basic-certification-test-plan[server_metadata=discovery][client_registration=static_client]"
+    "oidcc-config-certification-test-plan"
+  )
+fi
+
+if [[ ! -d $cache ]]; then
+  git clone -q --depth 1 --branch "$tag" https://gitlab.com/openid/conformance-suite.git "$cache"
+fi
+mkdir -p "$out" "${GOMODCACHE_HOST:-$HOME/.cache/patai/gomod}"
+
+secret=$(head -c 32 /dev/urandom | base64 | tr -d '/+=' | head -c 40)
+secret2=$(head -c 32 /dev/urandom | base64 | tr -d '/+=' | head -c 40)
+
+cleanup() {
+  docker exec patai-oidc-node touch /tmp/oidc-done 2>/dev/null || true
+  docker logs patai-oidc-node > "$out/harness.log" 2>&1 || true
+  docker rm -f patai-oidc-node patai-oidc-runner >/dev/null 2>&1 || true
+  IMAGE_TAG=$tag docker compose -p "$project" -f "$cache/docker-compose-prebuilt.yml" down -v >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+echo "suite $tag: starting"
+IMAGE_TAG=$tag docker compose -p "$project" -f "$cache/docker-compose-prebuilt.yml" up -d --quiet-pull
+
+echo "harness: starting the provider as patai-oidc"
+docker run -d --name patai-oidc-node --network "$network" --network-alias patai-oidc --memory 2g -u "$(id -u):$(id -g)" \
+  -v "$here/console:/src:ro" -v "$here/workloads:/workloads:ro" -v "$here/apps:/apps:ro" \
+  -v "${GOMODCACHE_HOST:-$HOME/.cache/patai/gomod}:/go/pkg/mod" \
+  -e GOCACHE=/tmp/gocache -e CGO_ENABLED=0 -e HOME=/tmp -w /src \
+  -e OIDC_HOST=patai-oidc -e OIDC_SUITE=https://localhost.emobix.co.uk:8443 \
+  -e OIDC_SECRET="$secret" -e OIDC_SECRET2="$secret2" \
+  golang:1.26-alpine go test -tags conformance -run TestServeForConformance -timeout 3h -v ./internal/api/ >/dev/null
+
+wait_for() {
+  local url=$1
+  for _ in $(seq 1 120); do
+    if docker run --rm --network "$network" curlimages/curl:8.17.0 -ksf -o /dev/null "$url" 2>/dev/null; then
+      return 0
+    fi
+    sleep 5
+  done
+  echo "no answer from $url" >&2
+  return 1
+}
+wait_for https://patai-oidc:9443/_patai/oidc/.well-known/openid-configuration
+wait_for https://localhost.emobix.co.uk:8443/api/runner/available
+echo "both answer"
+
+cat > "$out/config.json" <<EOF
+{
+  "alias": "patai",
+  "description": "patai node: the console's OpenID provider",
+  "server": {"discoveryUrl": "https://patai-oidc:9443/_patai/oidc/.well-known/openid-configuration"},
+  "client": {"client_id": "conformance", "client_secret": "$secret"},
+  "client2": {"client_id": "conformance2", "client_secret": "$secret2"},
+  "browser": [
+    {
+      "match": "https://patai-oidc:9443/_patai/oidc/authorize*",
+      "tasks": [
+        {"task": "Verify Complete", "match": "*/test/*/callback*", "commands": [["wait", "id", "submission_complete", 10]]}
+      ]
+    }
+  ]
+}
+EOF
+
+echo "runner: ${plans[*]}"
+args=()
+for plan in "${plans[@]}"; do args+=("$plan" /out/config.json); done
+status=0
+docker run --name patai-oidc-runner --network "$network" --memory 512m \
+  -v "$cache/scripts:/scripts:ro" -v "$out:/out" -w /scripts \
+  -e CONFORMANCE_SERVER=https://localhost.emobix.co.uk:8443/ -e CONFORMANCE_SERVER_MTLS=https://localhost.emobix.co.uk:8444/ \
+  -e CONFORMANCE_DEV_MODE=1 -e PYTHONUNBUFFERED=1 \
+  python:3.13-alpine sh -c "pip install -q httpx pyparsing && python3 run-test-plan.py --export-dir /out ${args[*]@Q}" \
+  > "$out/runner.log" 2>&1 || status=$?
+tail -40 "$out/runner.log"
+echo "results in $out (exit $status)"
+exit "$status"

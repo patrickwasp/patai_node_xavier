@@ -672,6 +672,35 @@ those who have the app, and `/people/{id}`, one with `has_app`, or `404` for som
 `GET /people/events`, server-sent events `added`, `changed`, `got_app`, `lost_app` and `removed`. An app deletes someone's
 data on `removed`, or on a `404` when it checks those it knows at start, never because a list came back short.
 
+### Upstream apps: OpenID Connect
+
+An upstream app whose manifest has `people.sign_in` `oidc` signs its people in with the node as its OpenID provider
+(patai_docs `notes/app-sign-in.md`, 2), and the proxy passes its requests as they are, taking off only the node's cookie
+and cookies it doesn't name. The provider is the console's (`internal/provider`, `internal/api/oidc.go` on zitadel/oidc):
+
+- **Where:** `/_patai/oidc/` on the console's origin only, never an app's, so the node's password is never typed where
+  the app's own scripts run. The issuer is `https://<name>.local:9443/_patai/oidc`, with discovery under it. An app's
+  containers reach it by a hosts entry for `<name>.local` and trust the node's certificate.
+- **Its client,** `people.oidc`, made when the app is installed: `redirects`, the app's paths, allowed at each of the
+  node's names on its own port, or its phone app's own scheme, exactly; `post_logout` the same; `backchannel`, a path of
+  its server; `public` for a client held to its request by PKCE alone, or `secret`, one of its made secrets, which
+  `patai-workload show` reports to the console by its SHA-256 (`oidc`); `auth`, `basic` or `post`; and `roles`, claims of
+  its own by role, such as `{"immich_role": {"owner": "admin", "member": "user"}}`, a `groups` one as a list.
+- **Signing in:** the node's session at the browser's name signs the request in with no page. Signed out, the node's
+  sign-in page in the app's look on 9443, then back. `prompt=none` answers `login_required`; `prompt=login` and `max_age`
+  ask for the password again. Someone without the app gets "You don't have Home." and a refusal in the trail. The code
+  flow only; a public client needs PKCE, and PKCE is S256 only.
+- **Tokens:** codes good once for a minute, kept as their SHA-256; access tokens are JWTs for 5 minutes; refresh tokens
+  random, kept as their SHA-256, rotated on each use, and one used twice ends its chain. A refresh token belongs to the
+  node's session that signed its person in and ends with it, and with the app taken away or the person removed.
+- **What an app learns:** `sub`, the person's id, the same in every app; `preferred_username`, `name` and `patai_role`
+  with `profile`; `<username>@<name>.invalid` with `email`; and its `roles`.
+- **The key** is RS256, `/persist/console/oidc-key.pem`, made on the node. Backups leave it out, and their database
+  leaves out refresh tokens, so a restore signs everyone out of upstream apps too.
+- **An app's sign-out** (RP-initiated logout) signs the browser out of the node at that name.
+- **Conformance:** `scripts/oidc-conformance` runs the OpenID Foundation's suite, Basic and Config OP, against the
+  console's harness, and CI runs it at every push to main.
+
 ## The Chat app
 
 `apps/chat`: [patai_chat](https://github.com/patrickwasp/patai_chat), patai's own chat app, for each person on the

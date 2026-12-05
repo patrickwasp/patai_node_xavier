@@ -149,11 +149,19 @@ func (s *Server) oidcSignIn(w http.ResponseWriter, r *http.Request) {
 	// prompt=login and max_age want a password typed since: a sign-in this request didn't see doesn't do.
 	fresh := slices.Contains(req.Prompt, oidc.PromptLogin) && started.Before(req.Created) ||
 		req.MaxAge != nil && time.Since(started) > time.Duration(*req.MaxAge)*time.Second
-	if !signedIn || fresh {
-		if slices.Contains(req.Prompt, oidc.PromptNone) {
-			op.AuthRequestError(w, r, oidcRequest{req}, oidc.ErrLoginRequired(), o)
-			return
+	if (!signedIn || fresh) && slices.Contains(req.Prompt, oidc.PromptNone) {
+		op.AuthRequestError(w, r, oidcRequest{req}, oidc.ErrLoginRequired(), o)
+		return
+	}
+	// The conformance harness (oidc_conformance_test.go) signs its person in here, as the node's page would: never set
+	// otherwise.
+	if (!signedIn || fresh) && s.oidcTestSignIn != nil {
+		if who = s.oidcTestSignIn(w, r); who != nil {
+			signedIn, fresh = true, false
+			started, _ = s.Store.SessionStarted(who.SessionID)
 		}
+	}
+	if !signedIn || fresh {
 		next := oidcLogin + "?id=" + url.QueryEscape(id)
 		page := "/_patai/sign-in/?app=" + url.QueryEscape(req.ClientID) + "&next=" + url.QueryEscape(next)
 		if fresh && signedIn {
