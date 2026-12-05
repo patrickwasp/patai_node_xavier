@@ -87,6 +87,12 @@ type Request struct {
 	code string // the SHA-256 of its code, once it has one
 }
 
+type spentCode struct {
+	access []string
+	chain  string
+	at     time.Time
+}
+
 // Done says whether a person signed in to it.
 func (r *Request) Done() bool { return r.Person != nil }
 
@@ -129,11 +135,16 @@ type Provider struct {
 	requests map[string]*Request
 	codes    map[string]string // the SHA-256 of a code, to its request's id
 	access   map[string]*Access
+	// spent are codes already traded, by their SHA-256, with what they were traded for: trying one again revokes it
+	// (RFC 6749, 4.1.2). Kept as long as an access token lives.
+	spent map[string]*spentCode
+	// issued is what each request's code was traded for so far, by request id.
+	issued map[string]*spentCode
 }
 
 func New(store Store) *Provider {
 	return &Provider{store: store, now: time.Now, requests: map[string]*Request{}, codes: map[string]string{},
-		access: map[string]*Access{}}
+		access: map[string]*Access{}, spent: map[string]*spentCode{}, issued: map[string]*spentCode{}}
 }
 
 // Hash is a secret as it's kept: its SHA-256, in hex.
@@ -163,6 +174,16 @@ func (p *Provider) sweep() {
 	for id, a := range p.access {
 		if now.After(a.Expires) {
 			delete(p.access, id)
+		}
+	}
+	for hash, sc := range p.spent {
+		if now.Sub(sc.at) > AccessLife {
+			delete(p.spent, hash)
+		}
+	}
+	for id := range p.issued {
+		if _, ok := p.requests[id]; !ok {
+			delete(p.issued, id)
 		}
 	}
 }
@@ -227,6 +248,17 @@ func (p *Provider) ByCode(code string) (*Request, error) {
 	defer p.mu.Unlock()
 	p.sweep()
 	hash := Hash(code)
+	if sc, ok := p.spent[hash]; ok {
+		// A code traded before: what it was traded for goes too.
+		for _, id := range sc.access {
+			delete(p.access, id)
+		}
+		if sc.chain != "" {
+			p.store.DeleteRefreshChain(sc.chain)
+		}
+		delete(p.spent, hash)
+		return nil, ErrNotFound
+	}
 	id, ok := p.codes[hash]
 	if !ok {
 		return nil, ErrNotFound
@@ -236,8 +268,24 @@ func (p *Provider) ByCode(code string) (*Request, error) {
 	if !ok {
 		return nil, ErrNotFound
 	}
+	sc := &spentCode{at: p.now()}
+	p.spent[hash], p.issued[id] = sc, sc
 	copied := *r
 	return &copied, nil
+}
+
+// Traded records what a request's code was traded for: an access token's id, and a refresh token's chain.
+func (p *Provider) Traded(requestID, accessID, chain string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if sc, ok := p.issued[requestID]; ok {
+		if accessID != "" {
+			sc.access = append(sc.access, accessID)
+		}
+		if chain != "" {
+			sc.chain = chain
+		}
+	}
 }
 
 // Forget drops a request, once its code is traded or it failed.
@@ -286,16 +334,17 @@ func (p *Provider) RevokeAccess(id string) {
 	delete(p.access, id)
 }
 
-// IssueRefresh makes a refresh token in a chain, a new one for a sign-in or the next for a refresh, and keeps its hash.
-func (p *Provider) IssueRefresh(g Grant) (string, error) {
+// IssueRefresh makes a refresh token in a chain, a new one for a sign-in or the next for a refresh, keeps its hash,
+// and gives the token and its chain.
+func (p *Provider) IssueRefresh(g Grant) (string, string, error) {
 	if g.Chain == "" {
 		g.Chain = Random()
 	}
 	token := Random()
 	if err := p.store.AddRefresh(Hash(token), g); err != nil {
-		return "", err
+		return "", "", err
 	}
-	return token, nil
+	return token, g.Chain, nil
 }
 
 // Refresh takes a refresh token once, for the next in its chain.

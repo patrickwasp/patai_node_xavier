@@ -1,0 +1,14 @@
+[
+  {
+    "test-name": "oidcc-scope-address",
+    "variant": "*",
+    "configuration-filename": "config.json",
+    "comment": "a node keeps no addresses"
+  },
+  {
+    "test-name": "oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported",
+    "variant": "*",
+    "configuration-filename": "config.json",
+    "comment": "request objects aren't taken"
+  }
+]

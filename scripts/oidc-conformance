@@ -30,6 +30,7 @@ mkdir -p "$out" "${GOMODCACHE_HOST:-$HOME/.cache/patai/gomod}"
 
 secret=$(head -c 32 /dev/urandom | base64 | tr -d '/+=' | head -c 40)
 secret2=$(head -c 32 /dev/urandom | base64 | tr -d '/+=' | head -c 40)
+secret3=$(head -c 32 /dev/urandom | base64 | tr -d '/+=' | head -c 40)
 
 cleanup() {
   docker exec patai-oidc-node touch /tmp/oidc-done 2>/dev/null || true
@@ -48,7 +49,7 @@ docker run -d --name patai-oidc-node --network "$network" --network-alias patai-
   -v "${GOMODCACHE_HOST:-$HOME/.cache/patai/gomod}:/go/pkg/mod" \
   -e GOCACHE=/tmp/gocache -e CGO_ENABLED=0 -e HOME=/tmp -w /src \
   -e OIDC_HOST=patai-oidc -e OIDC_SUITE=https://localhost.emobix.co.uk:8443 \
-  -e OIDC_SECRET="$secret" -e OIDC_SECRET2="$secret2" \
+  -e OIDC_SECRET="$secret" -e OIDC_SECRET2="$secret2" -e OIDC_SECRET3="$secret3" \
   golang:1.26-alpine go test -tags conformance -run TestServeForConformance -timeout 3h -v ./internal/api/ >/dev/null
 
 wait_for() {
@@ -66,6 +67,16 @@ wait_for https://patai-oidc:9443/_patai/oidc/.well-known/openid-configuration
 wait_for https://localhost.emobix.co.uk:8443/api/runner/available
 echo "both answer"
 
+# Asked for the password again, the harness shows a page first, which the suite photographs, then its button signs in.
+again='{"match": "https://patai-oidc:9443/_patai/oidc/authorize*", "tasks": [
+  {"task": "Sign in again", "optional": true, "match": "https://patai-oidc:9443/_patai/oidc/login*",
+   "commands": [["wait", "xpath", "//*", 10, "Sign-in", "update-image-placeholder-optional"], ["click", "class", "login-submit"]]},
+  {"task": "Verify Complete", "match": "*/test/*/callback*", "commands": [["wait", "id", "submission_complete", 10]]}]}'
+# A request the node refuses outright shows an error page, which the suite photographs.
+error_page() {
+  printf '{"match": "https://patai-oidc:9443/_patai/oidc/authorize*", "tasks": [{"task": "Expect an error page", "match": "https://patai-oidc:9443/_patai/oidc/authorize*", "commands": [["wait", "xpath", "//*", 10, "%s", "update-image-placeholder"]]}]}' "$1"
+}
+
 cat > "$out/config.json" <<EOF
 {
   "alias": "patai",
@@ -73,6 +84,7 @@ cat > "$out/config.json" <<EOF
   "server": {"discoveryUrl": "https://patai-oidc:9443/_patai/oidc/.well-known/openid-configuration"},
   "client": {"client_id": "conformance", "client_secret": "$secret"},
   "client2": {"client_id": "conformance2", "client_secret": "$secret2"},
+  "client_secret_post": {"client_id": "conformance-post", "client_secret": "$secret3"},
   "browser": [
     {
       "match": "https://patai-oidc:9443/_patai/oidc/authorize*",
@@ -80,16 +92,23 @@ cat > "$out/config.json" <<EOF
         {"task": "Verify Complete", "match": "*/test/*/callback*", "commands": [["wait", "id", "submission_complete", 10]]}
       ]
     }
-  ]
+  ],
+  "override": {
+    "oidcc-prompt-login": {"browser": [$again]},
+    "oidcc-max-age-1": {"browser": [$again]},
+    "oidcc-ensure-registered-redirect-uri": {"browser": [$(error_page redirect_uri)]},
+    "oidcc-ensure-request-object-with-redirect-uri": {"browser": [$(error_page request)]}
+  }
 }
 EOF
 
 echo "runner: ${plans[*]}"
-args=()
+args=(--expected-failures-file /expected.json --expected-skips-file /skips.json)
 for plan in "${plans[@]}"; do args+=("$plan" /out/config.json); done
 status=0
 docker run --name patai-oidc-runner --network "$network" --memory 512m \
   -v "$cache/scripts:/scripts:ro" -v "$out:/out" -w /scripts \
+  -v "$here/scripts/oidc-conformance-expected.json:/expected.json:ro" -v "$here/scripts/oidc-conformance-skips.json:/skips.json:ro" \
   -e CONFORMANCE_SERVER=https://localhost.emobix.co.uk:8443/ -e CONFORMANCE_SERVER_MTLS=https://localhost.emobix.co.uk:8444/ \
   -e CONFORMANCE_DEV_MODE=1 -e PYTHONUNBUFFERED=1 \
   python:3.13-alpine sh -c "pip install -q httpx pyparsing && python3 run-test-plan.py --export-dir /out ${args[*]@Q}" \
