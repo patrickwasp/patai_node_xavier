@@ -217,7 +217,6 @@ export default function SignInPage() {
               </CardContent>
             </Card>
             <Muted>Forgot your password? Ask an owner.</Muted>
-            {look && <p className="text-center text-xs opacity-60">Your patai account on {node || "this node"}.</p>}
             <button
               type="button"
               className="text-center text-sm text-muted-foreground underline underline-offset-3"
@@ -228,6 +227,7 @@ export default function SignInPage() {
             >
               Use a recovery code
             </button>
+            {look && <p className="text-center text-xs opacity-60">Your patai account on {node || "this node"}.</p>}
           </>
         )}
 
