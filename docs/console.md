@@ -163,8 +163,8 @@ are patai_docs `notes/people.md` (agreed 2026-11-30).
   password made for them or a set-up code their phone scans, and either way they choose their own at the first sign-in.
   An owner gives apps, makes owners, resets passwords, sees and signs out each person's devices, and removes people,
   typing their username. There's always an owner. Operator and viewer are API tokens' scopes only.
-- **Signing in** is the node's, at `/_patai/sign-in/` on every origin it serves: the console's, each app's port, and
-  443 whatever is in front. Argon2id, throttled for each address and username, passwords of 10 characters or more.
+- **Signing in** is the node's, on its one page, `/_patai/sign-in/` at the node's address (The node's address); an
+  app's `/_patai/sign-in` sends a browser there. Only the node's address takes a password or a code. Argon2id, throttled for each address and username, passwords of 10 characters or more.
   A session is kept on `/persist` as its token's hash, 30 days from last use, written at most every 10 minutes; a
   browser's cookie is `__Host-patai-session`, Lax, on every port of a name, and a phone gets a token. A backup has no
   sessions, so a restore signs everyone out, with a new restore id `GET /_patai/api/health` says.
@@ -172,8 +172,10 @@ are patai_docs `notes/people.md` (agreed 2026-11-30).
   memory: otherwise the API answers `401 password`, and the console asks for it (`POST /api/v1/session/run`). A
   member's console is their apps and Account. Sensitive actions still ask for the password fresh.
 - **Each person's own API** is `/_patai/api/`: sign-in, sign-out, pair, me, node, password, devices, Connect phone and
-  their activity. On an app's origin a cookie only signs in, signs out, says who's signed in and sets a password with
-  the current one; the rest takes the console's origin, or a phone's token.
+  their activity. `GET /_patai/api/me` gives the apps a person can have, each with its `port`, `icon` and whether it's
+  `on`: a phone finds Chat's port there. Sign-in, pair, password and recover are only at the node's address. On an
+  app's origin a cookie only signs out and says who's signed in; the rest takes the node's address, or a phone's
+  token.
 - **Connect phone and set-up codes**: 128 bits, kept hashed in memory only, good once for 5 minutes, 10 tries a minute
   from an address. A set-up code resets the person's password and signs them out everywhere first; its link carries
   `setup=1` and the pair answer `"setup": true`. The pair body's `device_name` is ignored: Devices names a device by its
@@ -191,30 +193,30 @@ are patai_docs `notes/people.md` (agreed 2026-11-30).
   capped at 10,000 and account events at 50,000. Never a password, code, token or a name typed that isn't anyone's. `GET /api/v1/audit` with `kind`, `action`, `person`, `result`, `address`, `since`
   and `before`, and `/api/v1/audit/follow` as server-sent events.
 - **A forgotten password.** A member asks an owner. An owner's recovery codes, eight, are made at claim or their first
-  sign-in as owner on the console's address. One who first signs in on an app's own page gets them on Account, once:
-  an app's page never sees them. Failing those, `patai-console reset-owner <username>` over SSH with a provisioned key or on the P4
+  sign-in as owner in a browser, on the node's page. Failing those, `patai-console reset-owner <username>` over SSH with a provisioned key or on the P4
   serial console, which signs them out and has them choose a password. Failing those, a reflash. After claim the
   screen never shows a secret. There's no master password, so nobody else can get into an owner's node.
 
-## The front page
+## The node's address
 
-What the unit's address, `https://<name>.local/` on 443, opens. It's the console's until an owner puts an app with
-pages of its own in front, such as Chat, which everyone in the house uses every day: **Open at https://<name>.local/**
-on its card, on the Apps page. The console is then at `https://<name>.local:9443/`, where it always is too, so an owner
-always has one address for it, and Chat's people never meet its login. The page on port 80 links to the app first, and
-to the console's port.
+`https://<name>.local/` on 443, and the same at every name the node has, such as its tailnet name, is the node's own
+(patai_docs `notes/app-sign-in.md`, decisions 10 and 13): the grid, the one sign-in page, Account and the console, its
+API at `/api/v1/`, the AI API for keys at `/v1/`, and `/healthz`. The page on port 80 links to it.
 
-- **What stays the console's** at the address, whatever is in front: the AI API for keys, `/v1/`, so programs keep one
-  address, and `/healthz`.
-- **An app in front that isn't on** leaves the console at the address, so the owner can turn it on again from there.
-- **Not a path** such as `/admin` on 443: the console and the app would share an origin, and a flaw in the app could
-  reach the owner's session. On their own ports they're two origins, and the console's session cookie is taken off
-  every request to an app's pages anyway.
-- **Kept** in `/persist/console/front`, written durably, and read at start. Choosing it is an owner's, and audited.
-- `/_patai/` at the address is the node's whatever is in front: the sign-in page and each person's own API.
-- The app's pages stay on their own port too, such as Chat's 8443.
-- Scripts that call the console's API use its port, `https://<name>.local:9443/api/v1/…`, which works whatever is in
-  front.
+- **The grid,** at `/`: the apps a person has that are on, each with its icon and title from its manifest, then
+  Account, and for owners the console, whose first page is Status (`/status/`). A press opens an app at its own port of
+  the same name, such as Chat's `https://<name>.local:8443/`. An owner who hasn't typed their password lately isn't
+  asked for it at the grid, only when they open the console.
+- **Apps stay on their own ports,** so each is an origin of its own: a flaw in one can't reach the console's pages or
+  another app's. Bookmarks and links go straight to an app.
+- **The one sign-in page,** `/_patai/sign-in/`, is only here, the same for every app, as "Sign in with Google" is. An
+  app's page opened signed out goes to it with `app` and `next` and comes back once the person has signed in. It says
+  "Sign in to <name>" and "to continue to <the app's title>", and nothing else of the app's. Where it goes afterwards
+  is the node's to say (`GET /_patai/api/continue`): a page here, or an app's pages at the same name, and nowhere
+  else. Its look is patai's: the form over Breathe's rings, which only fade up and down, still with motion reduced.
+- **Not a path** such as `/chat` on 443: the console and the app would share an origin, and a flaw in the app could
+  reach the owner's session. On their own ports they're two origins, and the node's session cookie is taken off every
+  request to an app's pages anyway.
 
 ## HTTPS on a LAN
 
@@ -223,14 +225,13 @@ changes, so its fingerprint stays the one on the HDMI screen and the card. Its v
 2055, so making it doesn't depend on the unit's clock. Browsers warn at each new address, and the
 fingerprint is there to check before typing a password. Port 80 serves a page that explains this and
 nothing else. Plain HTTP on a port that serves HTTPS, as a browser sends for an address with a port and no `https://`,
-such as `patai.local:9443`, is redirected to the same address over https, by the connection's first byte
+such as `patai.local:8443`, is redirected to the same address over https, by the connection's first byte
 (`upgrade.go`). A public certificate is the owner's option (Remote access), never the only way in, because it needs
 DNS and internet.
 
 **An owner's own certificate.** An owner can add a certificate for a name that points at the unit, from their own CA
 or a public one, on the System page, with a fresh password. Browsers that trust its issuer don't warn at that name.
-It's used only at its own names, chosen by the name the browser asks for (SNI), on 443, on the console's 9443 and on
-each app's own port, such as Chat's 8443. The unit's addresses, `<name>.local`, any other name and a client that sends none always get the
+It's used only at its own names, chosen by the name the browser asks for (SNI), on 443 and on each app's own port, such as Chat's 8443. The unit's addresses, `<name>.local`, any other name and a client that sends none always get the
 unit's own certificate, so its fingerprint on the screen and the card stays right, and an owner's certificate that runs
 out or goes wrong can't lock anyone out.
 
@@ -352,7 +353,7 @@ and the card stays the unit certificate's, which is what a browser shows.
 ### With Tailscale
 
 Off in every image (Patrick, 2026-11-18; the research is `research/tailscale.md`). Turned on, the unit joins the owner's
-own tailnet, and the owner reaches Chat at `https://<unit>.<tailnet>.ts.net` and the console at the same name on 9443,
+own tailnet, and the owner reaches the node at `https://<unit>.<tailnet>.ts.net`, and Chat at the same name on 8443,
 from their own devices anywhere. Wasupu has no tailnet and is on none of the owners'; ops `decisions/0003` still rules
 out a Wasupu VPN to units.
 
@@ -386,7 +387,7 @@ out a Wasupu VPN to units.
   once a login finishes, as tailscaled doesn't sync the directory. The console talks to it over its socket through its
   local API (`internal/tailnet`), as its operator, which `patai-rootd` makes it each time it starts it. A login takes
   the unit's own DNS and routes, not the tailnet's, and offers no exit node, subnet route, Funnel, Serve or SSH.
-- **What the tailnet reaches** is what the LAN reaches: 80, 443, 8443, 9443 and SSH, guarded by their own logins and the
+- **What the tailnet reaches** is what the LAN reaches: 80, 443, 8443 and SSH, guarded by their own logins and the
   owner's tailnet policy. tailscaled runs with `--netfilter-mode=nodivert`: by default it would jump to its own chain at
   the top of INPUT and accept anything from the tailnet ahead of `patai-firewall`, gateway for apps on 18000 included.
   So 18000 stays closed to it, the workloads stay on loopback, and a person's terminal can't reach `100.64.0.0/10`. A
@@ -458,8 +459,9 @@ it is the fallback.
 - **The relay** carries what can't go direct, both ends behind strict NATs or UDP blocked, and browsers otherwise. Each
   visitor's connection becomes a stream on the unit's connection, starting with the visitor's address, which throttles
   use, and `patai-api` serves it as a connection to 443.
-- **What's reached from outside, by any road:** the app in front and `/healthz`, and `/v1/` only if the owner allows it.
-  Never the console, 8443, 9443 or 18000.
+- **What's reached from outside, by any road:** to decide again with one address (patai_docs `notes/app-sign-in.md`,
+  decisions 11 and 14), now that 443 is the node's own and each app is on its port. It was the app in front and
+  `/healthz`, and `/v1/` only if the owner allowed it; never the console or 18000.
 - **What patai sees:** for a direct session, that it was set up and both ends' public addresses, and nothing after; for
   the relay, also times and sizes. It keeps only each unit's sessions and relayed traffic by day, and never sees
   anything inside TLS.
@@ -730,7 +732,7 @@ A backup is in three layers:
 | Part | What |
 | --- | --- |
 | **The unit**, restored onto any node | |
-| `unit/console` | The console's database, copied at that moment (people, password hashes, recovery codes, tokens and keys with their limits, usage, the request log, jobs and audit); models from services with their keys (`outside.json`); the app in front; Tailscale's settings; an owner's own certificate and key; the unit's own certificate and key; and the backup settings (`backup.json`): the schedule, the series, and the public half of the owner's key. Never sessions, apps' refresh tokens or the OpenID provider's key (`oidc-key.pem`), so a restore signs everyone out, of upstream apps too |
+| `unit/console` | The console's database, copied at that moment (people, password hashes, recovery codes, tokens and keys with their limits, usage, the request log, jobs and audit); models from services with their keys (`outside.json`); Tailscale's settings; an owner's own certificate and key; the unit's own certificate and key; and the backup settings (`backup.json`): the schedule, the series, and the public half of the owner's key. Never sessions, apps' refresh tokens or the OpenID provider's key (`oidc-key.pem`), so a restore signs everyone out, of upstream apps too |
 | `unit/provision` | The apps on, their APIs and the services' settings (`apps.json`); the models kept and in use (`models.json`); the services' secrets (`secrets.json`), such as Chat's database password, the secret its sessions are signed with, and the key its connectors' sign-ins and people's secrets are sealed with (`sealing_key`); `admin`'s SSH keys; the name; the update settings; the serial console's password hash |
 | `unit/identity` | The SSH host keys |
 | `unit/tailscale` | Whether Tailscale is on, and whether its logs go to Tailscale |

@@ -1,17 +1,17 @@
 {
   "name": "chat-web",
   "title": "Chat web app",
-  "version": "0.42.1",
+  "version": "0.43.0",
   "licences": {"patai chat": "Not chosen yet", "Node.js": "MIT", "Next.js": "MIT"},
   "gpu": false,
   "ready": "http://127.0.0.1:18320/health",
   "networks": [],
   "image": {
-    "ref": "ghcr.io/patrickwasp/patai-chat:0.42.1",
-    "digest": "sha256:e513d6aca675e6c854a8a2ecccfc1d505679289eca92ee513e57930a292c5f4d",
-    "id": "sha256:0cd3215854920bbf97e00a31364bf37f23144d20048e713f4e40e280805045fe",
-    "size": 85301094,
-    "unpacked": 354017367,
+    "ref": "ghcr.io/patrickwasp/patai-chat:0.43.0",
+    "digest": "sha256:32d945bc4c868827d02edc467d72ff5f98d04288f14168a47705177af37c8c25",
+    "id": "sha256:210309ffd8bfb0dfabfa7997f7cefb860754043ad755c0367540bbb0296eeaa1",
+    "size": 85323817,
+    "unpacked": 354316921,
     "layers": [
       {
         "digest": "sha256:901d35ff8923036b60514029892ad83eddb7fc9fdfaf5e638cd33a3bfc8bcef2",
@@ -34,16 +34,16 @@
       },
       {"digest": "sha256:7e1cf08652114fb7f5302b4695c0281341ac34272bf14c45eac283d63ca86777", "size": 8437},
       {
-        "digest": "sha256:960a9928759e38a6794166b5030a9870d08e2bd441cb27ede1a9706b19e2d41e",
-        "size": 4374360
+        "digest": "sha256:415fc769564b06d2524395678ad6169e145fbed8eb7ac3da137c68dac17d6fd3",
+        "size": 4380463
       },
       {
-        "digest": "sha256:8af7da98004cab90ca2991d7ecf81e0a13b2d146d2836656dd27e4680ddfe451",
-        "size": 2908272
+        "digest": "sha256:5bc54f0516cfe80eb53bbc414b5f51d7c09e562134ad50c80959abe0b43ac2f2",
+        "size": 2924898
       },
-      {"digest": "sha256:4c5c86221b8675ad888e7d21166008795addac3e61b435d7cbaf6d1fc45deb05", "size": 6715},
+      {"digest": "sha256:10039827e241bf35917f9fe4a82dc7dd967ca0a38ab5dec58d5faae9b09a2352", "size": 6709},
       {
-        "digest": "sha256:0dc7a1f5682e0080b0fe5822612ad45abd3f37c7e51f13afffdccd0beb66b2da",
+        "digest": "sha256:03e2af3da17c91352b28368858ebe74adf991f9d0053704fe5db01f3efc392a7",
         "size": 1516087
       }
     ]

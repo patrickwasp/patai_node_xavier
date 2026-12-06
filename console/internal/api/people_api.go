@@ -41,24 +41,32 @@ func makePassword() string {
 // choose one.
 func unusablePassword() string { return auth.HashPassword(auth.NewToken()) }
 
+// appEntry is an app a person can have: Port is where its pages are, at every name the node has, and Icon its picture
+// for the grid. On says its pages are there now, in GET /_patai/api/me only.
+type appEntry struct {
+	Name  string `json:"name"`
+	Title string `json:"title"`
+	Port  string `json:"port,omitempty"`
+	Icon  string `json:"icon,omitempty"`
+	On    bool   `json:"on"`
+}
+
 // appsWithPeople are the apps an owner can give someone: those whose manifest says how people sign in, and the AI API,
-// whose people may later make keys of their own. Port is where an app's pages are, 443 when it's in front.
-func (s *Server) appsWithPeople() []map[string]string {
-	list := []map[string]string{}
-	front := s.frontApp()
+// whose people may later make keys of their own.
+func (s *Server) appsWithPeople() []appEntry {
+	list := []appEntry{}
 	for _, app := range workloads.ReadApps(s.AppsPath) {
 		if app.People == nil && app.Name != "ai-api" {
 			continue
 		}
-		title := app.Title
-		if title == "" {
-			title = app.Name
+		entry := appEntry{Name: app.Name, Title: app.Title}
+		if entry.Title == "" {
+			entry.Title = app.Name
 		}
-		entry := map[string]string{"name": app.Name, "title": title}
 		if app.UI != nil && app.UI.Port > 0 {
-			entry["port"] = strconv.Itoa(app.UI.Port)
-			if front == app.Name {
-				entry["port"] = "443"
+			entry.Port = strconv.Itoa(app.UI.Port)
+			if app.Icon != "" {
+				entry.Icon = "/_patai/apps/" + app.Name + "/icon.svg"
 			}
 		}
 		list = append(list, entry)
@@ -69,7 +77,7 @@ func (s *Server) appsWithPeople() []map[string]string {
 func (s *Server) knownApps(apps []string) bool {
 	known := s.appsWithPeople()
 	for _, app := range apps {
-		if !slices.ContainsFunc(known, func(k map[string]string) bool { return k["name"] == app }) {
+		if !slices.ContainsFunc(known, func(k appEntry) bool { return k.Name == app }) {
 			return false
 		}
 	}

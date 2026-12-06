@@ -35,7 +35,9 @@ export type Person = {
 }
 
 /** An app an owner can give someone, and where its pages are. */
-export type AppRef = { name: string; title: string; port?: string }
+/** An app a person can have: where its pages are, at every name the node has, its picture for the grid, and whether its
+ * pages are there now (GET /_patai/api/me). */
+export type AppRef = { name: string; title: string; port?: string; icon?: string; on?: boolean }
 
 /** A sign-in: a browser at one of the node's names, or a phone. */
 export type Device = {
@@ -56,8 +58,6 @@ export type Me = {
   device: string
   session: number
   apps: AppRef[]
-  /** An owner who first signed in on an app's own page: their recovery codes are shown here, once. */
-  recovery_codes_waiting: boolean
 }
 
 export type Code = { url: string; expires_at: string }

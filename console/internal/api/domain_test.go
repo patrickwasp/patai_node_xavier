@@ -236,7 +236,7 @@ func TestOwnDomainGetsAndRenewsItsCertificate(t *testing.T) {
 	if other, _ := conf.GetCertificate(&tls.ClientHelloInfo{ServerName: "patai-0001.local"}); string(other.Certificate[0]) == string(cert.Certificate[0]) {
 		t.Fatal("the unit's own name got the domain's certificate")
 	}
-	if !r.s.hostAllowed("patai.example.com:9443") || r.s.hostAllowed("evil.example.com") {
+	if !r.s.hostAllowed("patai.example.com:8443") || r.s.hostAllowed("evil.example.com") {
 		t.Fatal("the console's names")
 	}
 

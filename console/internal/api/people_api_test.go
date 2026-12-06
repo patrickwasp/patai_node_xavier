@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"patai/console/internal/store"
+	"patai/console/internal/workloads"
 )
 
 // signInPhone signs in as a phone does: no Origin, no cookie, and a token back.
@@ -169,11 +170,12 @@ func TestASetUpCodeSignsAPhoneInToChooseAPassword(t *testing.T) {
 	want(t, r.do("POST", "/_patai/api/password", map[string]string{"password": "another one again"}, opts{bearer: paired.Token, noOrigin: true}), 403)
 }
 
-func TestOnAnAppsOriginACookieOnlySignsInAndOut(t *testing.T) {
+func TestOnAnAppsOriginACookieOnlySaysWhoAndSignsOut(t *testing.T) {
 	r := newRig(t)
 	owner, _ := r.claim()
 	phone := r.signInPhone("ada", password)
-	app := r.s.personal(false, nil)
+	chat := workloads.AppManifest{Name: "chat", Title: "Chat"}
+	app := r.s.personal(false, &chat)
 	call := func(method, path, cookie, bearer string) int {
 		req := httptest.NewRequest(method, "https://10.0.0.5:8443"+path, strings.NewReader("{}"))
 		req.Host = "10.0.0.5:8443"

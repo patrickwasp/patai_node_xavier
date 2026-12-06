@@ -34,12 +34,12 @@ func TestPlainHTTPOnAnHTTPSPortIsSentToHTTPS(t *testing.T) {
 		}
 		return resp
 	}
-	resp := plain("GET /apps/?tab=keys HTTP/1.1\r\nHost: 10.0.0.5:9443\r\n\r\n")
-	if resp.StatusCode != http.StatusPermanentRedirect || resp.Header.Get("Location") != "https://10.0.0.5:9443/apps/?tab=keys" {
+	resp := plain("GET /apps/?tab=keys HTTP/1.1\r\nHost: 10.0.0.5:8443\r\n\r\n")
+	if resp.StatusCode != http.StatusPermanentRedirect || resp.Header.Get("Location") != "https://10.0.0.5:8443/apps/?tab=keys" {
 		t.Fatalf("%d %v", resp.StatusCode, resp.Header)
 	}
 	// A name that isn't the unit's isn't sent anywhere.
-	if resp := plain("GET / HTTP/1.1\r\nHost: evil.example:9443\r\n\r\n"); resp.StatusCode != http.StatusMisdirectedRequest {
+	if resp := plain("GET / HTTP/1.1\r\nHost: evil.example:8443\r\n\r\n"); resp.StatusCode != http.StatusMisdirectedRequest {
 		t.Fatal(resp.StatusCode)
 	}
 	// TLS on the same port is served as before.

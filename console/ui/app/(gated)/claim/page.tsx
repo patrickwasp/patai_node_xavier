@@ -37,7 +37,7 @@ export default function ClaimPage() {
   // Only the person who has just claimed it stays here, to save their codes.
   const claimed = identity.state === "claimed" && codes === null
   useEffect(() => {
-    if (claimed) router.replace("/")
+    if (claimed) router.replace("/status/")
   }, [claimed, router])
 
   const { busy, error, onSubmit } = useSubmit(async (form) => {
@@ -71,7 +71,7 @@ export default function ClaimPage() {
         <Button size="lg" onClick={() => router.replace("/backups/#restore")}>
           Restore a backup
         </Button>
-        <Button size="lg" variant="outline" onClick={() => router.replace("/")}>
+        <Button size="lg" variant="outline" onClick={() => router.replace("/status/")}>
           Start fresh
         </Button>
       </SoloPage>

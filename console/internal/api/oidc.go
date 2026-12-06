@@ -38,8 +38,9 @@ import (
 // and the store's; this file adapts it to zitadel/oidc's op package, which serves the protocol, so another library would
 // replace this file and nothing else.
 //
-// It's at /_patai/oidc/ on the console's origin, 9443: an app's own pages may run code patai didn't write, so the node's
-// password is never typed on an app's origin for it (decision 3). The issuer is the node's .local name there, which
+// It's at /_patai/oidc/ at the node's own address, https://<name>.local/ on 443, with the node's one sign-in page
+// (decisions 3 and 13): an app's own pages may run code patai didn't write, so the node's password is never typed on an
+// app's origin for it. The issuer is the node's .local name there, which
 // apps' containers reach by a hosts entry and trust by the node's certificate; a browser at another name is sent to the
 // same paths at its own name.
 //
@@ -70,12 +71,12 @@ type oidcState struct {
 	names   []string
 }
 
-// Issuer is the provider's issuer: the node's LAN name on the console's port.
+// Issuer is the provider's issuer: the node's LAN name, at its own address.
 func (s *Server) issuer() string {
 	if s.OIDCIssuer != "" {
 		return s.OIDCIssuer
 	}
-	return "https://" + s.Hostname + ".local:9443" + oidcPrefix
+	return "https://" + s.Hostname + ".local" + oidcPrefix
 }
 
 // oidcProvider builds the provider once.
@@ -103,7 +104,7 @@ func (s *Server) oidcProvider() (*idp.Provider, *op.Provider, error) {
 	return st.p, st.op, st.err
 }
 
-// oidcHandler is /_patai/oidc/ on the console's origin: the node's sign-in hand-off, and the library's endpoints.
+// oidcHandler is /_patai/oidc/ at the node's address: the node's sign-in hand-off, and the library's endpoints.
 func (s *Server) oidcHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, o, err := s.oidcProvider()
@@ -233,7 +234,7 @@ func (s *Server) oidcDiscovery(w http.ResponseWriter, r *http.Request, o http.Ha
 }
 
 // oidcSignIn is where an app's sign-in comes once the library has checked it: the node's session at this name signs it
-// in, or the node's sign-in page in the app's look first.
+// in, or the node's one sign-in page first, "to continue to" the app.
 func (s *Server) oidcSignIn(w http.ResponseWriter, r *http.Request) {
 	p, o, _ := s.oidcProvider()
 	id := r.URL.Query().Get("id")
