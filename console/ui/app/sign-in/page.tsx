@@ -3,36 +3,17 @@
 import { type FormEvent, useEffect, useState } from "react"
 
 import { CopyButton, ErrorNote, Field, Muted, Spinner } from "@/components/common"
+import { SignInBackdrop } from "@/components/sign-in-backdrop"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
+import { Wordmark } from "@/components/wordmark"
 
-// The node's one sign-in page (patai_docs notes/people.md, 3), at /_patai/sign-in/ on every origin it serves: each app's
-// and the console's. It talks only to /_patai/api/, which is the node's everywhere, never to an app or the console's
-// own API, and goes back to next on the same origin when it's done.
+// The node's one sign-in page (patai_docs notes/app-sign-in.md, decision 13), at /_patai/sign-in/ on the node's own
+// address, the same for every app, as "Sign in with Google" is: an app sends a signed-out browser here with ?app= and
+// ?next=, and it goes back there once the person has signed in. It says which app asked, by its manifest's title, and
+// nothing else of the app's. It talks only to /_patai/api/, and the node says where it may go afterwards (continue).
+// Its look is patai's, as Patrick approved it on Chat's page: the form over Breathe's rings.
 
 type Step = "loading" | "sign-in" | "recover" | "choose" | "codes"
-
-// The app's look on its own origin (patai_docs notes/app-sign-in.md, 1): its title, a line, its mark as an image and two
-// colours for light and dark, from its manifest in the signed release. Only data: nothing of the app's runs here.
-type Shades = { light: string; dark: string }
-type Look = { title: string; line?: string; mark?: string; accent: Shades; background: Shades }
-
-const HEX = /^#[0-9a-f]{6}$/
-
-/** Black or white, whichever reads on the colour. */
-function onColour(hex: string): string {
-  const [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16) / 255)
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.5 ? "#000000" : "#ffffff"
-}
-
-/** The look's colours as the page's variables, light and dark, or nothing if any isn't a plain colour. */
-function lookStyle(look: Look): string {
-  const colours = [look.accent.light, look.accent.dark, look.background.light, look.background.dark]
-  if (!colours.every((colour) => HEX.test(colour))) return ""
-  const vars = (accent: string, background: string) =>
-    `--look-accent:${accent};--look-on-accent:${onColour(accent)};--look-bg:${background};--look-fg:${onColour(background)};`
-  return `.look{${vars(look.accent.light, look.background.light)}}@media (prefers-color-scheme: dark){.look{${vars(look.accent.dark, look.background.dark)}}}`
-}
 
 type SignedIn = {
   person: { name: string; role: string }
@@ -68,14 +49,6 @@ async function call<T>(path: string, method = "GET", body?: unknown): Promise<T>
   return data as T
 }
 
-/** Only a path on this origin: never another site. */
-function safeNext(raw: string | null): string {
-  if (!raw || !raw.startsWith("/") || raw.startsWith("//") || raw.startsWith("/\\") || raw.startsWith("/_patai/")) {
-    return "/"
-  }
-  return raw
-}
-
 function words(failure: unknown): string {
   if (!(failure instanceof Refused)) return "Not possible now."
   switch (failure.code) {
@@ -101,25 +74,32 @@ function words(failure: unknown): string {
 export default function SignInPage() {
   const [step, setStep] = useState<Step>("loading")
   const [node, setNode] = useState("")
+  const [app, setApp] = useState<string | null>(null)
   const [next, setNext] = useState("/")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [typed, setTyped] = useState("")
   const [codes, setCodes] = useState<string[]>([])
-  const [look, setLook] = useState<Look | null>(null)
+  const [sent, setSent] = useState(0)
 
   useEffect(() => {
     const query = new URLSearchParams(window.location.search)
-    const target = safeNext(query.get("next"))
-    setNext(target)
-    Promise.all([call<{ name: string }>("health"), call<{ look: Look | null }>("look").catch(() => ({ look: null }))])
-      .then(([health, dressed]) => {
+    const asked = new URLSearchParams()
+    for (const key of ["app", "next"]) {
+      const value = query.get(key)
+      if (value) asked.set(key, value)
+    }
+    call<{ name: string }>("health")
+      .then((health) => {
         setNode(health.name)
-        setLook(dressed.look)
-        document.title = `Sign in · ${dressed.look?.title ?? health.name}`
+        document.title = `Sign in · ${health.name}`
       })
       .catch(() => {})
     const start = async () => {
+      // Where to go afterwards is the node's to say: an app's pages at this name, or a page here.
+      const target = await call<{ app: string | null; next: string }>(`continue?${asked}`).catch(() => ({ app: null, next: "/" }))
+      setApp(target.app)
+      setNext(target.next)
       if (query.get("switch") === "1") await call("sign-out", "POST", {}).catch(() => {})
       try {
         const me = await call<SignedIn>("me")
@@ -127,7 +107,7 @@ export default function SignInPage() {
           setStep("choose")
           return
         }
-        window.location.replace(target)
+        window.location.replace(target.next)
       } catch {
         setStep(query.get("recover") === "1" ? "recover" : "sign-in")
       }
@@ -166,148 +146,109 @@ export default function SignInPage() {
 
   const value = (form: FormData, name: string) => String(form.get(name) ?? "")
 
-  const style = look ? lookStyle(look) : ""
-  const accent = style ? { background: "var(--look-accent)", color: "var(--look-on-accent)" } : undefined
   const title =
-    step === "choose" ? "Choose a password" : step === "codes" ? "Recovery codes" : step === "recover" ? "Use a recovery code" : "Sign in"
+    step === "choose" ? "Choose a password" : step === "codes" ? "Recovery codes" : step === "recover" ? "Use a recovery code" : `Sign in to ${node || "this node"}`
+  const link = "text-center text-sm text-muted-foreground underline underline-offset-3"
 
+  // The form on patai's surface, over the canvas and its rings (globals.css, .sign-in).
   return (
-    <div className={style ? "look min-h-svh" : "min-h-svh"} style={style ? { background: "var(--look-bg)", color: "var(--look-fg)" } : undefined}>
-      {style && <style>{style}</style>}
-      <main className="mx-auto grid min-h-svh w-full max-w-sm content-center gap-4 px-4 py-8">
-        {look ? (
-          <header className="grid justify-items-center gap-2 text-center">
-            {look.mark && <img src={look.mark} alt="" className="size-12 rounded-[11px]" />}
-            <h1 className="text-xl font-semibold">{step === "sign-in" || step === "loading" ? `Sign in to ${look.title}` : title}</h1>
-            {look.line && <p className="text-sm opacity-70">{look.line}</p>}
+    <main className="sign-in relative isolate flex min-h-svh items-center justify-center bg-(--canvas) p-4 text-foreground">
+      <SignInBackdrop sent={sent} />
+      <div className="flex w-full max-w-sm flex-col gap-4">
+        <div className="flex flex-col gap-5 rounded-[12px] border border-(--hairline) bg-(--surface) p-6 shadow-[0_12px_32px_-16px_rgb(0_0_0/0.12)] sm:p-8 dark:shadow-none">
+          <header className="grid gap-3">
+            <h1 className="mb-1">
+              <Wordmark className="h-6 w-auto" />
+            </h1>
+            <div className="grid gap-0.5">
+              <p className="font-medium">{title}</p>
+              {app && (step === "sign-in" || step === "loading") && (
+                <p className="text-sm text-muted-foreground">to continue to {app}</p>
+              )}
+            </div>
           </header>
-        ) : (
-          <header className="grid gap-1 text-center">
-            <p className="font-mono text-sm text-muted-foreground">{node || " "}</p>
-            <h1 className="text-xl font-semibold">{title}</h1>
-          </header>
-        )}
 
-        {step === "loading" && (
-          <div role="status" className="flex justify-center py-8">
-            <Spinner />
-            <span className="sr-only">Loading</span>
-          </div>
-        )}
+          {step === "loading" && (
+            <div role="status" className="flex justify-center py-4">
+              <Spinner />
+              <span className="sr-only">Loading</span>
+            </div>
+          )}
 
-        {step === "sign-in" && (
-          <>
-            <Card>
-              <CardContent>
-                <form
-                  className="grid gap-4"
-                  onSubmit={submit(async (form) => {
-                    const password = value(form, "password")
-                    const result = await call<SignedIn>("sign-in", "POST", { username: value(form, "username"), password })
-                    after(result, password)
-                  })}
-                >
-                  <Field label="Username" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required />
-                  <Field label="Password" name="password" type="password" autoComplete="current-password" required />
-                  <ErrorNote>{error}</ErrorNote>
-                  <Button type="submit" size="lg" disabled={busy} style={accent}>
-                    {busy ? "Signing in…" : "Sign in"}
-                  </Button>
-                </form>
-              </CardContent>
-            </Card>
-            <Muted>Forgot your password? Ask an owner.</Muted>
-            <button
-              type="button"
-              className="text-center text-sm text-muted-foreground underline underline-offset-3"
-              onClick={() => {
-                setError(null)
-                setStep("recover")
-              }}
+          {step === "sign-in" && (
+            <form
+              className="grid gap-5"
+              onSubmit={submit(async (form) => {
+                setSent((count) => count + 1)
+                const password = value(form, "password")
+                const result = await call<SignedIn>("sign-in", "POST", { username: value(form, "username"), password })
+                after(result, password)
+              })}
             >
-              Use a recovery code
-            </button>
-            {look && <p className="text-center text-xs opacity-60">Your patai account on {node || "this node"}.</p>}
-          </>
-        )}
+              <Field label="Username" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required />
+              <Field label="Password" name="password" type="password" autoComplete="current-password" required />
+              <ErrorNote>{error}</ErrorNote>
+              <Button type="submit" size="lg" disabled={busy} className="rounded-full">
+                {busy ? "Signing in…" : "Sign in"}
+              </Button>
+              <Muted>Forgot your password? Ask an owner.</Muted>
+            </form>
+          )}
 
-        {step === "recover" && (
-          <>
-            <Card>
-              <CardContent>
-                <form
-                  className="grid gap-4"
-                  onSubmit={submit(async (form) => {
-                    if (value(form, "password") !== value(form, "again")) throw new Refused(400, "mismatch")
-                    await call("recover", "POST", {
-                      username: value(form, "username"),
-                      code: value(form, "code"),
-                      password: value(form, "password"),
-                    })
-                    const result = await call<SignedIn>("sign-in", "POST", {
-                      username: value(form, "username"),
-                      password: value(form, "password"),
-                    })
-                    after(result, value(form, "password"))
-                  })}
-                >
-                  <Field label="Username" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required />
-                  <Field label="Recovery code" name="code" autoComplete="one-time-code" autoCapitalize="characters" spellCheck={false} required />
-                  <Field label="New password" name="password" type="password" autoComplete="new-password" hint="At least 10 characters." required />
-                  <Field label="New password again" name="again" type="password" autoComplete="new-password" required />
-                  <ErrorNote>{error}</ErrorNote>
-                  <Button type="submit" size="lg" disabled={busy} style={accent}>
-                    {busy ? "Working…" : "Set password and sign in"}
-                  </Button>
-                </form>
-              </CardContent>
-            </Card>
-            <Muted>
-              No codes left: <code className="font-mono">sudo patai-console reset-owner &lt;username&gt;</code> on the node.
-            </Muted>
-            <button
-              type="button"
-              className="text-center text-sm text-muted-foreground underline underline-offset-3"
-              onClick={() => {
-                setError(null)
-                setStep("sign-in")
-              }}
+          {step === "recover" && (
+            <form
+              className="grid gap-5"
+              onSubmit={submit(async (form) => {
+                if (value(form, "password") !== value(form, "again")) throw new Refused(400, "mismatch")
+                await call("recover", "POST", {
+                  username: value(form, "username"),
+                  code: value(form, "code"),
+                  password: value(form, "password"),
+                })
+                const result = await call<SignedIn>("sign-in", "POST", {
+                  username: value(form, "username"),
+                  password: value(form, "password"),
+                })
+                after(result, value(form, "password"))
+              })}
             >
-              Back
-            </button>
-          </>
-        )}
+              <Field label="Username" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required />
+              <Field label="Recovery code" name="code" autoComplete="one-time-code" autoCapitalize="characters" spellCheck={false} required />
+              <Field label="New password" name="password" type="password" autoComplete="new-password" hint="At least 10 characters." required />
+              <Field label="New password again" name="again" type="password" autoComplete="new-password" required />
+              <ErrorNote>{error}</ErrorNote>
+              <Button type="submit" size="lg" disabled={busy} className="rounded-full">
+                {busy ? "Working…" : "Set password and sign in"}
+              </Button>
+              <Muted>
+                No codes left: <code className="font-mono">sudo patai-console reset-owner &lt;username&gt;</code> on the node.
+              </Muted>
+            </form>
+          )}
 
-        {step === "choose" && (
-          <Card>
-            <CardContent>
-              <form
-                className="grid gap-4"
-                onSubmit={submit(async (form) => {
-                  if (value(form, "password") !== value(form, "again")) throw new Refused(400, "mismatch")
-                  await call("password", "POST", { current: typed || value(form, "current"), password: value(form, "password") })
-                  const me = await call<SignedIn & { recovery_codes?: string[] }>("me")
-                  if (me.must_change_password) throw new Refused(400, "unknown")
-                  leave()
-                })}
-              >
-                {!typed && (
-                  <Field label="Password you were given" name="current" type="password" autoComplete="current-password" required />
-                )}
-                <Field label="New password" name="password" type="password" autoComplete="new-password" hint="At least 10 characters." required />
-                <Field label="New password again" name="again" type="password" autoComplete="new-password" required />
-                <ErrorNote>{error}</ErrorNote>
-                <Button type="submit" size="lg" disabled={busy} style={accent}>
-                  {busy ? "Working…" : "Continue"}
-                </Button>
-              </form>
-            </CardContent>
-          </Card>
-        )}
+          {step === "choose" && (
+            <form
+              className="grid gap-5"
+              onSubmit={submit(async (form) => {
+                if (value(form, "password") !== value(form, "again")) throw new Refused(400, "mismatch")
+                await call("password", "POST", { current: typed || value(form, "current"), password: value(form, "password") })
+                const me = await call<SignedIn>("me")
+                if (me.must_change_password) throw new Refused(400, "unknown")
+                leave()
+              })}
+            >
+              {!typed && <Field label="Password you were given" name="current" type="password" autoComplete="current-password" required />}
+              <Field label="New password" name="password" type="password" autoComplete="new-password" hint="At least 10 characters." required />
+              <Field label="New password again" name="again" type="password" autoComplete="new-password" required />
+              <ErrorNote>{error}</ErrorNote>
+              <Button type="submit" size="lg" disabled={busy} className="rounded-full">
+                {busy ? "Working…" : "Continue"}
+              </Button>
+            </form>
+          )}
 
-        {step === "codes" && (
-          <Card>
-            <CardContent className="grid gap-4">
+          {step === "codes" && (
+            <div className="grid gap-5">
               <Muted>Shown once. Each signs you in once if you forget your password.</Muted>
               <ul className="grid grid-cols-2 gap-2 font-mono text-sm">
                 {codes.map((code) => (
@@ -315,13 +256,38 @@ export default function SignInPage() {
                 ))}
               </ul>
               <CopyButton text={codes.join("\n")} label="Copy" />
-              <Button size="lg" onClick={leave} style={accent}>
+              <Button size="lg" onClick={leave} className="rounded-full">
                 Continue
               </Button>
-            </CardContent>
-          </Card>
+            </div>
+          )}
+        </div>
+
+        {step === "sign-in" && (
+          <button
+            type="button"
+            className={link}
+            onClick={() => {
+              setError(null)
+              setStep("recover")
+            }}
+          >
+            Use a recovery code
+          </button>
         )}
-      </main>
-    </div>
+        {step === "recover" && (
+          <button
+            type="button"
+            className={link}
+            onClick={() => {
+              setError(null)
+              setStep("sign-in")
+            }}
+          >
+            Back
+          </button>
+        )}
+      </div>
+    </main>
   )
 }

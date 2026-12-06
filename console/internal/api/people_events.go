@@ -67,8 +67,8 @@ func eventOf(kind string, p store.Person) personEvent {
 func (s *Server) appsOf(p store.Person) []string {
 	list := []string{}
 	for _, app := range s.appsWithPeople() {
-		if p.Has(app["name"]) {
-			list = append(list, app["name"])
+		if p.Has(app.Name) {
+			list = append(list, app.Name)
 		}
 	}
 	return list

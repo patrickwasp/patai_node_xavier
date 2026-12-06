@@ -104,10 +104,11 @@ func keyHash(r *http.Request) string {
 
 // AppUI is an app's own web pages, on a port of their own (docs/apps.md, Isolation), from the service its manifest
 // names, and the paths it routes to others from those: there while the app is on, with streams and WebSockets passed
-// through. /_patai/ there is the node's: its sign-in page and a person's own API (personal.go). For an app whose people
-// sign in to the node, the proxy is where a person is known (patai_docs notes/people.md, 2): it signs them in, refuses
-// one without the app, and sends each request on with their assertion, so the app keeps no passwords or sessions. The
-// node's cookie never reaches an app, nor does a phone's token, and an app gets only the cookies it sets.
+// through. /_patai/ there is the node's: a person's own API, and a way to its sign-in page (personal.go). For an app
+// whose people sign in to the node, the proxy is where a person is known (patai_docs notes/people.md, 2): it signs them
+// in, sending a signed-out page to the node's sign-in page at the node's own address, refuses one without the app, and
+// sends each request on with their assertion, so the app keeps no passwords or sessions. The node's cookie never reaches
+// an app, nor does a phone's token, an app gets only the cookies it sets, and it can set only those (appResponse).
 func (s *Server) AppUI(app workloads.AppManifest) http.Handler {
 	personal := s.personal(false, &app)
 	port := app.UI.Port
@@ -128,9 +129,7 @@ func (s *Server) AppUI(app workloads.AppManifest) http.Handler {
 				fail(w, http.StatusBadGateway, "service-down", "it isn't answering")
 			},
 			ModifyResponse: func(resp *http.Response) error {
-				if resp.Header.Get("X-Frame-Options") == "" {
-					resp.Header.Set("X-Frame-Options", "SAMEORIGIN")
-				}
+				appResponse(resp, app)
 				return nil
 			},
 		}
@@ -170,6 +169,30 @@ func (s *Server) AppUI(app workloads.AppManifest) http.Handler {
 	})
 }
 
+// appResponse holds what an app's answer can do to the browser to the app (patai_docs notes/app-sign-in.md, 6, Cookies
+// between apps). A browser keeps a cookie for every port of a name, so an app setting the node's cookie would sign the
+// person in as someone else at every app, or out: only the cookies its manifest names get through. Clear-Site-Data
+// clears every port's cookies too, so an app can't send it: signing out is the node's.
+func appResponse(resp *http.Response, app workloads.AppManifest) {
+	h := resp.Header
+	if h.Get("X-Frame-Options") == "" {
+		h.Set("X-Frame-Options", "SAMEORIGIN")
+	}
+	h.Del("Clear-Site-Data")
+	set := h.Values("Set-Cookie")
+	if len(set) == 0 {
+		return
+	}
+	h.Del("Set-Cookie")
+	for _, line := range set {
+		c, err := http.ParseSetCookie(line)
+		if err != nil || c.Name == sessionCookie || !slices.Contains(app.UI.Cookies, c.Name) {
+			continue
+		}
+		h.Add("Set-Cookie", line)
+	}
+}
+
 // appCookies takes the node's cookie off a request to an app, and for an app with people every cookie it doesn't set:
 // a browser sends an app the cookies of every port of its name.
 func appCookies(r *http.Request, app workloads.AppManifest) {
@@ -196,12 +219,12 @@ func (s *Server) gate(w http.ResponseWriter, r *http.Request, app workloads.AppM
 		if p == nil {
 			s.unknownToken(r, app.Name)
 		}
-		signedOut(w, r, app.People)
+		signedOut(w, r, app)
 		return nil, false
 	}
 	if p.MustChange {
 		if wantsPage(r) {
-			http.Redirect(w, r, app.People.SignInPage(r.URL.RequestURI()), http.StatusSeeOther)
+			http.Redirect(w, r, nodeSignIn(r, app, r.URL.RequestURI(), nil), http.StatusSeeOther)
 			return nil, false
 		}
 		fail(w, http.StatusForbidden, "choose-password", "choose a password first")
@@ -250,11 +273,10 @@ func wantsPage(r *http.Request) bool {
 		(r.Header.Get("Sec-Fetch-Mode") == "navigate" || strings.Contains(r.Header.Get("Accept"), "text/html"))
 }
 
-// signedOut sends a page to the sign-in page, the app's own or the node's, which comes back to it, and anything else a
-// 401.
-func signedOut(w http.ResponseWriter, r *http.Request, people *workloads.People) {
+// signedOut sends a page to the node's sign-in page, which comes back to it, and anything else a 401.
+func signedOut(w http.ResponseWriter, r *http.Request, app workloads.AppManifest) {
 	if wantsPage(r) {
-		http.Redirect(w, r, people.SignInPage(r.URL.RequestURI()), http.StatusSeeOther)
+		http.Redirect(w, r, nodeSignIn(r, app, r.URL.RequestURI(), nil), http.StatusSeeOther)
 		return
 	}
 	fail(w, http.StatusUnauthorized, "signed-out", "sign in first")

@@ -963,7 +963,7 @@ function Restoring({ job: first }: { job: Job }) {
             {stage !== "arriving" && (
               <Muted>
                 A few minutes. Then log in with the backup&apos;s people and passwords. If it took the name or address of the
-                unit it came from, this page can&apos;t follow: open https://&lt;that name&gt;.local:9443.
+                unit it came from, this page can&apos;t follow: open https://&lt;that name&gt;.local/.
               </Muted>
             )}
             {stage === "slow" && (

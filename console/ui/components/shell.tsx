@@ -25,7 +25,7 @@ import { cn } from "@/lib/utils"
 
 // An owner running the node has these. A member, or an owner who chose not to now, has their apps and Account.
 const PAGES = [
-  { href: "/", label: "Status", icon: Activity },
+  { href: "/status/", label: "Status", icon: Activity },
   { href: "/apps/", label: "Apps", icon: Boxes },
   { href: "/people/", label: "People", icon: Users },
   { href: "/updates/", label: "Updates", icon: ArrowDownToLine },
@@ -40,6 +40,9 @@ const PERSON_PAGES = [
   { href: "/", label: "Apps", icon: LayoutGrid, also: undefined },
   { href: "/account/", label: "Account", icon: CircleUser, also: undefined },
 ]
+
+// An owner at the grid without having typed their password lately also has the console, which asks for it.
+const OWNER_PERSON_PAGES = [...PERSON_PAGES, { href: "/status/", label: "Console", icon: Server, also: undefined }]
 
 function AccountMenu() {
   const router = useRouter()
@@ -78,7 +81,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const path = usePath()
   const session = useSession()
   const { identity } = useIdentity()
-  const pages = isPerson(session) ? PERSON_PAGES : PAGES
+  const pages = !isPerson(session) ? PAGES : session.role === "owner" ? OWNER_PERSON_PAGES : PERSON_PAGES
   const router = useRouter()
   const elsewhere = isPerson(session) && path !== "/" && path !== "/account"
   // A member has their apps and Account; the node's pages aren't for them.

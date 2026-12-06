@@ -40,30 +40,6 @@ func (s *Server) makeRecoveryCodes(p store.Person) ([]string, bool) {
 	return plain, true
 }
 
-// recoveryCodes shows an owner the codes that waited because they first signed in on an app's own page: on the
-// console's origin, in a browser, once.
-func (s *Server) recoveryCodes(w http.ResponseWriter, r *http.Request, p *Principal) {
-	person, err := s.Store.PersonByID(p.UserID)
-	if err != nil {
-		s.failStore(w, err)
-		return
-	}
-	if p.Kind != "session" || p.SessionKind != kindBrowser || person.Role != store.RoleOwner {
-		fail(w, http.StatusForbidden, "forbidden", "only an owner's browser is given recovery codes")
-		return
-	}
-	if s.Store.HadRecoveryCodes(person.UID) {
-		fail(w, http.StatusConflict, "codes-shown", "your recovery codes were shown already")
-		return
-	}
-	plain, ok := s.makeRecoveryCodes(person)
-	if !ok {
-		fail(w, http.StatusServiceUnavailable, "store", "not possible now")
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"recovery_codes": plain})
-}
-
 func newRecoveryCodes() (plain, hashes []string) {
 	plain = make([]string, recoveryCodes)
 	hashes = make([]string, recoveryCodes)
@@ -182,22 +158,18 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request, body signInBody,
 }
 
 // signedIn answers a sign-in: who it is, whether they must choose a password, and an owner's recovery codes the first
-// time they sign in as one in a browser on the console's origin, shown once by the node's sign-in page. On an app's
-// origin the page may be the app's own (patai_docs notes/app-sign-in.md, decision 7), so the codes wait, and the
-// answer says so: Account shows them (recoveryCodes). A phone gets its token and no codes: its app doesn't show them.
-// setup says a set-up code signed the phone in, so its app asks for a password with no current one.
-func (s *Server) signedIn(w http.ResponseWriter, p store.Person, token string, setup, codesHere bool) {
+// time they sign in as one in a browser, shown once by the node's sign-in page, which is only at the node's own address
+// (patai_docs notes/app-sign-in.md, decision 13). A phone gets its token and no codes: its app doesn't show them, so
+// they wait for the owner's first sign-in in a browser. setup says a set-up code signed the phone in, so its app asks
+// for a password with no current one.
+func (s *Server) signedIn(w http.ResponseWriter, p store.Person, token string, setup bool) {
 	out := map[string]any{"person": p, "must_change_password": p.MustChange}
 	if setup {
 		out["setup"] = true
 	}
 	if token == "" && p.Role == store.RoleOwner && !s.Store.HadRecoveryCodes(p.UID) {
-		if codesHere {
-			if plain, ok := s.makeRecoveryCodes(p); ok {
-				out["recovery_codes"] = plain
-			}
-		} else {
-			out["recovery_codes_waiting"] = true
+		if plain, ok := s.makeRecoveryCodes(p); ok {
+			out["recovery_codes"] = plain
 		}
 	}
 	if left, err := s.Store.RecoveryCodesLeft(p.ID); err == nil && p.Role == store.RoleOwner {
@@ -223,7 +195,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		s.failStore(w, err)
 		return
 	}
-	s.signedIn(w, p, "", false, true)
+	s.signedIn(w, p, "", false)
 }
 
 // runNode is an owner typing their password to run the node from a session they signed in to earlier, as in an app.

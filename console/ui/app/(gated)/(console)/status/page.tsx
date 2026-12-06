@@ -5,8 +5,6 @@ import Link from "next/link"
 
 import { ErrorNote, Muted, Notice, Panel, Row, Spinner, tones } from "@/components/common"
 import { DomainBanner } from "@/components/domain"
-import { MyApps } from "@/components/people"
-import { isPerson, useSession } from "@/components/session"
 import { Rollbacks } from "@/components/rollbacks"
 import { bytes, capitalise, duration, when } from "@/lib/format"
 import { assess, DISK_FULL, DISK_WARN, isStale } from "@/lib/health"
@@ -26,13 +24,8 @@ const MEMORY_FULL = 0.92
 
 const MISSING = "Not reported"
 
-/** An owner running the node sees its status; anyone else, their apps. */
-export default function HomePage() {
-  const session = useSession()
-  return isPerson(session) ? <MyApps /> : <DashboardPage />
-}
-
-function DashboardPage() {
+/** The node's status, for an owner running it: the console's first page. */
+export default function StatusPage() {
   const { status, error } = useStatus()
 
   if (status === null) {

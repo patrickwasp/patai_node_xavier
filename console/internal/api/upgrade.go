@@ -10,7 +10,7 @@ import (
 )
 
 // A port that serves HTTPS gets plain HTTP too, from a browser given an address with a port and no https://, such as
-// patai.local:9443. Go would answer that with "Client sent an HTTP request to an HTTPS server"; this answers it with a
+// patai.local:8443. Go would answer that with "Client sent an HTTP request to an HTTPS server"; this answers it with a
 // redirect to the same address over https. The first byte tells them apart: TLS starts with a handshake record, 0x16.
 // Port 80 isn't one of these: it explains the unit's certificate first (plain.go).
 
