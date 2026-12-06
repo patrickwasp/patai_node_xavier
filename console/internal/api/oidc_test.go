@@ -19,7 +19,7 @@ import (
 	"patai/console/internal/store"
 )
 
-const testIssuer = "https://10.0.0.5:9443/_patai/oidc"
+const testIssuer = "https://10.0.0.5/_patai/oidc"
 
 // oidcRig is the rig with the node as an OpenID provider and Home as a public client with PKCE, as hass-oidc-auth is.
 func oidcRig(t *testing.T) *rig {
@@ -37,8 +37,8 @@ func oidcRig(t *testing.T) *rig {
 // raw is a request to the console's origin as a browser or an app's server sends it, without the rig's Origin.
 func (r *rig) raw(method, target, body, cookie, bearer string) *httptest.ResponseRecorder {
 	r.t.Helper()
-	req := httptest.NewRequest(method, "https://10.0.0.5:9443"+target, strings.NewReader(body))
-	req.Host = "10.0.0.5:9443"
+	req := httptest.NewRequest(method, "https://10.0.0.5"+target, strings.NewReader(body))
+	req.Host = "10.0.0.5"
 	if body != "" {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}
@@ -127,7 +127,7 @@ func TestTheNodeSignsAnAppInByOpenIDConnect(t *testing.T) {
 		t.Fatalf("%s", w.Body.String())
 	}
 
-	// Signed out, the hand-off goes to the node's page on this origin, in the app's look, and back.
+	// Signed out, the hand-off goes to the node's one page at its address, "to continue to Home", and back.
 	q := url.Values{"client_id": {"home"}, "redirect_uri": {"https://10.0.0.5:8123/auth/oidc/callback"},
 		"response_type": {"code"}, "scope": {"openid"}, "state": {"st"}, "code_challenge": {strings.Repeat("a", 43)},
 		"code_challenge_method": {"S256"}}
@@ -135,8 +135,16 @@ func TestTheNodeSignsAnAppInByOpenIDConnect(t *testing.T) {
 	login := w.Header().Get("Location")
 	w = r.raw("GET", login, "", "", "")
 	want(t, w, http.StatusSeeOther)
-	if loc := w.Header().Get("Location"); !strings.HasPrefix(loc, "/_patai/sign-in/?app=home&next=%2F_patai%2Foidc%2Flogin%3Fid%3D") {
+	loc := w.Header().Get("Location")
+	if !strings.HasPrefix(loc, "/_patai/sign-in/?app=home&next=%2F_patai%2Foidc%2Flogin%3Fid%3D") {
 		t.Fatal(loc)
+	}
+	page, _ := url.Parse(loc)
+	w = r.raw("GET", "/_patai/api/continue?"+page.RawQuery, "", "", "")
+	var cont map[string]any
+	json.Unmarshal(w.Body.Bytes(), &cont)
+	if cont["app"] != "Home" || cont["next"] != page.Query().Get("next") {
+		t.Fatalf("%v", cont)
 	}
 	// prompt=none, signed out: straight back to the app with login_required.
 	q.Set("prompt", "none")
@@ -425,8 +433,8 @@ func TestAnAppsSignOutWithoutAHintAsksFirst(t *testing.T) {
 	}
 	post := func(origin string) *httptest.ResponseRecorder {
 		body := url.Values{"client_id": {"home"}, "post_logout_redirect_uri": {"https://10.0.0.5:8123/"}, "confirm": {"1"}}
-		req := httptest.NewRequest("POST", "https://10.0.0.5:9443/_patai/oidc/end_session", strings.NewReader(body.Encode()))
-		req.Host = "10.0.0.5:9443"
+		req := httptest.NewRequest("POST", "https://10.0.0.5/_patai/oidc/end_session", strings.NewReader(body.Encode()))
+		req.Host = "10.0.0.5"
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		req.Header.Set("Origin", origin)
 		req.AddCookie(&http.Cookie{Name: sessionCookie, Value: owner})
@@ -436,7 +444,7 @@ func TestAnAppsSignOutWithoutAHintAsksFirst(t *testing.T) {
 	}
 	post("https://elsewhere.example")
 	want(t, r.do("GET", "/_patai/api/me", nil, opts{cookie: owner}), 200)
-	w = post("https://10.0.0.5:9443")
+	w = post("https://10.0.0.5")
 	if loc := w.Header().Get("Location"); !strings.HasPrefix(loc, "https://10.0.0.5:8123/") {
 		t.Fatalf("%d %v", w.Code, w.Header())
 	}

@@ -18,8 +18,8 @@ behind them. Two apps can share a service, which runs once. The recipes and mani
 | `key` | For an app that reaches its APIs with a key of its own: the variable its `services` get it as. Its APIs are then its own, reached only through the gateway for apps, and owners' keys can't use them |
 | `secrets` | Secrets the node makes for the app, passed to its `services` by variable, such as its database's password |
 | `ui` | Its own web pages: the `port` the console serves them on, from one of its `service`s, `routes` sending the paths under a prefix to another, such as `/api/` to its server, so a browser sees one origin, and the `cookies` it sets, the only ones it's sent |
-| `people` | How its people sign in: `sign_in: "node"`, the node's account and the proxy's assertion on every request; `page`, its own sign-in page; and the paths `open` to anyone, such as its health check and what its page loads (People, below) |
-| `look` | Its identity on the node's sign-in page on its origin: a `line`, a `mark` (an SVG beside the manifest), and an `accent` and a `background`, each `light` and `dark` as `#rrggbb`. Data only (People, below) |
+| `people` | How its people sign in: `sign_in: "node"`, the node's account and the proxy's assertion on every request, and the paths `open` to anyone, such as its health check (People, below) |
+| `icon` | Its picture on the node's grid: an SVG beside the manifest, with no script, event handler, foreign object, link or `url()`, held by `manifest_test.go`, served as an image with a policy that runs nothing |
 
 `workloads/<service>/manifest.json`:
 
@@ -638,9 +638,8 @@ decides how many, and with Gemma 4 26B and both apps on that's 2 of 64k.
 An app with people signs them in to the node (patai_docs `notes/people.md`). For one whose manifest has `people.sign_in`
 `node`, the console's proxy:
 
-- signs a person in by the node's cookie or a phone's token, sends a page to the app's own sign-in page (`page`) or the
-  node's `/_patai/sign-in/`, and back, and anything else `401 signed-out`, and serves its `page` and `open` paths to
-  anyone;
+- signs a person in by the node's cookie or a phone's token, sends a page to the node's sign-in page at the node's
+  address, and back, and anything else `401 signed-out`, and serves its `open` paths to anyone;
 - refuses someone without the app, "You don't have Chat." and `403 no-app`, and a change carrying the node's cookie from
   another origin, each in the trail;
 - sends each request on with `X-Patai-Person`, a JWT, ES256, for that app (`aud`) and 60 seconds, with the person's id
@@ -648,24 +647,21 @@ An app with people signs them in to the node (patai_docs `notes/people.md`). For
   `phone`'s (`kind`), signed with a key the node makes in
   `/persist/console/people-key.pem`; a browser's own `X-Patai-Person` is taken off;
 - takes off the node's cookie, a phone's token and every cookie the app doesn't name in `ui.cookies`, as a browser sends
-  an app the cookies of every port of its name;
+  an app the cookies of every port of its name, and lets the app set only those (What an app can set, below);
 - closes what's open on a session, a stream, a WebSocket, a download, when it ends or its person loses the app.
 
-**An app's own sign-in page** (patai_docs `notes/app-sign-in.md`, 1) is a page of the app's, in its own look, open to
-anyone. It signs in with the node's API on the app's own origin: `POST /_patai/api/sign-in` with `username` and
-`password`, which the proxy answers itself and which sets the node's cookie for the whole name, so the app's server never
-sees the password or the session. Its errors are the node's codes (`bad-login`, `throttled` with `Retry-After`).
-`must_change_password` in the answer, or in `GET /_patai/api/me` for someone already signed in, means choosing one with
-`POST /_patai/api/password` (`current`, `password`) there too. `next` goes back only to a path on its own origin. The page
-loads nothing from elsewhere and keeps the password in no state, storage or log. An owner's recovery codes are never in
-an answer on an app's origin (`recovery_codes_waiting` says so): Account shows them, once. Use a recovery code and Sign
-in as someone else stay on the node's page, `/_patai/sign-in/?recover=1` and `?switch=1`.
+**Signing in is the node's,** on its one page at the node's own address, the same for every app (patai_docs
+`notes/app-sign-in.md`, decision 13): a signed-out page goes to `https://<name>/_patai/sign-in/?app=<app>&next=<the page>`,
+which says "to continue to" the app's `title` and comes back. An app's own links to `/_patai/sign-in` on its origin,
+with `next` a path there and `switch=1` or `recover=1`, go there too. No app's page or code ever sees a password, and
+an app's origin takes none: sign-in, pair, password and recover answer only at the node's address. There `GET
+/_patai/api/me` and `POST /_patai/api/sign-out` work with the cookie, and the rest of a person's own API with a phone's
+token.
 
-**The node's page in an app's look.** On an app's origin `/_patai/sign-in/` wears the app's `look`: "Sign in to
-Chat", its mark, line and colours, and "Your patai account on <node>.", from `GET /_patai/api/look` and
-`/_patai/look/mark.svg`. It's the node's page and code; the app gives only data, held by `manifest_test.go`: colours as
-`#rrggbb`, a line of 80 characters or fewer, and an SVG with no script, event handler, foreign object, link or `url()`,
-shown as an image and served with a policy that runs nothing. The console's origin has the node's own look.
+**What an app can set.** A browser keeps a cookie for every port of a name, so the proxy passes on only the
+`Set-Cookie` lines for cookies the app names in `ui.cookies`: never the node's `__Host-patai-session`, which would sign
+the person in as someone else at every app, or out. An app's `Clear-Site-Data` is dropped too: it would clear every
+port's cookies, and signing out is the node's.
 
 On the gateway for apps, with the app's key: `GET /keys`, the JSON Web Key Set to check assertions with; `GET /people`,
 those who have the app, and `/people/{id}`, one with `has_app`, or `404` for someone the node doesn't know; and
@@ -678,8 +674,8 @@ An upstream app whose manifest has `people.sign_in` `oidc` signs its people in w
 (patai_docs `notes/app-sign-in.md`, 2), and the proxy passes its requests as they are, taking off only the node's cookie
 and cookies it doesn't name. The provider is the console's (`internal/provider`, `internal/api/oidc.go` on zitadel/oidc):
 
-- **Where:** `/_patai/oidc/` on the console's origin only, never an app's, so the node's password is never typed where
-  the app's own scripts run. The issuer is `https://<name>.local:9443/_patai/oidc`, with discovery under it. An app's
+- **Where:** `/_patai/oidc/` at the node's address only, never an app's origin, so the node's password is never typed
+  where the app's own scripts run. The issuer is `https://<name>.local/_patai/oidc`, with discovery under it. An app's
   containers reach it by a hosts entry for `<name>.local` and trust the node's certificate.
 - **Its client,** `people.oidc`, made when the app is installed: `redirects`, the app's paths, allowed at each of the
   node's names on its own port, or its phone app's own scheme, exactly; `post_logout` the same; `backchannel`, a path of
@@ -687,7 +683,7 @@ and cookies it doesn't name. The provider is the console's (`internal/provider`,
   `patai-workload show` reports to the console by its SHA-256 (`oidc`); `auth`, `basic` or `post`; and `roles`, claims of
   its own by role, such as `{"immich_role": {"owner": "admin", "member": "user"}}`, a `groups` one as a list.
 - **Signing in:** the node's session at the browser's name signs the request in with no page. Signed out, the node's
-  sign-in page in the app's look on 9443, then back. `prompt=none` answers `login_required`; `prompt=login` and `max_age`
+  one sign-in page, "to continue to" the app's title, then back. `prompt=none` answers `login_required`; `prompt=login` and `max_age`
   ask for the password again. Someone without the app gets "You don't have Home." and a refusal in the trail. The code
   flow only; a public client needs PKCE, and PKCE is S256 only.
 - **Tokens:** codes good once for a minute, kept as their SHA-256; access tokens are JWTs for 5 minutes; refresh tokens
@@ -730,9 +726,9 @@ Its services run once if the AI API is on too, but its APIs are its own: owners'
 app's key reaches only these, through the gateway for apps.
 
 - **One origin.** The console serves the pages from `chat-web` and sends `/api/` to `chat-server`, so sign-in cookies
-  are first-party and the event stream and WebSockets pass through. On 8443, and at the unit's address when the owner
-  puts Chat in front (`console.md`, The front page); owners then find the console on 9443, linked from Chat's menu. The server takes the name the console was reached
-  by, which the console has checked, and its port is on loopback.
+  are first-party and the event stream and WebSockets pass through. On 8443; the node's grid at the unit's address links
+  to it, and Chat's menu links back to the node's Account and, for owners, the console. The server takes the name the
+  console was reached by, which the console has checked, and its port is on loopback.
 - **Its people** are the node's (People, above): the proxy signs them in and sends each request on with their
   assertion, and Chat keeps what's theirs by the node's id for them, deleting it when the node says they're removed.
 - **Isolation:** each runs as a user of its own on a read-only image. `chat-server` and `chat-postgres` share the

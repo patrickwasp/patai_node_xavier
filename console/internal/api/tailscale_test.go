@@ -303,7 +303,7 @@ func TestTailscaleIsTheOwnersToTurnOnAndJoin(t *testing.T) {
 	if kicked() {
 		t.Fatal("woke the watch with the certificate in use")
 	}
-	if !r.s.hostAllowed(ts.name+":9443") || r.s.hostAllowed("evil.tail1234.ts.net") {
+	if !r.s.hostAllowed(ts.name+":8443") || r.s.hostAllowed("evil.tail1234.ts.net") {
 		t.Fatal("the console's names")
 	}
 	conf, _ := r.s.TLS.Config().GetConfigForClient(&tls.ClientHelloInfo{})

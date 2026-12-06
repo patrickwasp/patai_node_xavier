@@ -111,6 +111,42 @@
   }
 }
 
+/* The sign-in page in patai's greys (patai_docs design/tokens.json), as Patrick approved it on Chat's page: the canvas
+   behind, the form on surface, and the ink its rings are drawn in (lib/pond.ts reads --canvas and --ink, so they stay
+   hex). Inside it the console's own colours give way to them: ink, not the screen's green. */
+.sign-in {
+  --canvas: #f7f7f7;
+  --surface: #ffffff;
+  --hairline: #e3e3e3;
+  --ink: #1c1c1c;
+  --background: var(--canvas);
+  --foreground: #0a0a0a;
+  --card: var(--surface);
+  --card-foreground: #0a0a0a;
+  --primary: var(--ink);
+  --primary-foreground: #f7f7f7;
+  --muted: #f0f0f0;
+  --muted-foreground: #737373;
+  --border: var(--hairline);
+  --input: var(--hairline);
+  --ring: #a1a1a1;
+}
+
+@media (prefers-color-scheme: dark) {
+  .sign-in {
+    --canvas: #0f0f0f;
+    --surface: #1b1b1b;
+    --hairline: #2e2e2e;
+    --ink: #f0f0f0;
+    --foreground: #fafafa;
+    --card-foreground: #fafafa;
+    --primary-foreground: #1b1b1b;
+    --muted: #262626;
+    --muted-foreground: #a1a1a1;
+    --ring: #737373;
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

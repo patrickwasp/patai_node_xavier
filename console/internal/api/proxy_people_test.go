@@ -125,10 +125,11 @@ func TestTheProxySignsPeopleInToAnApp(t *testing.T) {
 	h, appKey, seen := r.peopleApp(t)
 	owner, _ := r.claim()
 
-	// Signed out: a page goes to the sign-in page and back, anything else is a 401.
+	// Signed out: a page goes to the node's sign-in page, at the node's own address, and back, "to continue to Chat";
+	// anything else is a 401.
 	w := callApp(h, appReq{path: "/c/1?x=2", accept: "text/html"})
 	want(t, w, 303)
-	if loc := w.Header().Get("Location"); loc != "/_patai/sign-in?next=%2Fc%2F1%3Fx%3D2" {
+	if loc := w.Header().Get("Location"); loc != "https://10.0.0.5/_patai/sign-in/?app=chat&next=https%3A%2F%2F10.0.0.5%3A8443%2Fc%2F1%3Fx%3D2" {
 		t.Fatal(loc)
 	}
 	want(t, callApp(h, appReq{path: "/api/v1/chats"}), 401)
@@ -137,12 +138,25 @@ func TestTheProxySignsPeopleInToAnApp(t *testing.T) {
 	if req := <-seen; req.Header.Get(assertionHeader) != "" {
 		t.Fatal("a browser's assertion reached the app")
 	}
-	// The sign-in page is the node's, on the app's own origin.
+	// The app's own links to /_patai/sign-in go there too, and never somewhere else.
 	r.s.UI = mapFS("sign-in/index.html", "<html>sign in")
-	w = callApp(h, appReq{path: "/_patai/sign-in?next=%2F"})
-	want(t, w, 200)
-	if !strings.Contains(w.Body.String(), "sign in") {
-		t.Fatal(w.Body.String())
+	for path, loc := range map[string]string{
+		"/_patai/sign-in?next=%2Fsettings":              "https://10.0.0.5/_patai/sign-in/?app=chat&next=https%3A%2F%2F10.0.0.5%3A8443%2Fsettings",
+		"/_patai/sign-in/?switch=1":                     "https://10.0.0.5/_patai/sign-in/?app=chat&next=https%3A%2F%2F10.0.0.5%3A8443%2F&switch=1",
+		"/_patai/sign-in?next=https%3A%2F%2Fevil.test%2F": "https://10.0.0.5/_patai/sign-in/?app=chat&next=https%3A%2F%2F10.0.0.5%3A8443%2F",
+		"/_patai/sign-in?next=%2F%2Fevil.test%2F":       "https://10.0.0.5/_patai/sign-in/?app=chat&next=https%3A%2F%2F10.0.0.5%3A8443%2F",
+	} {
+		w = callApp(h, appReq{path: path})
+		if w.Code != 303 || w.Header().Get("Location") != loc {
+			t.Fatalf("%s: %d %s", path, w.Code, w.Header().Get("Location"))
+		}
+	}
+	// It isn't served on an app's origin, and neither is anything that takes a password or a code.
+	for _, path := range []string{"/_patai/_next/static/x.js", "/_patai/api/continue?app=chat"} {
+		want(t, callApp(h, appReq{path: path}), 404)
+	}
+	for _, path := range []string{"/_patai/api/sign-in", "/_patai/api/password", "/_patai/api/recover", "/_patai/api/pair"} {
+		want(t, callApp(h, appReq{method: "POST", path: path, origin: "https://10.0.0.5:8443"}), 404)
 	}
 
 	// Signed in: the app gets the person's assertion, its own cookies, and nothing of the node's.
@@ -176,12 +190,12 @@ func TestTheProxySignsPeopleInToAnApp(t *testing.T) {
 	}
 
 	// A change with the cookie from another origin is refused, from its own taken.
-	want(t, callApp(h, appReq{method: "POST", path: "/api/v1/chats", cookie: owner, origin: "https://10.0.0.5:9443"}), 403)
+	want(t, callApp(h, appReq{method: "POST", path: "/api/v1/chats", cookie: owner, origin: "https://10.0.0.5"}), 403)
 	want(t, callApp(h, appReq{method: "POST", path: "/api/v1/chats", cookie: owner, origin: "https://10.0.0.5:8443"}), 200)
 	<-seen
 	// A WebSocket is a GET any page can open with the cookie: held to the same rule.
 	ws := map[string]string{"Connection": "Upgrade", "Upgrade": "websocket"}
-	want(t, callApp(h, appReq{path: "/api/v1/computer/terminal", cookie: owner, origin: "https://10.0.0.5:9443", extra: ws}), 403)
+	want(t, callApp(h, appReq{path: "/api/v1/computer/terminal", cookie: owner, origin: "https://10.0.0.5", extra: ws}), 403)
 }
 
 func TestAPersonWithoutTheAppGetsNothingOfIt(t *testing.T) {
@@ -330,162 +344,101 @@ func TestATokenTheNodeDoesntKnowIsInTheTrail(t *testing.T) {
 	}
 }
 
-// An app with a sign-in page of its own (patai_docs notes/app-sign-in.md, 1): a signed-out page goes there, the page and
-// what it loads are open, and signing in on the app's origin keeps an owner's recovery codes for the console's.
-func TestAnAppsOwnSignInPage(t *testing.T) {
+// The node's sign-in page says which app sent the browser, by its manifest's title, and goes back only to the node's
+// own address or an app's pages at the same name (patai_docs notes/app-sign-in.md, 6).
+func TestTheSignInPageContinuesToTheApp(t *testing.T) {
 	r := newRig(t)
-	_, _, seen := r.peopleApp(t)
+	r.peopleApp(t)
+	cont := func(host, query string) map[string]any {
+		t.Helper()
+		req := httptest.NewRequest("GET", "https://"+host+"/_patai/api/continue?"+query, nil)
+		req.Host = host
+		w := httptest.NewRecorder()
+		r.s.Handler().ServeHTTP(w, req)
+		want(t, w, 200)
+		var out map[string]any
+		json.Unmarshal(w.Body.Bytes(), &out)
+		return out
+	}
+	for query, wanted := range map[string][2]any{
+		"app=chat&next=https%3A%2F%2F10.0.0.5%3A8443%2Fc%2F1":  {"Chat", "https://10.0.0.5:8443/c/1"},
+		"app=chat&next=https%3A%2F%2F10.0.0.5%3A9999%2F":      {nil, "/"},
+		"app=chat&next=https%3A%2F%2Fevil.test%3A8443%2F":     {nil, "/"},
+		"app=chat&next=http%3A%2F%2F10.0.0.5%3A8443%2F":       {nil, "/"},
+		"app=chat&next=https%3A%2F%2Fu%4010.0.0.5%3A8443%2F":  {nil, "/"},
+		"app=ai-api&next=https%3A%2F%2F10.0.0.5%3A8443%2F":    {nil, "https://10.0.0.5:8443/"},
+		"next=%2Fpeople%2F":                                   {nil, "/people/"},
+		"next=%2F%2Fevil.test":                                {nil, "/"},
+		"next=%2F_patai%2Fapi%2Fsign-out":                     {nil, "/"},
+		"app=chat&next=javascript%3Aalert(1)":                 {nil, "/"},
+	} {
+		got := cont("10.0.0.5", query)
+		if got["app"] != wanted[0] || got["next"] != wanted[1] {
+			t.Errorf("%s: %v", query, got)
+		}
+	}
+	if got := cont("[fd00::5]", "app=chat&next=https%3A%2F%2F%5Bfd00%3A%3A5%5D%3A8443%2F"); got["app"] != "Chat" || got["next"] != "https://[fd00::5]:8443/" {
+		t.Errorf("IPv6: %v", got)
+	}
+}
+
+// An app's answer can set only its own cookies: never the node's, which a browser would keep for every app at the name,
+// and never one its manifest doesn't name, and it can't clear the site (patai_docs notes/app-sign-in.md, 6).
+func TestAnAppCantSetTheNodesCookie(t *testing.T) {
+	r := newRig(t)
+	pages := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Add("Set-Cookie", sessionCookie+"=chosen-by-the-app; Path=/; Secure; HttpOnly")
+		w.Header().Add("Set-Cookie", "chat_theme=light; Path=/")
+		w.Header().Add("Set-Cookie", "tracker=1; Path=/")
+		w.Header().Add("Set-Cookie", "not a cookie")
+		w.Header().Set("Clear-Site-Data", `"cookies"`)
+		io.WriteString(w, "chat")
+	})
+	r.chatApp(t, nil, nil, pages, false)
 	path := filepath.Join(r.s.AppsPath, "chat", "manifest.json")
 	data, _ := os.ReadFile(path)
 	var m map[string]any
 	json.Unmarshal(data, &m)
-	m["people"] = map[string]any{"sign_in": "node", "page": "/sign-in", "open": []string{"/api/v1/health", "/_next/static/"}}
+	m["people"] = map[string]any{"sign_in": "node", "open": []string{"/api/v1/health"}}
+	m["ui"] = map[string]any{"port": 8443, "service": "pages", "cookies": []string{"chat_theme"}}
 	data, _ = json.Marshal(m)
 	os.WriteFile(path, data, 0o644)
-	app, err := workloads.ReadApp(r.s.AppsPath, "chat")
-	if err != nil {
-		t.Fatal(err)
-	}
-	h := r.s.AppUI(*app)
-	owner, _ := r.claim()
-
-	w := callApp(h, appReq{path: "/c/1?x=2", accept: "text/html"})
-	want(t, w, 303)
-	if loc := w.Header().Get("Location"); loc != "/sign-in?next=%2Fc%2F1%3Fx%3D2" {
-		t.Fatal(loc)
-	}
-	want(t, callApp(h, appReq{path: "/api/v1/chats"}), 401)
-	for _, open := range []string{"/sign-in?next=%2F", "/_next/static/chunks/app.js"} {
-		want(t, callApp(h, appReq{path: open, accept: "text/html"}), 200)
-		if req := <-seen; req.Header.Get(assertionHeader) != "" {
-			t.Fatal("an open page got an assertion")
-		}
-	}
-	// Not a prefix: the page is one path.
-	want(t, callApp(h, appReq{path: "/sign-in/other", accept: "text/html"}), 303)
-
-	// An owner added on People who first signs in on the app's page: no codes in the answer, which says they wait.
-	w = r.do("POST", "/api/v1/people", map[string]any{"username": "bo", "name": "Bo", "role": "owner", "apps": []string{"chat"},
-		"current_password": password}, opts{cookie: owner})
-	want(t, w, 201)
-	var made struct{ Password string }
-	json.Unmarshal(w.Body.Bytes(), &made)
-	signIn := func(pw string) *httptest.ResponseRecorder {
-		body, _ := json.Marshal(map[string]string{"username": "bo", "password": pw})
-		req := httptest.NewRequest("POST", "https://10.0.0.5:8443/_patai/api/sign-in", strings.NewReader(string(body)))
-		req.Host = "10.0.0.5:8443"
-		req.Header.Set("Origin", "https://10.0.0.5:8443")
-		req.Header.Set("Content-Type", "application/json")
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, req)
-		return w
-	}
-	w = signIn(made.Password)
+	app, _ := workloads.ReadApp(r.s.AppsPath, "chat")
+	w := callApp(r.s.AppUI(*app), appReq{path: "/api/v1/health"})
 	want(t, w, 200)
-	bo := cookieOf(t, w)
-	var answer map[string]any
-	json.Unmarshal(w.Body.Bytes(), &answer)
-	if answer["must_change_password"] != true || answer["recovery_codes"] != nil || answer["recovery_codes_waiting"] != true {
-		t.Fatalf("%v", answer)
+	if got := w.Header().Values("Set-Cookie"); len(got) != 1 || got[0] != "chat_theme=light; Path=/" {
+		t.Fatalf("%q", got)
 	}
-	// Made with a password: their pages go to the app's page, to choose one there.
-	w = callApp(h, appReq{path: "/", cookie: bo, accept: "text/html"})
-	want(t, w, 303)
-	if loc := w.Header().Get("Location"); loc != "/sign-in?next=%2F" {
-		t.Fatal(loc)
+	if w.Header().Get("Clear-Site-Data") != "" {
+		t.Fatal("the app cleared the site")
 	}
-	req := httptest.NewRequest("POST", "https://10.0.0.5:8443/_patai/api/password",
-		strings.NewReader(`{"current":"`+made.Password+`","password":"`+password+`"}`))
-	req.Host = "10.0.0.5:8443"
-	req.Header.Set("Origin", "https://10.0.0.5:8443")
-	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: bo})
-	w = httptest.NewRecorder()
-	h.ServeHTTP(w, req)
-	want(t, w, 204)
-	want(t, callApp(h, appReq{path: "/api/v1/chats", cookie: bo}), 200)
-	<-seen
-
-	// The codes are on the console's origin only, for the owner's browser, once.
-	var me map[string]any
-	w = r.do("GET", "/_patai/api/me", nil, opts{cookie: bo})
-	want(t, w, 200)
-	json.Unmarshal(w.Body.Bytes(), &me)
-	if me["recovery_codes_waiting"] != true {
-		t.Fatalf("%v", me)
-	}
-	codes := httptest.NewRequest("POST", "https://10.0.0.5:8443/_patai/api/recovery-codes", strings.NewReader("{}"))
-	codes.Host = "10.0.0.5:8443"
-	codes.Header.Set("Origin", "https://10.0.0.5:8443")
-	codes.AddCookie(&http.Cookie{Name: sessionCookie, Value: bo})
-	w = httptest.NewRecorder()
-	h.ServeHTTP(w, codes)
-	want(t, w, 403)
-	w = r.do("POST", "/_patai/api/recovery-codes", nil, opts{cookie: bo})
-	want(t, w, 200)
-	var shown struct {
-		RecoveryCodes []string `json:"recovery_codes"`
-	}
-	json.Unmarshal(w.Body.Bytes(), &shown)
-	if len(shown.RecoveryCodes) != recoveryCodes {
-		t.Fatalf("%s", w.Body.String())
-	}
-	want(t, r.do("POST", "/_patai/api/recovery-codes", nil, opts{cookie: bo}), 409)
-	w = r.do("GET", "/_patai/api/me", nil, opts{cookie: bo})
-	json.Unmarshal(w.Body.Bytes(), &me)
-	if me["recovery_codes_waiting"] != false {
-		t.Fatalf("%v", me)
-	}
-	// A member is never given any.
-	r.person(owner, "kim", "member", "chat")
-	kim := cookieOf(t, r.do("POST", "/api/v1/session", map[string]string{"name": "kim", "password": password}, opts{}))
-	want(t, r.do("POST", "/_patai/api/recovery-codes", nil, opts{cookie: kim}), 403)
 }
 
-// The node's sign-in page in an app's look (patai_docs notes/app-sign-in.md, 1): its origin says the app's title, line,
-// colours and mark; the console's says none.
-func TestTheSignInPageWearsTheAppsLook(t *testing.T) {
+// The grid's icons come from the signed release, as pictures that run nothing.
+func TestAnAppsIconForTheGrid(t *testing.T) {
 	r := newRig(t)
 	r.peopleApp(t)
-	dir := filepath.Join(r.s.AppsPath, "chat")
-	data, _ := os.ReadFile(filepath.Join(dir, "manifest.json"))
+	path := filepath.Join(r.s.AppsPath, "chat", "manifest.json")
+	data, _ := os.ReadFile(path)
 	var m map[string]any
 	json.Unmarshal(data, &m)
-	m["look"] = map[string]any{"line": "Yours, on this node.", "mark": "mark.svg",
-		"accent":     map[string]string{"light": "#1c1c1c", "dark": "#f0f0f0"},
-		"background": map[string]string{"light": "#f7f7f7", "dark": "#0f0f0f"}}
+	m["icon"] = "icon.svg"
 	data, _ = json.Marshal(m)
-	os.WriteFile(filepath.Join(dir, "manifest.json"), data, 0o644)
-	os.WriteFile(filepath.Join(dir, "mark.svg"), []byte(`<svg xmlns="http://www.w3.org/2000/svg"></svg>`), 0o644)
-	app, err := workloads.ReadApp(r.s.AppsPath, "chat")
-	if err != nil {
-		t.Fatal(err)
-	}
-	h := r.s.AppUI(*app)
-
-	w := callApp(h, appReq{path: "/_patai/api/look"})
+	os.WriteFile(path, data, 0o644)
+	os.WriteFile(filepath.Join(r.s.AppsPath, "chat", "icon.svg"), []byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`), 0o644)
+	w := r.do("GET", "/_patai/apps/chat/icon.svg", nil, opts{})
 	want(t, w, 200)
-	var got struct {
-		Look struct {
-			Title, Line, Mark  string
-			Accent, Background map[string]string
-		}
+	if w.Header().Get("Content-Type") != "image/svg+xml" || !strings.Contains(w.Header().Get("Content-Security-Policy"), "sandbox") {
+		t.Fatalf("%v", w.Header())
 	}
-	json.Unmarshal(w.Body.Bytes(), &got)
-	if got.Look.Title != app.Title || got.Look.Line != "Yours, on this node." || got.Look.Mark != "/_patai/look/mark.svg" ||
-		got.Look.Accent["dark"] != "#f0f0f0" || got.Look.Background["light"] != "#f7f7f7" {
-		t.Fatalf("%s", w.Body.String())
+	want(t, r.do("GET", "/_patai/apps/ai-api/icon.svg", nil, opts{}), 404)
+	want(t, r.do("GET", "/_patai/apps/..%2Fchat/icon.svg", nil, opts{}), 404)
+	owner, _ := r.claim()
+	w = r.do("GET", "/_patai/api/me", nil, opts{cookie: owner})
+	var me struct{ Apps []appEntry }
+	json.Unmarshal(w.Body.Bytes(), &me)
+	i := slices.IndexFunc(me.Apps, func(a appEntry) bool { return a.Name == "chat" })
+	if i < 0 || me.Apps[i].Icon != "/_patai/apps/chat/icon.svg" || me.Apps[i].Port != "8443" {
+		t.Fatalf("%+v", me.Apps)
 	}
-	w = callApp(h, appReq{path: "/_patai/look/mark.svg"})
-	want(t, w, 200)
-	if w.Header().Get("Content-Type") != "image/svg+xml" || !strings.Contains(w.Header().Get("Content-Security-Policy"), "sandbox") ||
-		!strings.HasPrefix(w.Body.String(), "<svg") {
-		t.Fatalf("%v %s", w.Header(), w.Body.String())
-	}
-	// The console's origin is the node's own look.
-	w = r.do("GET", "/_patai/api/look", nil, opts{})
-	want(t, w, 200)
-	if strings.TrimSpace(w.Body.String()) != `{"look":null}` {
-		t.Fatal(w.Body.String())
-	}
-	want(t, r.do("GET", "/_patai/look/mark.svg", nil, opts{}), 404)
 }

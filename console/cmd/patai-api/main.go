@@ -87,8 +87,6 @@ func main() {
 	dir := env("PATAI_CONSOLE_DIR", "/persist/console")
 	httpsAddr := env("PATAI_HTTPS_ADDR", ":443")
 	httpAddr := env("PATAI_HTTP_ADDR", ":80")
-	// The console's own port, where it always is, and the only one once an app is in front on 443 (front.go).
-	adminAddr := env("PATAI_ADMIN_ADDR", fmt.Sprintf(":%d", api.AdminPort))
 	// The gateway for apps, which patai-firewall lets only containers reach (docs/apps.md, The gateway).
 	appsAddr := env("PATAI_APPS_ADDR", ":18000")
 	screenPath := env("PATAI_SCREEN_FILE", "/run/patai-api/screen.json")
@@ -133,7 +131,6 @@ func main() {
 		}
 	} else {
 		cfg.Store = s
-		cfg.FrontPath = filepath.Join(dir, "front")
 		cfg.OutsidePath = filepath.Join(dir, "outside.json")
 		cfg.TailscalePath = filepath.Join(dir, "tailscale.json")
 		cfg.BackupPath = filepath.Join(dir, "backup.json")
@@ -233,8 +230,8 @@ func main() {
 			go serve(fmt.Sprintf(":%d", app.UI.Port), server.AppUI(app), tlsConfig)
 		}
 	}
-	go serve(adminAddr, server.Handler(), tlsConfig)
-	serve(httpsAddr, server.Front(), tlsConfig)
+	// The node's own address: its grid, sign-in page, Account and console (patai_docs notes/app-sign-in.md, 6).
+	serve(httpsAddr, server.Handler(), tlsConfig)
 }
 
 // publishScreen tells patai-screen what it may show. The file is for root alone, because before a

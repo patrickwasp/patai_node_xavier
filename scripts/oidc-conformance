@@ -65,43 +65,45 @@ wait_for() {
 start_harness() {
   stop patai-oidc-node
   echo "harness: starting the provider as patai-oidc (back-channel: $1)"
+  # The node's address is 443, which the harness, not root, may take in its own network namespace.
   docker run -d --name patai-oidc-node --network "$network" --network-alias patai-oidc --memory 2g -u "$(id -u):$(id -g)" \
+    --sysctl net.ipv4.ip_unprivileged_port_start=443 \
     -v "$here/console:/src:ro" -v "$here/workloads:/workloads:ro" -v "$here/apps:/apps:ro" \
     -v "${GOMODCACHE_HOST:-$HOME/.cache/patai/gomod}:/go/pkg/mod" \
     -e GOCACHE=/tmp/gocache -e CGO_ENABLED=0 -e HOME=/tmp -w /src \
     -e OIDC_HOST=patai-oidc -e OIDC_SUITE=https://localhost.emobix.co.uk:8443 -e OIDC_BACKCHANNEL="$1" \
     -e OIDC_SECRET="$secret" -e OIDC_SECRET2="$secret2" -e OIDC_SECRET3="$secret3" \
     golang:1.26-alpine go test -tags conformance -run TestServeForConformance -timeout 3h -v ./internal/api/ >/dev/null
-  wait_for https://patai-oidc:9443/_patai/oidc/.well-known/openid-configuration
+  wait_for https://patai-oidc/_patai/oidc/.well-known/openid-configuration
 }
 
 wait_for https://localhost.emobix.co.uk:8443/api/runner/available
 
 # Signing in: the harness signs its person in with no page, and the suite's callback finishes.
-signin='{"match": "https://patai-oidc:9443/_patai/oidc/authorize*", "tasks": [
+signin='{"match": "https://patai-oidc/_patai/oidc/authorize*", "tasks": [
   {"task": "Verify Complete", "match": "*/test/*/callback*", "commands": [["wait", "id", "submission_complete", 10]]}]}'
 # Asked for the password again, the harness shows a page first, which the suite photographs, then its button signs in.
-again='{"match": "https://patai-oidc:9443/_patai/oidc/authorize*", "tasks": [
-  {"task": "Sign in again", "optional": true, "match": "https://patai-oidc:9443/_patai/oidc/login*",
+again='{"match": "https://patai-oidc/_patai/oidc/authorize*", "tasks": [
+  {"task": "Sign in again", "optional": true, "match": "https://patai-oidc/_patai/oidc/login*",
    "commands": [["wait", "xpath", "//*", 10, "Sign-in", "update-image-placeholder-optional"], ["click", "class", "login-submit"]]},
   {"task": "Verify Complete", "match": "*/test/*/callback*", "commands": [["wait", "id", "submission_complete", 10]]}]}'
 # A request the node refuses outright shows an error page, which the suite photographs.
 error_page() {
-  printf '{"match": "https://patai-oidc:9443/_patai/oidc/%s*", "tasks": [{"task": "Expect an error page", "match": "https://patai-oidc:9443/_patai/oidc/%s*", "commands": [["wait", "xpath", "//*", 10, "%s", "update-image-placeholder"]]}]}' "$1" "$1" "$2"
+  printf '{"match": "https://patai-oidc/_patai/oidc/%s*", "tasks": [{"task": "Expect an error page", "match": "https://patai-oidc/_patai/oidc/%s*", "commands": [["wait", "xpath", "//*", 10, "%s", "update-image-placeholder"]]}]}' "$1" "$1" "$2"
 }
 # An app's sign-out: with no hint the node asks first; it goes back to the app, or with nowhere to go, the node's page.
-back_to_app='{"match": "https://patai-oidc:9443/_patai/oidc/end_session*", "tasks": [
-  {"task": "Confirm", "optional": true, "match": "https://patai-oidc:9443/_patai/oidc/end_session*", "commands": [["click", "css", "button[autofocus]"]]},
+back_to_app='{"match": "https://patai-oidc/_patai/oidc/end_session*", "tasks": [
+  {"task": "Confirm", "optional": true, "match": "https://patai-oidc/_patai/oidc/end_session*", "commands": [["click", "css", "button[autofocus]"]]},
   {"task": "Verify Complete", "match": "*/test/*/post*"}]}'
-signed_out='{"match": "https://patai-oidc:9443/_patai/oidc/end_session*", "tasks": [
-  {"task": "Confirm", "optional": true, "match": "https://patai-oidc:9443/_patai/oidc/end_session*", "commands": [["click", "css", "button[autofocus]"]]},
-  {"task": "Expect the signed-out page", "match": "https://patai-oidc:9443/_patai/oidc/signed-out*", "commands": [["wait", "xpath", "//*", 10, "Signed out", "update-image-placeholder"]]}]}'
+signed_out='{"match": "https://patai-oidc/_patai/oidc/end_session*", "tasks": [
+  {"task": "Confirm", "optional": true, "match": "https://patai-oidc/_patai/oidc/end_session*", "commands": [["click", "css", "button[autofocus]"]]},
+  {"task": "Expect the signed-out page", "match": "https://patai-oidc/_patai/oidc/signed-out*", "commands": [["wait", "xpath", "//*", 10, "Signed out", "update-image-placeholder"]]}]}'
 
 cat > "$out/config.json" <<EOF
 {
   "alias": "patai",
   "description": "patai node: the console's OpenID provider",
-  "server": {"discoveryUrl": "https://patai-oidc:9443/_patai/oidc/.well-known/openid-configuration"},
+  "server": {"discoveryUrl": "https://patai-oidc/_patai/oidc/.well-known/openid-configuration"},
   "client": {"client_id": "conformance", "client_secret": "$secret"},
   "client2": {"client_id": "conformance2", "client_secret": "$secret2"},
   "client_secret_post": {"client_id": "conformance-post", "client_secret": "$secret3"},

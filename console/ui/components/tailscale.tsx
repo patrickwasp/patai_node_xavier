@@ -14,8 +14,6 @@ import { duration, when } from "@/lib/format"
 import { field, usePoll } from "@/lib/hooks"
 import type { TailscaleStatus } from "@/lib/types"
 
-/** The console's own port, which the tailnet reaches as the LAN does. */
-const CONSOLE_PORT = 9443
 /** How long before the unit's key runs out the card says so. */
 const WARN_DAYS = 30
 /** Tailscale's admin console: its DNS page, where MagicDNS and HTTPS are turned on, and its machines. */
@@ -240,16 +238,9 @@ function Running({ status }: { status: TailscaleStatus }) {
       <dl className="grid gap-1.5">
         {status.tailnet && <Row label="Tailnet">{status.tailnet}</Row>}
         {name && (
-          <Row label="Chat">
+          <Row label="Address">
             <a href={`https://${name}/`} className="font-mono break-all underline underline-offset-4">
               {name}
-            </a>
-          </Row>
-        )}
-        {name && (
-          <Row label="Console">
-            <a href={`https://${name}:${CONSOLE_PORT}/`} className="font-mono break-all underline underline-offset-4">
-              {name}:{CONSOLE_PORT}
             </a>
           </Row>
         )}

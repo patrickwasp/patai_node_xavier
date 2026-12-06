@@ -25,8 +25,9 @@ export const canOperate = isOwner
 /** A member, or an owner who chose not to run the node now: their apps and Account only. */
 export const isPerson = (session: Session & { notNow?: boolean }) => !isOwner(session) || session.notNow === true
 
-/** Everything past the sign-in. A 401 from here sends the visitor to the node's sign-in page. */
-export function SessionProvider({ children }: { children: ReactNode }) {
+/** Everything past the sign-in. A 401 from here sends the visitor to the node's sign-in page. At the grid an owner who
+ * hasn't typed their password lately isn't asked for it: the console is, when they open it. */
+export function SessionProvider({ children, grid = false }: { children: ReactNode; grid?: boolean }) {
   const [session, setSession] = useState<Session | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notNow, setNotNow] = useState(false)
@@ -79,11 +80,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     )
   }
 
-  if (session.role === "owner" && !session.runs_node && !notNow) {
+  if (session.role === "owner" && !session.runs_node && !notNow && !grid) {
     return <RunNode name={session.display_name || session.username} onDone={load} onNotNow={() => setNotNow(true)} />
   }
 
-  return <SessionContext.Provider value={{ ...session, reload: load, notNow }}>{children}</SessionContext.Provider>
+  const asPerson = notNow || (grid && !session.runs_node)
+  return <SessionContext.Provider value={{ ...session, reload: load, notNow: asPerson }}>{children}</SessionContext.Provider>
 }
 
 /** An owner signed in without typing their password lately, as in an app yesterday, types it to run the node. */

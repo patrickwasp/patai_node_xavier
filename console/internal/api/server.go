@@ -54,7 +54,7 @@ type Config struct {
 	// The key the node signs people's assertions to apps with (assertion.go), made the first time one's needed; nil in
 	// recovery mode.
 	PeopleKey *certs.KeyFile
-	// The node's OpenID provider (oidc.go): its key's file, its issuer if not the node's .local name on 9443, and clients
+	// The node's OpenID provider (oidc.go): its key's file, its issuer if not the node's .local name, and clients
 	// a test adds beside those apps' manifests make.
 	OIDCKeyPath     string
 	OIDCIssuer      string
@@ -81,7 +81,6 @@ type Config struct {
 	DataPath      string // the data disk, to see whether a model upload has room
 	ResultsDir    string // update results and rollback reports, for a support bundle
 	ThermalDir    string
-	FrontPath     string // the app the owner put in front (front.go); empty in recovery mode
 	OutsidePath   string // models from services (outside.go); empty in recovery mode
 
 	// Backups (backups.go): what the console keeps of them, empty in recovery mode; where it puts its copy of its
@@ -130,7 +129,6 @@ type Server struct {
 	proxies  proxies
 	imaging  imaging
 	persons  people
-	front    front
 	outside  outside
 	tailnet  tailnetWatch
 	domain   domainWatch
@@ -450,7 +448,8 @@ func (s *Server) guard(next http.Handler) http.Handler {
 	})
 }
 
-// Handler is the console: on AdminPort, and on 443 unless an app is in front (front.go).
+// Handler is the node's own address, https://<name>.local/ on 443: the grid of a person's apps, the one sign-in page,
+// Account and the console, and the AI API at /v1/ (patai_docs notes/app-sign-in.md, 6).
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.healthz)
@@ -546,8 +545,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/v1/clock", s.need("owner", s.setClock))
 	mux.HandleFunc("PUT /api/v1/power-mode", s.need("owner", s.setPowerMode))
 	mux.HandleFunc("POST /api/v1/rename", s.need("owner", s.rename))
-	mux.HandleFunc("GET /api/v1/front", s.need("viewer", s.getFront))
-	mux.HandleFunc("PUT /api/v1/front", s.need("owner", s.putFront))
 	mux.HandleFunc("GET /api/v1/outside", s.need("owner", s.getOutside))
 	mux.HandleFunc("PUT /api/v1/outside/services/{id}", s.need("owner", s.putProvider))
 	mux.HandleFunc("DELETE /api/v1/outside/services/{id}", s.need("owner", s.deleteProvider))
@@ -582,7 +579,7 @@ func (s *Server) Handler() http.Handler {
 	return s.guard(mux)
 }
 
-// static serves the exported UI. A path with no file gets its .html page, then the front page.
+// static serves the exported UI. A path with no file gets its .html page, then the grid.
 func (s *Server) static() http.Handler {
 	files := http.FileServerFS(s.UI)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

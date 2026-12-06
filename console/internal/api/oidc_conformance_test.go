@@ -31,7 +31,7 @@ func TestServeForConformance(t *testing.T) {
 	}
 	r := newRig(t)
 	r.s.Hostname = host // the console serves only its own names
-	r.s.OIDCIssuer = "https://" + host + ":9443/_patai/oidc"
+	r.s.OIDCIssuer = "https://" + host + "/_patai/oidc"
 	r.s.OIDCKeyPath = r.dir + "/oidc-key.pem"
 	for _, c := range []struct{ id, secret, auth string }{{"conformance", os.Getenv("OIDC_SECRET"), ""},
 		{"conformance2", os.Getenv("OIDC_SECRET2"), ""}, {"conformance-post", os.Getenv("OIDC_SECRET3"), "post"}} {
@@ -71,10 +71,10 @@ func TestServeForConformance(t *testing.T) {
 	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: host}, DNSNames: []string{host},
 		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(24 * time.Hour)}
 	der, _ := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
-	srv := &http.Server{Addr: ":9443", Handler: r.s.Handler(),
+	srv := &http.Server{Addr: ":443", Handler: r.s.Handler(),
 		TLSConfig: &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}}}
 	go srv.ListenAndServeTLS("", "")
-	t.Log("serving on :9443 as", r.s.OIDCIssuer)
+	t.Log("serving on :443 as", r.s.OIDCIssuer)
 	deadline := time.Now().Add(2 * time.Hour)
 	for time.Now().Before(deadline) {
 		if _, err := os.Stat(r.dir + "/../done"); err == nil {
