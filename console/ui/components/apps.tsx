@@ -21,6 +21,7 @@ import {
 import { buttonVariants, Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { api, jobFinished, plainError, sendFile } from "@/lib/api"
+import { atPort } from "@/lib/browser"
 import { bytes, capitalise, duration } from "@/lib/format"
 import type { Level } from "@/lib/health"
 import { field, useJob, usePoll } from "@/lib/hooks"
@@ -34,12 +35,11 @@ const RESTING_MS = 10_000
 /** Where to reach an app: its own web pages, on a port of their own at the node's name, or its APIs through the
  * console's gateway, at the node's address. */
 export function address(app: App): { url: string; note: string; open: boolean } | null {
-  const host = window.location.hostname.includes(":") ? `[${window.location.hostname}]` : window.location.hostname
   if (app.ui) {
-    return { url: `https://${host}:${app.ui.port}/`, note: "Each person signs in with their own account.", open: true }
+    return { url: atPort(String(app.ui.port)), note: "Each person signs in with their own account.", open: true }
   }
   if (app.apis.length > 0 && !app.key) {
-    return { url: `https://${host}/v1`, note: "OpenAI-compatible. Programs send an API key as a bearer token.", open: false }
+    return { url: atPort("", "/v1"), note: "OpenAI-compatible. Programs send an API key as a bearer token.", open: false }
   }
   return null
 }

@@ -269,7 +269,7 @@ export type App = {
   services: string[] | null
   /** Set for an app that reaches its APIs with a key of its own, which owners' keys can't use. */
   key?: string
-  /** Its own web pages, on a port of their own, where people sign in with its own accounts. */
+  /** Its own web pages, on a port of their own at the node's name. People sign in at the node's page. */
   ui?: { port: number; service: string }
   on: boolean
   apis_on: string[]

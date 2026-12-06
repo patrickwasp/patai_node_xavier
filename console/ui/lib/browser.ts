@@ -61,3 +61,13 @@ export function takeClaimCode(): string {
   }
   return claimCode
 }
+
+/**
+ * A page at this page's name on another port, "" for the node's own. location.hostname keeps an IPv6 address's
+ * brackets, so URL does the joining.
+ */
+export function atPort(port: string, path = "/"): string {
+  const url = new URL(path, window.location.origin)
+  url.port = port
+  return url.href
+}

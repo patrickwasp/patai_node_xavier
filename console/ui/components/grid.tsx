@@ -5,6 +5,7 @@ import Link from "next/link"
 import { Boxes, CircleUser, Server } from "lucide-react"
 
 import { ErrorNote, Muted, Spinner } from "@/components/common"
+import { atPort } from "@/lib/browser"
 import { useLoad } from "@/lib/hooks"
 import type { AppRef, Me } from "@/lib/types"
 
@@ -14,8 +15,7 @@ import type { AppRef, Me } from "@/lib/types"
 
 /** Where an app's pages are, at the name this page was reached by. */
 export function appURL(app: AppRef): string {
-  const host = window.location.hostname.includes(":") ? `[${window.location.hostname}]` : window.location.hostname
-  return `https://${host}:${app.port}/`
+  return atPort(app.port ?? "")
 }
 
 function Tile({ href, title, children, own }: { href: string; title: string; children: ReactNode; own?: boolean }) {
