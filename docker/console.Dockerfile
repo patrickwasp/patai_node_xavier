@@ -7,7 +7,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm install -g pnpm@12.16.1
 COPY console/ui/ /ui/
 WORKDIR /ui
-RUN pnpm install --frozen-lockfile && pnpm build
+RUN pnpm install --frozen-lockfile && pnpm test && pnpm build
 
 FROM golang:1.26-alpine@sha256:a2012b4a1d1f9f7e9f44e0d39b805a901e856b1dd80b4e6ee4338db547050308
 COPY console/ /src/

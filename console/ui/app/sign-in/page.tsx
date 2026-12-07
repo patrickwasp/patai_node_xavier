@@ -2,10 +2,12 @@
 
 import { type FormEvent, useEffect, useState } from "react"
 
-import { CopyButton, ErrorNote, Field, Muted, Spinner } from "@/components/common"
+import { ErrorNote, Field, Muted, Spinner } from "@/components/common"
+import { CodeList, SavedThem } from "@/components/recovery-codes"
 import { SignInBackdrop } from "@/components/sign-in-backdrop"
 import { Button } from "@/components/ui/button"
 import { Wordmark } from "@/components/wordmark"
+import { afterCodes, afterSignIn, type SignedIn } from "@/lib/sign-in-steps"
 
 // The node's one sign-in page (patai_docs notes/app-sign-in.md, decision 13), at /_patai/sign-in/ on the node's own
 // address, the same for every app, as "Sign in with Google" is: an app sends a signed-out browser here with ?app= and
@@ -14,12 +16,6 @@ import { Wordmark } from "@/components/wordmark"
 // Its look is patai's, as Patrick approved it on Chat's page: the form over Breathe's rings.
 
 type Step = "loading" | "sign-in" | "recover" | "choose" | "codes"
-
-type SignedIn = {
-  person: { name: string; role: string }
-  must_change_password: boolean
-  recovery_codes?: string[]
-}
 
 class Refused extends Error {
   constructor(
@@ -80,6 +76,7 @@ export default function SignInPage() {
   const [error, setError] = useState<string | null>(null)
   const [typed, setTyped] = useState("")
   const [codes, setCodes] = useState<string[]>([])
+  const [then, setThen] = useState<"choose" | "leave">("leave")
   const [sent, setSent] = useState(0)
 
   useEffect(() => {
@@ -116,19 +113,19 @@ export default function SignInPage() {
   }, [])
 
   const leave = () => window.location.replace(next)
+  const go = (where: "choose" | "leave") => (where === "choose" ? setStep("choose") : leave())
 
+  // An owner's codes come before choosing a password (lib/sign-in-steps.ts): the node gives them only now.
   const after = (result: SignedIn, password: string) => {
     setTyped(password)
-    if (result.must_change_password) {
-      setStep("choose")
-      return
-    }
-    if (result.recovery_codes?.length) {
-      setCodes(result.recovery_codes)
+    const where = afterSignIn(result)
+    if (where === "codes") {
+      setCodes(result.recovery_codes ?? [])
+      setThen(afterCodes(result))
       setStep("codes")
       return
     }
-    leave()
+    go(where)
   }
 
   const submit = (action: (form: FormData) => Promise<void>) => async (event: FormEvent<HTMLFormElement>) => {
@@ -147,7 +144,7 @@ export default function SignInPage() {
   const value = (form: FormData, name: string) => String(form.get(name) ?? "")
 
   const title =
-    step === "choose" ? "Choose a password" : step === "codes" ? "Recovery codes" : step === "recover" ? "Use a recovery code" : `Sign in to ${node || "this node"}`
+    step === "choose" ? "Choose a password" : step === "codes" ? "Save your recovery codes" : step === "recover" ? "Use a recovery code" : `Sign in to ${node || "this node"}`
   const link = "text-center text-sm text-muted-foreground underline underline-offset-3"
 
   // The form on patai's surface, over the canvas and its rings (globals.css, .sign-in).
@@ -250,15 +247,8 @@ export default function SignInPage() {
           {step === "codes" && (
             <div className="grid gap-5">
               <Muted>Shown once. Each signs you in once if you forget your password.</Muted>
-              <ul className="grid grid-cols-2 gap-2 font-mono text-sm">
-                {codes.map((code) => (
-                  <li key={code}>{code}</li>
-                ))}
-              </ul>
-              <CopyButton text={codes.join("\n")} label="Copy" />
-              <Button size="lg" onClick={leave} className="rounded-full">
-                Continue
-              </Button>
+              <CodeList codes={codes} name={node || "node"} />
+              <SavedThem onDone={() => go(then)} className="rounded-full" />
             </div>
           )}
         </div>

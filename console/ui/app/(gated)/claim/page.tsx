@@ -2,17 +2,15 @@
 
 import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Download } from "lucide-react"
 
-import { CopyButton, ErrorNote, Field, Muted, Notice, SoloPage, Spinner } from "@/components/common"
+import { ErrorNote, Field, Muted, Notice, SoloPage, Spinner } from "@/components/common"
 import { DiskQuestion, diskTitle, needsAnswer } from "@/components/disk-question"
 import { useIdentity } from "@/components/gate"
+import { CodeList, SavedThem } from "@/components/recovery-codes"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
-import { Checkbox } from "@/components/ui/checkbox"
-import { Label } from "@/components/ui/label"
 import { api, ApiError, FormError } from "@/lib/api"
-import { downloadText, takeClaimCode } from "@/lib/browser"
+import { takeClaimCode } from "@/lib/browser"
 import { field, useSubmit } from "@/lib/hooks"
 import type { DiskStatus } from "@/lib/types"
 
@@ -178,28 +176,6 @@ export default function ClaimPage() {
 }
 
 function RecoveryCodes({ codes, name, onDone }: { codes: string[]; name: string; onDone: () => Promise<void> }) {
-  const [saved, setSaved] = useState(false)
-  const [leaving, setLeaving] = useState(false)
-
-  // A reload here would lose the codes for good.
-  useEffect(() => {
-    if (saved) return
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
-    window.addEventListener("beforeunload", warn)
-    return () => window.removeEventListener("beforeunload", warn)
-  }, [saved])
-
-  const plain = codes.join("\n")
-  const file = [
-    `Recovery codes for ${name}`,
-    "",
-    "Each code works once, to set a new password if you forget yours.",
-    "Keep them somewhere safe. The unit can't show them again.",
-    "",
-    plain,
-    "",
-  ].join("\n")
-
   return (
     <SoloPage name={name} title="Save your recovery codes">
       <Notice level="warn" title="You will never see these again">
@@ -208,41 +184,12 @@ function RecoveryCodes({ codes, name, onDone }: { codes: string[]; name: string;
       </Notice>
 
       <Card>
-        <CardContent className="grid gap-4">
-          <ol className="grid gap-x-6 gap-y-1 font-mono text-sm select-all sm:grid-cols-2">
-            {codes.map((code) => (
-              <li key={code}>{code}</li>
-            ))}
-          </ol>
-          <div className="grid gap-2 sm:grid-cols-2">
-            <CopyButton text={plain} label="Copy codes" />
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => downloadText(`${name}-recovery-codes.txt`, file)}
-            >
-              <Download aria-hidden />
-              Download as a file
-            </Button>
-          </div>
+        <CardContent>
+          <CodeList codes={codes} name={name} />
         </CardContent>
       </Card>
 
-      <Label className="items-center gap-3 rounded-lg border bg-card p-3 leading-snug">
-        <Checkbox checked={saved} onCheckedChange={setSaved} />
-        I&apos;ve saved these
-      </Label>
-
-      <Button
-        size="lg"
-        disabled={!saved || leaving}
-        onClick={async () => {
-          setLeaving(true)
-          await onDone()
-        }}
-      >
-        Continue
-      </Button>
+      <SavedThem onDone={onDone} />
     </SoloPage>
   )
 }

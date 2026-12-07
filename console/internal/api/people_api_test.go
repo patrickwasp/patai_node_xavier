@@ -348,6 +348,37 @@ func u2(link string) url.Values {
 	return u.Query()
 }
 
+// An owner added with a password gets their recovery codes with their first sign-in in a browser, which also says they
+// must choose a password: the sign-in page shows the codes first (ui/lib/sign-in-steps.ts), since the node counts them
+// as given and never sends them again.
+func TestAnOwnerAddedWithAPasswordGetsCodesOnceWithChooseAPassword(t *testing.T) {
+	r := newRig(t)
+	owner, _ := r.claim()
+	w := r.do("POST", "/api/v1/people", map[string]any{"username": "ben", "name": "Ben", "role": "owner", "apps": []string{},
+		"current_password": password}, opts{cookie: owner})
+	want(t, w, 201)
+	var made struct{ Password string }
+	json.Unmarshal(w.Body.Bytes(), &made)
+	type signedIn struct {
+		MustChange bool     `json:"must_change_password"`
+		Codes      []string `json:"recovery_codes"`
+		Left       int      `json:"recovery_codes_left"`
+	}
+	var first, second signedIn
+	w = r.do("POST", "/_patai/api/sign-in", map[string]string{"username": "ben", "password": made.Password}, opts{})
+	want(t, w, 200)
+	json.Unmarshal(w.Body.Bytes(), &first)
+	if !first.MustChange || len(first.Codes) != recoveryCodes || first.Left != recoveryCodes {
+		t.Fatalf("first sign-in: %+v", first)
+	}
+	w = r.do("POST", "/_patai/api/sign-in", map[string]string{"username": "ben", "password": made.Password}, opts{})
+	want(t, w, 200)
+	json.Unmarshal(w.Body.Bytes(), &second)
+	if !second.MustChange || second.Codes != nil || second.Left != recoveryCodes {
+		t.Fatalf("second sign-in: %+v", second)
+	}
+}
+
 // A phone signing an owner in for the first time gets no recovery codes, which its app wouldn't show: the owner's first
 // sign-in in a browser does. A phone signs its person out everywhere else, keeping itself.
 func TestPhonesGetNoRecoveryCodesAndSignOutOthers(t *testing.T) {
