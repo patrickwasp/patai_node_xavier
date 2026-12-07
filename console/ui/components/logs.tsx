@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { api, download, plainError } from "@/lib/api"
 import { useStatus } from "@/lib/hooks"
-import { logSource } from "@/lib/labels"
+import { appTitle, logSource } from "@/lib/labels"
 import type { LogBoot, LogEntry, LogIndex, LogPage } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
@@ -313,7 +313,7 @@ function LogViewer() {
       {output && !stack && <Muted>No app has been turned on, so there&apos;s nothing it printed.</Muted>}
       {output && page?.absent === "disk" && <Muted>The data disk isn&apos;t in use, so no app is.</Muted>}
       {output && page?.absent === "container" && (
-        <Muted>{stack} has no output now: it goes when the app is turned off.</Muted>
+        <Muted>{appTitle(stack ?? "")} has no output now: it goes when the app is turned off.</Muted>
       )}
       {page?.gap && <Notice level="warn">Some lines came and went faster than this page could follow them.</Notice>}
       <ErrorNote>{error}</ErrorNote>

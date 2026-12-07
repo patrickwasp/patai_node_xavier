@@ -67,7 +67,7 @@ export function appState(app: App, info: WorkloadStatus): { text: string; level:
     return { text: "Starting", level: "unknown" }
   }
   if (running.length < app.running.length) {
-    const down = stacks.filter((stack) => !running.includes(stack)).map((stack) => serviceTitle(app, stack.name))
+    const down = stacks.filter((stack) => !running.includes(stack)).map((stack) => serviceTitle(app, stack.name, info.stacks))
     return { text: `Partly running: ${down.join(", ")} not yet`, level: "warn" }
   }
   if (stacks.some((stack) => stack.services.some((service) => service.healthy === false))) {
@@ -76,10 +76,11 @@ export function appState(app: App, info: WorkloadStatus): { text: string; level:
   return { text: "Running and answering", level: "good" }
 }
 
-/** A service by what it does for the app: the API it serves, or its own title. */
-export function serviceTitle(app: App, service: string, stack?: WorkloadStack): string {
+/** A service by what it does for the app: the API it serves, or its own title, from the node's services. Never its
+ * recipe's name: a service another app runs is named as that app names it. */
+export function serviceTitle(app: App, service: string, stacks: WorkloadStack[]): string {
   const api = app.apis.find((item) => item.service === service)
-  return api ? api.title : (stack?.title ?? service)
+  return api ? api.title : (stacks.find((stack) => stack.name === service)?.title ?? service)
 }
 
 /** The status as it was last read, so a page opened from another shows it at once while it asks again. */
@@ -135,7 +136,7 @@ export function AppControls({ app, apps }: { app: App; apps: Apps }) {
     <>
       {downloading && <Downloading fetch={downloading} />}
       {fetch?.step === "failed" && !fetch.adding && (
-        <Notice level="warn" title={`${serviceTitle(app, fetch.stack)} couldn't get ready`}>
+        <Notice level="warn" title={`${serviceTitle(app, fetch.stack, info.stacks)} couldn't get ready`}>
           <p>{capitalise(fetch.detail)}.</p>
           {app.on && <p className="mt-1">The node tries again every 5 minutes.</p>}
         </Notice>
@@ -145,7 +146,7 @@ export function AppControls({ app, apps }: { app: App; apps: Apps }) {
         stacks
           .filter((stack) => stack.data?.record?.state === "failed")
           .map((stack) => (
-            <Notice key={stack.name} level="warn" title={`${serviceTitle(app, stack.name, stack)} couldn't start`}>
+            <Notice key={stack.name} level="warn" title={`${serviceTitle(app, stack.name, info.stacks)} couldn't start`}>
               <p>{stack.data?.record?.error}</p>
               {stack.data?.record?.detail && <p className="mt-1 text-muted-foreground">{stack.data.record.detail}</p>}
             </Notice>
@@ -314,7 +315,7 @@ export function Services({ app, info }: { app: App; info: WorkloadStatus }) {
         const others = info.apps.filter((other) => other.on && other.name !== app.name && other.running.includes(stack.name))
         const note = others.length > 0 ? `Also for ${others.map((other) => other.title).join(", ")}` : undefined
         return stack.services.map((service) => (
-          <ServiceRow key={stack.name + service.name} app={stack.name} title={serviceTitle(app, stack.name, stack)} note={note} service={service} />
+          <ServiceRow key={stack.name + service.name} app={stack.name} title={serviceTitle(app, stack.name, info.stacks)} note={note} service={service} />
         ))
       })}
     </ul>

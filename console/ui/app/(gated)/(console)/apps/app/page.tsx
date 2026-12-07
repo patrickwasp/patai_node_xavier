@@ -28,7 +28,7 @@ function MemoryRow({ app, info }: { app: App; info: WorkloadStatus }) {
     <Row label="Memory">
       {`${gib(total)} of ${gib(memory.budget)} GiB: `}
       {parts
-        .map(([service, mib]) => `${serviceTitle(app, service, stacks.find((stack) => stack.name === service))} ${gib(mib)}`)
+        .map(([service, mib]) => `${serviceTitle(app, service, info.stacks)} ${gib(mib)}`)
         .join(", ")}
     </Row>
   )
@@ -107,7 +107,7 @@ export default function AppPage() {
               <dl className="grid gap-1">
                 <Row label="Version">{app.version}</Row>
                 {stacks.map((stack) => (
-                  <Row key={stack.name} label={`${serviceTitle(app, stack.name, stack)} software`}>
+                  <Row key={stack.name} label={`${serviceTitle(app, stack.name, info.stacks)} software`}>
                     {partState(stack.image)}
                   </Row>
                 ))}
@@ -133,7 +133,7 @@ export default function AppPage() {
             {withModels.map((stack) => (
               <Panel
                 key={stack.name}
-                title={serviceTitle(app, stack.name, stack)}
+                title={serviceTitle(app, stack.name, info.stacks)}
                 action={stack.formats.length > 0 && <AddModel stack={stack} onAdded={reload} />}
               >
                 <Models stack={stack} busy={busy} start={start} />
@@ -158,7 +158,7 @@ export default function AppPage() {
           </TabsPanel>
           <TabsPanel value="settings" className="grid items-start gap-4 md:grid-cols-2">
             {withSettings.map((stack) => (
-              <Panel key={stack.name} title={serviceTitle(app, stack.name, stack)}>
+              <Panel key={stack.name} title={serviceTitle(app, stack.name, info.stacks)}>
                 {stack.settings.length > 0 && <Settings stack={stack} onSaved={reload} />}
                 <Secrets stack={stack} onSaved={reload} />
               </Panel>
