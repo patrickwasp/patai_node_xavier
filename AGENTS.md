@@ -81,9 +81,9 @@ and flashes a node.
 - `/lib` is a symlink: extract anything into `/` with `tar --keep-directory-symlink`, or tar replaces it and the slot
   won't boot.
 - Workload ports are on loopback. From the network a service is reached only through the console's gateway, with a key,
-  and an app's own pages through the console on their own port, such as Chat's 8443, or at the unit's address when the
-  owner puts the app in front; the console is always on 9443 too, and only there then (`docs/console.md`, The front
-  page). Scripts call the console's API on 9443. Containers reach the gateway for
+  and an app's own pages through the console on their own port, such as Chat's 8443. The unit's address,
+  `https://<name>.local/` on 443, is the node's own: the grid, the one sign-in page, Account, the console and its API
+  (`docs/console.md`, The node's address). Containers reach the gateway for
   apps on 18000, with their app's own key, and nothing else does (`docs/apps.md`, The gateway).
 - A container's memory limit doesn't cap CUDA memory: nvmap allocates it outside the cgroup (`docs/apps.md`).
 - The console's services, Docker's daemons, SSH and systemd-resolved keep their memory under pressure

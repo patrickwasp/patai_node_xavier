@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react"
 import QRCode from "qrcode"
-import { ExternalLink, KeyRound, LogOut, MonitorSmartphone, Plus, QrCode, ShieldCheck, Trash2, UserRound, Boxes } from "lucide-react"
+import { KeyRound, LogOut, MonitorSmartphone, Plus, QrCode, ShieldCheck, Trash2, UserRound, Boxes } from "lucide-react"
 
 import { Choice } from "@/components/choice"
 import { CopyButton, ErrorNote, Field, Muted, Panel, Spinner } from "@/components/common"
@@ -22,41 +22,6 @@ import type { AppRef, AuditEntry, Code, Device, Me, Person } from "@/lib/types"
 
 // People on the node (patai_docs notes/people.md): each person's own Account, and an owner's People page. Words are
 // short; how it works is in the docs.
-
-/** Where an app's pages are, at the name this page was reached by. */
-function appURL(app: AppRef): string {
-  const port = app.port === "443" ? "" : `:${app.port}`
-  return `https://${window.location.hostname.includes(":") ? `[${window.location.hostname}]` : window.location.hostname}${port}/`
-}
-
-/** A member's front page: their apps. */
-export function MyApps() {
-  const me = useLoad<Me>("/_patai/api/me")
-  if (me.error) return <ErrorNote>{me.error}</ErrorNote>
-  if (!me.data) return <Loading />
-  const mine = me.data.apps.filter((app) => app.port && (me.data!.person.role === "owner" || me.data!.person.apps.includes(app.name)))
-  return (
-    <Panel title="Your apps">
-      {mine.length === 0 ? (
-        <Muted>None yet. Ask an owner.</Muted>
-      ) : (
-        <ul className="grid gap-2 sm:grid-cols-2">
-          {mine.map((app) => (
-            <li key={app.name}>
-              <a
-                href={appURL(app)}
-                className="flex items-center justify-between rounded-lg border p-4 font-medium hover:bg-muted"
-              >
-                {app.title}
-                <ExternalLink aria-hidden className="size-4 text-muted-foreground" />
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Panel>
-  )
-}
 
 function Loading() {
   return (
@@ -144,8 +109,6 @@ export function Account() {
   const [code, setCode] = useState<Code | null>(null)
   const [codeError, setCodeError] = useState<string | null>(null)
   const [everywhere, setEverywhere] = useState(false)
-  const [codes, setCodes] = useState<string[] | null>(null)
-  const [codesError, setCodesError] = useState<string | null>(null)
 
   const columns = useMemo(
     () =>
@@ -183,46 +146,6 @@ export function Account() {
           </Button>
         </div>
       </Panel>
-
-      {(me.data.recovery_codes_waiting || codes) && (
-        <Panel
-          title="Recovery codes"
-          action={
-            !codes && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={async () => {
-                  setCodesError(null)
-                  try {
-                    setCodes((await api<{ recovery_codes: string[] }>("/_patai/api/recovery-codes", { method: "POST" })).recovery_codes)
-                  } catch (failure) {
-                    setCodesError(plainError(failure))
-                  }
-                }}
-              >
-                <ShieldCheck aria-hidden />
-                Show
-              </Button>
-            )
-          }
-        >
-          <ErrorNote>{codesError}</ErrorNote>
-          <Muted>Shown once. Each signs you in once if you forget your password.</Muted>
-          {codes && (
-            <>
-              <ul className="grid grid-cols-2 gap-2 font-mono text-sm">
-                {codes.map((code) => (
-                  <li key={code}>{code}</li>
-                ))}
-              </ul>
-              <div>
-                <CopyButton text={codes.join("\n")} label="Copy" />
-              </div>
-            </>
-          )}
-        </Panel>
-      )}
 
       <Panel
         title="Connect phone"

@@ -273,8 +273,8 @@ func TestShippedApps(t *testing.T) {
 				t.Errorf("%s: version %q isn't its pages' %s", app.Name, app.Version, app.UI.Service)
 			}
 		}
-		if app.Look != nil {
-			checkLook(t, app)
+		if app.Icon != "" {
+			checkIcon(t, app)
 		}
 		if len(app.ServicesFor(apiNames(app.APIs))) == 0 {
 			t.Errorf("%s: runs nothing", app.Name)
@@ -325,34 +325,21 @@ func TestShippedApps(t *testing.T) {
 	}
 }
 
-// checkLook holds an app's look on the node's sign-in page to data (patai_docs notes/app-sign-in.md, decision 8): an app
-// with people's pages, colours as #rrggbb, one short line, and a mark that's an SVG beside the manifest with nothing in it
-// that runs or reaches out: no script, event handler, foreign object, link or url() to anywhere.
-func checkLook(t *testing.T, app AppManifest) {
+// checkIcon holds an app's icon on the node's grid (patai_docs notes/app-sign-in.md, 6) to a picture: an SVG beside the
+// manifest with nothing in it that runs or reaches out: no script, event handler, foreign object, link or url() to
+// anywhere. The node serves it as an image, with a policy that runs nothing.
+func checkIcon(t *testing.T, app AppManifest) {
 	t.Helper()
-	look := app.Look
-	if app.UI == nil || app.People == nil {
-		t.Errorf("%s: a look is for an app whose people sign in on its pages", app.Name)
+	if app.UI == nil {
+		t.Errorf("%s: an icon is for an app with pages, which the grid opens", app.Name)
 	}
-	hex := regexp.MustCompile(`^#[0-9a-f]{6}$`)
-	for _, colour := range []string{look.Accent.Light, look.Accent.Dark, look.Background.Light, look.Background.Dark} {
-		if !hex.MatchString(colour) {
-			t.Errorf("%s: colour %q isn't #rrggbb", app.Name, colour)
-		}
-	}
-	if len(look.Line) > 80 || strings.ContainsAny(look.Line, "<>\n") {
-		t.Errorf("%s: line %q", app.Name, look.Line)
-	}
-	if look.Mark == "" {
+	if !regexp.MustCompile(`^[a-z0-9-]+\.svg$`).MatchString(app.Icon) {
+		t.Errorf("%s: icon %q isn't an SVG beside the manifest", app.Name, app.Icon)
 		return
 	}
-	if !regexp.MustCompile(`^[a-z0-9-]+\.svg$`).MatchString(look.Mark) {
-		t.Errorf("%s: mark %q isn't an SVG beside the manifest", app.Name, look.Mark)
-		return
-	}
-	data, err := os.ReadFile(filepath.Join(shippedApps, app.Name, look.Mark))
+	data, err := os.ReadFile(filepath.Join(shippedApps, app.Name, app.Icon))
 	if err != nil || len(data) > 64<<10 || !strings.Contains(string(data), "<svg") {
-		t.Errorf("%s: mark %s: %v", app.Name, look.Mark, err)
+		t.Errorf("%s: icon %s: %v", app.Name, app.Icon, err)
 		return
 	}
 	svg := strings.ToLower(string(data))
@@ -362,7 +349,7 @@ func checkLook(t *testing.T, app AppManifest) {
 		regexp.MustCompile(`javascript:`), regexp.MustCompile(`<!entity`), regexp.MustCompile(`<iframe|<embed|<object`),
 	} {
 		if bad.MatchString(svg) {
-			t.Errorf("%s: mark %s has %s", app.Name, look.Mark, bad)
+			t.Errorf("%s: icon %s has %s", app.Name, app.Icon, bad)
 		}
 	}
 }
@@ -402,12 +389,6 @@ func checkOwnKey(t *testing.T, app AppManifest) {
 			if !strings.HasPrefix(open, "/") || strings.HasPrefix(open, "/_patai/") {
 				t.Errorf("%s: open path %q", app.Name, open)
 			}
-		}
-		// Its own sign-in page is a page of its own, open to anyone, which the proxy sends a signed-out page to with
-		// ?next=, so a plain path (patai_docs notes/app-sign-in.md, 1).
-		if p.Page != "" && (!regexp.MustCompile(`^/[a-z0-9][a-z0-9/_-]*$`).MatchString(p.Page) ||
-			strings.HasPrefix(p.Page, "/_patai/") || strings.HasPrefix(p.Page, "/api/")) {
-			t.Errorf("%s: sign-in page %q", app.Name, p.Page)
 		}
 	}
 	if app.UI == nil {

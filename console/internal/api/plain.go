@@ -5,12 +5,10 @@ import (
 	"html"
 	"net"
 	"net/http"
-
-	"patai/console/internal/workloads"
 )
 
 // Plain is port 80. It explains and links, and there's nothing else here: no API and no login, because
-// plain HTTP on a LAN can't protect one. With an app in front, it links to that first, and to the console's port.
+// plain HTTP on a LAN can't protect one. It links to the node's address, where its apps, Account and the console are.
 func (s *Server) Plain() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host := r.Host
@@ -21,17 +19,11 @@ func (s *Server) Plain() http.Handler {
 			http.Error(w, "unknown host", http.StatusMisdirectedRequest)
 			return
 		}
-		link := "https://" + html.EscapeString(host) + "/"
-		admin := fmt.Sprintf("https://%s:%d/", html.EscapeString(host), AdminPort)
-		where := fmt.Sprintf(`<p>This unit's console is at <a href="%[1]s">%[1]s</a>.</p>`, link)
-		if name, ok := s.frontPage(r.Context()); ok {
-			title := name
-			if app, err := workloads.ReadApp(s.AppsPath, name); err == nil && app.Title != "" {
-				title = app.Title
-			}
-			where = fmt.Sprintf(`<p>%[1]s is at <a href="%[2]s">%[2]s</a>.</p>
-<p>The console, for its owner, is at <a href="%[3]s">%[3]s</a>.</p>`, html.EscapeString(title), link, admin)
+		if ip := net.ParseIP(host); ip != nil && ip.To4() == nil {
+			host = "[" + host + "]"
 		}
+		link := "https://" + html.EscapeString(host) + "/"
+		where := fmt.Sprintf(`<p>This node is at <a href="%[1]s">%[1]s</a>.</p>`, link)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		fmt.Fprintf(w, `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <title>%[1]s</title>
