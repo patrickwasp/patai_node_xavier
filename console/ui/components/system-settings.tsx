@@ -7,7 +7,6 @@ import { CurrentPassword, FormDialog } from "@/components/form-dialog"
 import { useIdentity } from "@/components/gate"
 import { Picker } from "@/components/picker"
 import { RestartButton } from "@/components/restart"
-import { canOperate, isOwner, useSession } from "@/components/session"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -73,7 +72,6 @@ function useNow(): number {
 }
 
 export function ClockPanel() {
-  const session = useSession()
   const [clock, setClock] = useState<ClockStatus | null>(null)
   // How far the unit's clock is from this browser's, measured from the middle of the request.
   const [offset, setOffset] = useState(0)
@@ -123,12 +121,10 @@ export function ClockPanel() {
             </Notice>
           )}
           {unkept && <Notice level="warn">The node&apos;s clock is set, but {unkept}, so a power cut may lose it.</Notice>}
-          {clock.synced ? null : isOwner(session) ? (
+          {!clock.synced && (
             <Button variant="outline" onClick={() => setAsking(true)}>
               Set it to this browser&apos;s time
             </Button>
-          ) : (
-            <Muted>No time server answers. An owner can set it.</Muted>
           )}
         </>
       )}
@@ -193,7 +189,6 @@ export function PowerPanel({
   onShutdown: () => void
   shutdownError: string | null
 }) {
-  const session = useSession()
   const [status, setStatus] = useState<PowerStatus | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [asking, setAsking] = useState(false)
@@ -225,27 +220,23 @@ export function PowerPanel({
         </dl>
       )}
       {current && <Muted>{modeHint(current)}</Muted>}
-      {canOperate(session) ? (
-        <div className="flex flex-wrap gap-2">
-          <RestartButton label="Restart" title="Restart the node?" onConfirm={onRestart}>
-            Apps stop, and the console is away for about a minute.
-          </RestartButton>
-          <ShutdownButton onConfirm={onShutdown} />
-          {isOwner(session) && status && (
-            <Button
-              variant="outline"
-              onClick={() => {
-                setChosen(String(status.current ?? status.default ?? ""))
-                setAsking(true)
-              }}
-            >
-              Change power mode
-            </Button>
-          )}
-        </div>
-      ) : (
-        <Muted>Your role can&apos;t restart or shut down the node.</Muted>
-      )}
+      <div className="flex flex-wrap gap-2">
+        <RestartButton label="Restart" title="Restart the node?" onConfirm={onRestart}>
+          Apps stop, and the console is away for about a minute.
+        </RestartButton>
+        <ShutdownButton onConfirm={onShutdown} />
+        {status && (
+          <Button
+            variant="outline"
+            onClick={() => {
+              setChosen(String(status.current ?? status.default ?? ""))
+              setAsking(true)
+            }}
+          >
+            Change power mode
+          </Button>
+        )}
+      </div>
       <FormDialog
         open={asking}
         onOpenChange={setAsking}

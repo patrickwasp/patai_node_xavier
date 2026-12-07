@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState } from "react"
 
 import { ErrorNote, Field, Muted, Notice, Panel, Row } from "@/components/common"
 import { CurrentPassword, FormDialog } from "@/components/form-dialog"
-import { isOwner, useSession } from "@/components/session"
 import { Button } from "@/components/ui/button"
 import { api, FormError, plainError } from "@/lib/api"
 import { capitalise, duration, when } from "@/lib/format"
@@ -49,7 +48,6 @@ function Details({ owner }: { owner: OwnerCertificate }) {
 }
 
 export function CertificatePanel() {
-  const session = useSession()
   const [status, setStatus] = useState<CertificateStatus | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
@@ -89,7 +87,7 @@ export function CertificatePanel() {
           <Muted>The node&apos;s addresses and its .local name keep its own certificate, whose fingerprint is on its screen.</Muted>
         </>
       )}
-      {status && isOwner(session) && status.available && (
+      {status && status.available && (
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => setAdding(true)}>
             {owner ? "Replace it" : "Add a certificate"}

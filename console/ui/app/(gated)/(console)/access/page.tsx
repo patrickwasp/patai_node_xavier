@@ -1,21 +1,20 @@
 "use client"
 
-import { useMemo, useRef, useState } from "react"
-import { KeyRound, Plus, Trash2 } from "lucide-react"
+import { useMemo, useState } from "react"
+import { Plus, Trash2 } from "lucide-react"
 
 import { Choice } from "@/components/choice"
-import { CopyButton, ErrorNote, Field, Muted, Notice, PageTitle, Panel } from "@/components/common"
+import { CopyButton, ErrorNote, Field, Muted, PageTitle, Panel } from "@/components/common"
 import { ActionsHeader, columnsOf, DataTable, RowActions } from "@/components/data-table"
 import { CurrentPassword, FormDialog } from "@/components/form-dialog"
-import { isOwner, useSession } from "@/components/session"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { api, FormError } from "@/lib/api"
 import { when } from "@/lib/format"
-import { field, useLoad, useSubmit } from "@/lib/hooks"
-import { roleLabel, ROLES, SCOPES } from "@/lib/labels"
+import { field, useLoad } from "@/lib/hooks"
+import { roleLabel, SCOPES } from "@/lib/labels"
 import type { SshKey, Token } from "@/lib/types"
 
 const tokenColumns = columnsOf<Token>()

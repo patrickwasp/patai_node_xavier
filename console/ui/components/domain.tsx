@@ -4,7 +4,6 @@ import { useCallback, useId, useState } from "react"
 
 import { ErrorNote, Field, Muted, Notice, Row, Spinner } from "@/components/common"
 import { CurrentPassword, FormDialog } from "@/components/form-dialog"
-import { isOwner, useSession } from "@/components/session"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
@@ -18,7 +17,7 @@ const SELECT =
   "h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
 
 /** The owner's domain, for the Status page's banner as well as the card. */
-export function useDomain(enabled: boolean) {
+export function useDomain() {
   const [status, setStatus] = useState<DomainStatus | null>(null)
   const [error, setError] = useState<string | null>(null)
   const load = useCallback(async () => {
@@ -29,7 +28,7 @@ export function useDomain(enabled: boolean) {
       setError(plainError(failure))
     }
   }, [])
-  usePoll(enabled ? load : async () => {}, status?.state === "getting" ? 5_000 : 60_000)
+  usePoll(load, status?.state === "getting" ? 5_000 : 60_000)
   return { status, setStatus, error }
 }
 
@@ -38,11 +37,9 @@ export function useDomain(enabled: boolean) {
  * Let's Encrypt by DNS-01 with the owner's DNS credentials, and renews itself. Under More, below Tailscale.
  */
 export function DomainSection() {
-  const session = useSession()
-  const owner = isOwner(session)
-  const { status, setStatus, error } = useDomain(owner)
+  const { status, setStatus, error } = useDomain()
   const [dialog, setDialog] = useState<"set" | "remove" | null>(null)
-  if (!owner || (status && !status.available)) return null
+  if (status && !status.available) return null
   const set = status && status.state !== "off"
 
   return (
@@ -242,8 +239,7 @@ function SetDialog({
 
 /** On the Status page, only when the domain's certificate needs the owner. */
 export function DomainBanner() {
-  const session = useSession()
-  const { status } = useDomain(isOwner(session))
+  const { status } = useDomain()
   if (!status?.warn) return null
   return (
     <Notice level="bad" title={`The certificate for ${status.name} isn't renewing`}>

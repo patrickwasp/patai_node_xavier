@@ -46,7 +46,7 @@ function keepTab(tab: string) {
  * its services' settings. It's /apps/app/?name=<app>&tab=<tab>. */
 export default function AppPage() {
   const apps = useApps()
-  const { info, infoError, error, job, busy, start, operate, owner, reload } = apps
+  const { info, infoError, error, job, busy, start, reload } = apps
   // From the address once the page is in the browser: it's built ahead, for every app.
   const [name, setName] = useState<string | null>(null)
   const [tab, setTab] = useState("overview")
@@ -64,8 +64,8 @@ export default function AppPage() {
     ? [
         { value: "overview", title: "Overview" },
         ...(withModels.length > 0 ? [{ value: "models", title: "Models" }] : []),
-        ...(app.apis.length > 0 && !app.key && owner ? [{ value: "keys", title: "Keys" }] : []),
-        ...(app.apis.length > 0 && operate ? [{ value: "usage", title: "Usage" }] : []),
+        ...(app.apis.length > 0 && !app.key ? [{ value: "keys", title: "Keys" }] : []),
+        ...(app.apis.length > 0 ? [{ value: "usage", title: "Usage" }] : []),
         ...(withSettings.length > 0 ? [{ value: "settings", title: "Settings" }] : []),
       ]
     : []
@@ -134,9 +134,9 @@ export default function AppPage() {
               <Panel
                 key={stack.name}
                 title={serviceTitle(app, stack.name, stack)}
-                action={owner && stack.formats.length > 0 && <AddModel stack={stack} onAdded={reload} />}
+                action={stack.formats.length > 0 && <AddModel stack={stack} onAdded={reload} />}
               >
-                <Models stack={stack} operate={operate} busy={busy} start={start} />
+                <Models stack={stack} busy={busy} start={start} />
                 {job?.kind.startsWith("model-") && job.target.startsWith(`${stack.name}/`) && job.state === "failed" && (
                   <JobResult job={job} />
                 )}
@@ -159,8 +159,8 @@ export default function AppPage() {
           <TabsPanel value="settings" className="grid items-start gap-4 md:grid-cols-2">
             {withSettings.map((stack) => (
               <Panel key={stack.name} title={serviceTitle(app, stack.name, stack)}>
-                {stack.settings.length > 0 && <Settings stack={stack} operate={operate} onSaved={reload} />}
-                <Secrets stack={stack} owner={owner} onSaved={reload} />
+                {stack.settings.length > 0 && <Settings stack={stack} onSaved={reload} />}
+                <Secrets stack={stack} onSaved={reload} />
               </Panel>
             ))}
           </TabsPanel>

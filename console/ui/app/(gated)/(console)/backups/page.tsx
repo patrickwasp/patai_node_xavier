@@ -8,7 +8,6 @@ import { CopyButton, ErrorNote, Field, Muted, Notice, PageTitle, Panel, Progress
 import { ActionsHeader, columnsOf, DataTable, RowActions } from "@/components/data-table"
 import { CurrentPassword, FormDialog } from "@/components/form-dialog"
 import { useIdentity } from "@/components/gate"
-import { isOwner, useSession } from "@/components/session"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -111,7 +110,6 @@ function browserZone(): string {
 }
 
 export default function BackupsPage() {
-  const session = useSession()
   const [state, setState] = useState<Backups | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [restoring, setRestoring] = useState<Job | null>(null)
@@ -127,14 +125,6 @@ export default function BackupsPage() {
   }
   usePoll(load, state?.running ? 2_000 : 15_000)
 
-  if (!isOwner(session)) {
-    return (
-      <>
-        <PageTitle>Backups</PageTitle>
-        <Muted>Only an owner manages backups.</Muted>
-      </>
-    )
-  }
   if (restoring) return <Restoring job={restoring} />
 
   const ready = Boolean(state?.key && state?.destination)

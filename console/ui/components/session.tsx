@@ -21,7 +21,6 @@ export function useSession(): SessionValue {
 
 /** An owner running the node: their password typed in the last 12 hours. */
 export const isOwner = (session: Session) => session.role === "owner" && session.runs_node
-export const canOperate = isOwner
 /** A member, or an owner who chose not to run the node now: their apps and Account only. */
 export const isPerson = (session: Session & { notNow?: boolean }) => !isOwner(session) || session.notNow === true
 

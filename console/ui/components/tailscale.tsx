@@ -6,7 +6,6 @@ import { useCallback, useEffect, useState } from "react"
 import { ErrorNote, Field, Muted, Notice, Panel, Row, Spinner } from "@/components/common"
 import { DomainSection } from "@/components/domain"
 import { CurrentPassword, FormDialog } from "@/components/form-dialog"
-import { isOwner, useSession } from "@/components/session"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { api, plainError } from "@/lib/api"
@@ -27,11 +26,9 @@ type Dialog = "on" | "login" | "settings" | "logout" | "off" | null
  * step shows only while it's missing, and the certificate is used as soon as the tailnet can give one.
  */
 export function TailscalePanel() {
-  const session = useSession()
   const [status, setStatus] = useState<TailscaleStatus | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [dialog, setDialog] = useState<Dialog>(null)
-  const owner = isOwner(session)
   const load = useCallback(async () => {
     try {
       setStatus(await api<TailscaleStatus>("/api/v1/tailscale"))
@@ -45,9 +42,8 @@ export function TailscalePanel() {
   const waiting = !!status && ["starting", "NeedsLogin", "NeedsMachineAuth", "Starting", "NoState"].includes(status.state)
   const waitingForCertificate =
     !!status && status.state === "Running" && status.certificate.on && !status.certificate.in_use
-  usePoll(owner ? load : async () => {}, waiting ? 3_000 : waitingForCertificate ? 5_000 : 30_000)
+  usePoll(load, waiting ? 3_000 : waitingForCertificate ? 5_000 : 30_000)
 
-  if (!owner) return null
   // A release without Tailscale still has the owner's own domain.
   if (status && !status.available)
     return (

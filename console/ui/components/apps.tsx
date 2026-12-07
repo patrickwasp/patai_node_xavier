@@ -6,7 +6,6 @@ import Link from "next/link"
 import { Choice } from "@/components/choice"
 import { CopyButton, Field, Muted, Notice, ProgressBar, Row, Spinner, tones } from "@/components/common"
 import { FormDialog } from "@/components/form-dialog"
-import { canOperate, isOwner, useSession } from "@/components/session"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -88,7 +87,6 @@ let lastInfo: WorkloadStatus | null = null
 
 /** The apps and how they're doing, kept fresh, with the jobs that start and stop them. */
 export function useApps() {
-  const session = useSession()
   const [info, setInfo] = useState<WorkloadStatus | null>(lastInfo)
   const [infoError, setInfoError] = useState<string | null>(null)
   const reload = useCallback(async () => {
@@ -117,14 +115,14 @@ export function useApps() {
       .catch(() => {})
   }, [follow])
 
-  return { info, infoError, reload, job, busy, error, start, operate: canOperate(session), owner: isOwner(session) }
+  return { info, infoError, reload, job, busy, error, start }
 }
 
 export type Apps = ReturnType<typeof useApps>
 
 /** Turn on and off, and what's in the way: a download or a failure. */
 export function AppControls({ app, apps }: { app: App; apps: Apps }) {
-  const { info, job, busy, start, operate } = apps
+  const { info, job, busy, start } = apps
   if (!info) return null
   const stacks = stacksOf(app, info)
   const fetch = info.fetch && app.running.includes(info.fetch.stack) ? info.fetch : null
@@ -152,31 +150,29 @@ export function AppControls({ app, apps }: { app: App; apps: Apps }) {
               {stack.data?.record?.detail && <p className="mt-1 text-muted-foreground">{stack.data.record.detail}</p>}
             </Notice>
           ))}
-      {operate && (
-        <div className="grid gap-1.5">
-          {app.on ? (
-            <Button variant="outline" disabled={busy} onClick={() => start(`${base}/stop`)}>
-              Turn off
-            </Button>
-          ) : account ? (
-            <OwnerAccount app={app} stack={account} disabled={busy || !ready} onDone={() => start(`${base}/start`)} />
-          ) : (
-            <Button disabled={busy || !ready} onClick={() => start(`${base}/start`)}>
-              Turn on
-            </Button>
-          )}
-          {!app.on && downloading && (
-            <Button variant="outline" disabled={busy} onClick={() => start(`${base}/fetch/cancel`)}>
-              Stop downloading
-            </Button>
-          )}
-          {!app.on && !downloading && missing && (
-            <Button variant="outline" disabled={busy || !ready} onClick={() => start(`${base}/fetch`)}>
-              Download only
-            </Button>
-          )}
-        </div>
-      )}
+      <div className="grid gap-1.5">
+        {app.on ? (
+          <Button variant="outline" disabled={busy} onClick={() => start(`${base}/stop`)}>
+            Turn off
+          </Button>
+        ) : account ? (
+          <OwnerAccount app={app} stack={account} disabled={busy || !ready} onDone={() => start(`${base}/start`)} />
+        ) : (
+          <Button disabled={busy || !ready} onClick={() => start(`${base}/start`)}>
+            Turn on
+          </Button>
+        )}
+        {!app.on && downloading && (
+          <Button variant="outline" disabled={busy} onClick={() => start(`${base}/fetch/cancel`)}>
+            Stop downloading
+          </Button>
+        )}
+        {!app.on && !downloading && missing && (
+          <Button variant="outline" disabled={busy || !ready} onClick={() => start(`${base}/fetch`)}>
+            Download only
+          </Button>
+        )}
+      </div>
       {job?.target === app.name && (job.kind.includes("fetch") ? job.state === "failed" : true) && <JobResult job={job} />}
     </>
   )
@@ -263,7 +259,7 @@ export function Reach({ app }: { app: App }) {
 
 /** An app's APIs, each on or off, with the model it runs and how its service is doing. */
 export function APIs({ app, apps }: { app: App; apps: Apps }) {
-  const { info, busy, start, operate, job } = apps
+  const { info, busy, start, job } = apps
   if (!info) return null
   return (
     <ul className="grid divide-y">
@@ -293,7 +289,7 @@ export function APIs({ app, apps }: { app: App; apps: Apps }) {
               <span className="text-xs wrap-anywhere text-muted-foreground">{words.join(" · ")}</span>
               {item.about && <span className="text-xs text-muted-foreground">{item.about}</span>}
             </div>
-            {operate && !item.always && (
+            {!item.always && (
               <Button size="sm" variant="outline" className="shrink-0" disabled={busy} onClick={() => void start(`${path}/${on ? "off" : "on"}`)}>
                 {on ? "Turn off" : "Turn on"}
               </Button>
@@ -393,12 +389,10 @@ function modelState(model: WorkloadModel): string {
 /** An app's models, each to use, download or remove. Adding one is AddModel, beside it. */
 export function Models({
   stack,
-  operate,
   busy,
   start,
 }: {
   stack: WorkloadStack
-  operate: boolean
   busy: boolean
   start: (path: string) => Promise<void>
 }) {
@@ -422,7 +416,7 @@ export function Models({
               </span>
               <span className="text-xs wrap-anywhere text-muted-foreground">{words.filter(Boolean).join(" · ")}</span>
             </div>
-            {operate && !model.in_use && (
+            {!model.in_use && (
               <div className="flex shrink-0 gap-1.5">
                 {stack.one_model && (
                   <Button size="sm" variant="outline" disabled={busy} onClick={() => void start(`${path}/use`)}>

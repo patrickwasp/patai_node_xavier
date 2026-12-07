@@ -6,7 +6,6 @@ import { Download, Pause, Play } from "lucide-react"
 import { AuditLog } from "@/components/audit"
 import { ErrorNote, Muted, Notice, PageTitle, Panel, Spinner } from "@/components/common"
 import { useIdentity } from "@/components/gate"
-import { isOwner, useSession } from "@/components/session"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
@@ -25,39 +24,28 @@ const KEEP = 5000
 type View = "unit" | "audit"
 
 export function LogsView({ initial }: { initial: View }) {
-  const session = useSession()
-  const [view, setView] = useState<View>(isOwner(session) ? initial : "unit")
-  if (session.role !== "operator" && session.role !== "owner") {
-    return (
-      <>
-        <PageTitle>Logs</PageTitle>
-        <Muted>Only an operator or an owner can see these.</Muted>
-      </>
-    )
-  }
+  const [view, setView] = useState<View>(initial)
   return (
     <>
       <PageTitle hint="What the node has written about itself, and who did what on it.">Logs</PageTitle>
-      {isOwner(session) && (
-        <div className="flex gap-1 rounded-lg border p-1 sm:w-fit" role="group" aria-label="Which log">
-          {(["unit", "audit"] as const).map((each) => (
-            <Button
-              key={each}
-              variant={view === each ? "secondary" : "ghost"}
-              size="sm"
-              className="flex-1 sm:flex-none"
-              aria-pressed={view === each}
-              onClick={() => setView(each)}
-            >
-              {each === "unit" ? "The node's logs" : "Audit"}
-            </Button>
-          ))}
-        </div>
-      )}
+      <div className="flex gap-1 rounded-lg border p-1 sm:w-fit" role="group" aria-label="Which log">
+        {(["unit", "audit"] as const).map((each) => (
+          <Button
+            key={each}
+            variant={view === each ? "secondary" : "ghost"}
+            size="sm"
+            className="flex-1 sm:flex-none"
+            aria-pressed={view === each}
+            onClick={() => setView(each)}
+          >
+            {each === "unit" ? "The node's logs" : "Audit"}
+          </Button>
+        ))}
+      </div>
       {view === "unit" ? (
         <>
           <LogViewer />
-          {isOwner(session) && <SupportBundle />}
+          <SupportBundle />
         </>
       ) : (
         <AuditLog />

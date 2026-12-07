@@ -102,7 +102,7 @@ function Control({
 
 /** A service's settings for the model it runs. Saving a change the service reads restarts it; one only the console
  * uses doesn't. */
-export function Settings({ stack, operate, onSaved }: { stack: WorkloadStack; operate: boolean; onSaved: () => void }) {
+export function Settings({ stack, onSaved }: { stack: WorkloadStack; onSaved: () => void }) {
   const values = stack.values
   const [draft, setDraft] = useState<Record<string, SettingValue>>({})
   const [busy, setBusy] = useState(false)
@@ -144,7 +144,7 @@ export function Settings({ stack, operate, onSaved }: { stack: WorkloadStack; op
                 setting={setting}
                 value={value}
                 limit={values.limits[setting.name]}
-                disabled={!operate || busy}
+                disabled={busy}
                 onChange={(next) => setDraft((was) => ({ ...was, [setting.name]: next }))}
               />
               <p className="text-xs text-muted-foreground">
@@ -155,35 +155,33 @@ export function Settings({ stack, operate, onSaved }: { stack: WorkloadStack; op
         })}
       </ul>
       <ErrorNote>{error}</ErrorNote>
-      {operate && (
-        <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" disabled={busy || Object.keys(draft).length === 0} onClick={() => void save(asked)}>
-            {busy ? "Saving…" : "Save"}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" disabled={busy || Object.keys(draft).length === 0} onClick={() => void save(asked)}>
+          {busy ? "Saving…" : "Save"}
+        </Button>
+        {Object.keys(draft).length > 0 && (
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => setDraft({})}>
+            Undo
           </Button>
-          {Object.keys(draft).length > 0 && (
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => setDraft({})}>
-              Undo
-            </Button>
-          )}
-          {values.changed.length > 0 && Object.keys(draft).length === 0 && (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={busy}
-              onClick={() => void save(Object.fromEntries(values.changed.map((name) => [name, null])))}
-            >
-              Reset to defaults
-            </Button>
-          )}
-          {restarts && <span className="text-xs text-muted-foreground">Saving restarts it.</span>}
-        </div>
-      )}
+        )}
+        {values.changed.length > 0 && Object.keys(draft).length === 0 && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={() => void save(Object.fromEntries(values.changed.map((name) => [name, null])))}
+          >
+            Reset to defaults
+          </Button>
+        )}
+        {restarts && <span className="text-xs text-muted-foreground">Saving restarts it.</span>}
+      </div>
     </div>
   )
 }
 
 /** An owner's secrets for a service, such as a search provider's key. Each is set or replaced, never shown. */
-export function Secrets({ stack, owner, onSaved }: { stack: WorkloadStack; owner: boolean; onSaved: () => void }) {
+export function Secrets({ stack, onSaved }: { stack: WorkloadStack; onSaved: () => void }) {
   const [editing, setEditing] = useState<string | null>(null)
   const [value, setValue] = useState("")
   const [busy, setBusy] = useState(false)
@@ -218,7 +216,7 @@ export function Secrets({ stack, owner, onSaved }: { stack: WorkloadStack; owner
               <span className="text-sm">
                 {secret.title}: <span className="text-muted-foreground">{secret.set ? "Set" : "Not set"}</span>
               </span>
-              {owner && editing !== secret.name && (
+              {editing !== secret.name && (
                 <div className="flex gap-1.5">
                   <Button size="sm" variant="outline" disabled={busy} onClick={() => setEditing(secret.name)}>
                     {secret.set ? "Replace" : "Set"}

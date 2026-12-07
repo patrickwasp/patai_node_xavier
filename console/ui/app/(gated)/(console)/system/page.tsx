@@ -11,7 +11,6 @@ import { CurrentPassword, FormDialog } from "@/components/form-dialog"
 import { useIdentity } from "@/components/gate"
 import { NetworkPorts } from "@/components/network"
 import { Restarting, useRestart } from "@/components/restart"
-import { isOwner, useSession } from "@/components/session"
 import { ClockPanel, PowerPanel, RenameButton, Renaming, ShuttingDown, useShutdown } from "@/components/system-settings"
 import { TailscalePanel } from "@/components/tailscale"
 import { Button } from "@/components/ui/button"
@@ -22,7 +21,6 @@ import { actorLabel, jobState, jobTitle } from "@/lib/labels"
 import type { DiskStatus, Job } from "@/lib/types"
 
 export default function SystemPage() {
-  const session = useSession()
   const { identity } = useIdentity()
   const restart = useRestart()
   const shutdown = useShutdown()
@@ -47,14 +45,12 @@ export default function SystemPage() {
         <Panel
           title="This node"
           action={
-            isOwner(session) && (
-              <RenameButton
-                onRenamed={(name, job) => {
-                  setRenamingTo(name)
-                  void restart.follow(job)
-                }}
-              />
-            )
+            <RenameButton
+              onRenamed={(name, job) => {
+                setRenamingTo(name)
+                void restart.follow(job)
+              }}
+            />
           }
         >
           <dl className="grid gap-1.5">
@@ -80,7 +76,7 @@ export default function SystemPage() {
         <NetworkPorts />
         <TailscalePanel />
         <DataDisk />
-        {isOwner(session) && <FactoryReset onStarted={setClaimCode} />}
+        <FactoryReset onStarted={setClaimCode} />
       </div>
       <RecentJobs />
     </>
@@ -94,15 +90,13 @@ const DISK_NOTES: Partial<Record<DiskStatus["state"], string>> = {
 }
 
 function DataDisk() {
-  const session = useSession()
   const disk = useLoad<DiskStatus>("/api/v1/disk")
   const status = disk.data
   return (
     <Panel id="disk" title={status && needsAnswer(status) ? diskTitle(status) : "Data disk"}>
       <ErrorNote>{disk.error}</ErrorNote>
       {status && !needsAnswer(status) && <Muted>{DISK_NOTES[status.state]}</Muted>}
-      {status && needsAnswer(status) && isOwner(session) && <DiskQuestion disk={status} onDone={disk.reload} />}
-      {status && needsAnswer(status) && !isOwner(session) && <Muted>Apps can&apos;t run until an owner answers.</Muted>}
+      {status && needsAnswer(status) && <DiskQuestion disk={status} onDone={disk.reload} />}
     </Panel>
   )
 }

@@ -6,7 +6,6 @@ import { Choice } from "@/components/choice"
 import { ErrorNote, Field, Muted, Notice, Panel, Row } from "@/components/common"
 import { CurrentPassword, FormDialog } from "@/components/form-dialog"
 import { useIdentity } from "@/components/gate"
-import { isOwner, useSession } from "@/components/session"
 import { Button } from "@/components/ui/button"
 import { api, ApiError, plainError } from "@/lib/api"
 import { field, usePoll } from "@/lib/hooks"
@@ -135,7 +134,6 @@ export function NetworkWatch({ children }: { children: ReactNode }) {
 }
 
 export function NetworkPorts() {
-  const session = useSession()
   const { status, error, watch } = useNetwork()
   useEffect(watch, [watch])
 
@@ -154,7 +152,7 @@ export function NetworkPorts() {
         </Notice>
       )}
       {status.ports.map((port, index) => (
-        <PortPanel key={port.id} port={port} status={status} owner={isOwner(session)} first={index === 0} />
+        <PortPanel key={port.id} port={port} status={status} first={index === 0} />
       ))}
     </>
   )
@@ -164,12 +162,10 @@ export function NetworkPorts() {
 function PortPanel({
   port,
   status,
-  owner,
   first,
 }: {
   port: NetworkPort
   status: NetworkStatus
-  owner: boolean
   first: boolean
 }) {
   const [editing, setEditing] = useState(false)
@@ -184,7 +180,6 @@ function PortPanel({
         </>
       }
       action={
-        owner &&
         port.interface && (
           <Button variant="outline" size="sm" onClick={() => setEditing(true)} disabled={status.trial !== null}>
             Change
