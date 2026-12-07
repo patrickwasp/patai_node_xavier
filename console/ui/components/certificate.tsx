@@ -6,7 +6,7 @@ import { ErrorNote, Field, Muted, Notice, Panel, Row } from "@/components/common
 import { CurrentPassword, FormDialog } from "@/components/form-dialog"
 import { isOwner, useSession } from "@/components/session"
 import { Button } from "@/components/ui/button"
-import { api, plainError } from "@/lib/api"
+import { api, FormError, plainError } from "@/lib/api"
 import { capitalise, duration, when } from "@/lib/format"
 import { field } from "@/lib/hooks"
 import type { CertificateStatus, OwnerCertificate } from "@/lib/types"
@@ -165,7 +165,7 @@ function AddCertificate({ onClose, onDone }: { onClose: () => void; onDone: (own
       description="For a name that points at this node. Give its certificate, followed by any that issued it, and its private key, both as PEM files."
       submit="Use this certificate"
       action={async (form) => {
-        if (!preview) throw new Error(problem ?? "Choose both files first.")
+        if (!preview) throw new FormError(problem ?? "Choose both files first.")
         onDone(
           await api<OwnerCertificate>("/api/v1/certificate", {
             method: "PUT",

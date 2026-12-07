@@ -20,7 +20,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { buttonVariants, Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { api, jobFinished, plainError, sendFile } from "@/lib/api"
+import { api, FormError, jobFinished, plainError, sendFile } from "@/lib/api"
 import { atPort } from "@/lib/browser"
 import { bytes, capitalise, duration } from "@/lib/format"
 import type { Level } from "@/lib/health"
@@ -214,7 +214,7 @@ function OwnerAccount({ app, stack, disabled, onDone }: { app: App; stack: Workl
         submit="Turn on"
         action={async (form) => {
           const given = field(form, "password")
-          if (given !== field(form, "again")) throw new Error("The passwords don't match.")
+          if (given !== field(form, "again")) throw new FormError("The passwords don't match.")
           for (const [secret, value] of [
             [email, email && field(form, "email").trim()],
             [username, username && field(form, "username").trim()],
@@ -507,10 +507,10 @@ export function AddModel({ stack, onAdded }: { stack: WorkloadStack; onAdded: ()
             await api(base, { method: "POST", body: { name, url } })
           } else {
             const file = form.get("file")
-            if (!(file instanceof File) || file.size === 0) throw new Error("Choose a file.")
+            if (!(file instanceof File) || file.size === 0) throw new FormError("Choose a file.")
             // Before it's sent: a model can take a long time to arrive only to be refused for its name.
             if (!formats.some((form) => file.name.endsWith(form.extension))) {
-              throw new Error(`Its name has to end in ${formats.map((form) => form.extension).join(" or ")}.`)
+              throw new FormError(`Its name has to end in ${formats.map((form) => form.extension).join(" or ")}.`)
             }
             setSent(0)
             try {
