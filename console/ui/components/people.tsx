@@ -32,10 +32,16 @@ function Loading() {
   )
 }
 
+/** Whole seconds until a code runs out, by this browser's clock. */
+function secondsLeft(expiresAt: string, now: number): number {
+  return Math.max(0, Math.round((new Date(expiresAt).getTime() - now) / 1000))
+}
+
 /** A patai://connect link as a QR, with when it runs out. */
 function CodeQR({ code, label }: { code: Code; label: string }) {
   const [qr, setQr] = useState<string | null>(null)
-  const [left, setLeft] = useState(0)
+  // The time, not what's left: a new code counts from its own expiry at once, never from the last one's 0.
+  const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     let current = true
     QRCode.toDataURL(code.url, { margin: 1, width: 224 })
@@ -46,11 +52,10 @@ function CodeQR({ code, label }: { code: Code; label: string }) {
     }
   }, [code.url])
   useEffect(() => {
-    const tick = () => setLeft(Math.max(0, Math.round((new Date(code.expires_at).getTime() - Date.now()) / 1000)))
-    tick()
-    const timer = setInterval(tick, 1000)
+    const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
-  }, [code.expires_at])
+  }, [])
+  const left = secondsLeft(code.expires_at, now)
   if (left === 0) return <Muted>Expired.</Muted>
   return (
     <div className="grid justify-items-center gap-2">
