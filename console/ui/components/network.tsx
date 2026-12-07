@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
 
 import { Choice } from "@/components/choice"
 import { ErrorNote, Field, Muted, Notice, Panel, Row } from "@/components/common"
@@ -13,8 +13,6 @@ import { field, usePoll } from "@/lib/hooks"
 import { networkSummary } from "@/lib/labels"
 import type { NetworkLast, NetworkPort, NetworkStatus, NetworkTrial } from "@/lib/types"
 
-/** Sent when this page starts a change, so the banner looks at once. */
-const NETWORK_EVENT = "patai:network"
 const PORTS_EVERY_MS = 15_000
 const TRIAL_EVERY_MS = 3_000
 const RESTING_MS = 30_000
@@ -45,23 +43,101 @@ function reachedThrough(port: NetworkPort, via: string): boolean {
   return port.addresses.some((address) => address.split("/")[0] === via) || port.link_local === via
 }
 
-export function NetworkPorts() {
-  const session = useSession()
+type Network = {
+  status: NetworkStatus | null
+  /** What went wrong the last time the node was asked, if it did. */
+  error: string | null
+  trial: NetworkTrial | null
+  /** When the change being tried goes back by itself, by this browser's clock. */
+  deadline: number
+  /** The page lost the node while a change was tried: expected when its address changed. */
+  lost: boolean
+  ended: NetworkLast | null
+  dismiss: () => void
+  load: () => Promise<void>
+  /** This page started a change: the banner follows it at once. */
+  started: (trial: NetworkTrial) => void
+  /** Asks more often while a part of the page shows the ports. Returns the undo. */
+  watch: () => () => void
+}
+
+const NetworkContext = createContext<Network | null>(null)
+
+function useNetwork(): Network {
+  const network = useContext(NetworkContext)
+  if (network === null) throw new Error("useNetwork outside NetworkWatch")
+  return network
+}
+
+/**
+ * The node's network, asked for once for the whole page: the banner and System's ports both read it. It follows a
+ * change being tried when the page loses the node, and keeps how it ended.
+ */
+export function NetworkWatch({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<NetworkStatus | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [trial, setTrial] = useState<NetworkTrial | null>(null)
+  const [deadline, setDeadline] = useState(0)
+  const [lost, setLost] = useState(false)
+  const [ended, setEnded] = useState<NetworkLast | null>(null)
+  const [watchers, setWatchers] = useState(0)
+  const seen = useRef<string | null>(null)
+  // Goes up when this page starts a trial, so an answer to a question asked before then is ignored.
+  const turn = useRef(0)
+
   const load = useCallback(async () => {
+    const asked = turn.current
     try {
-      setStatus(await api<NetworkStatus>("/api/v1/network"))
+      const next = await api<NetworkStatus>("/api/v1/network", { timeoutMs: 8_000 })
+      if (asked !== turn.current) return
+      setStatus(next)
       setError(null)
+      setLost(false)
+      setTrial(next.trial)
+      if (next.trial) {
+        seen.current = next.trial.id
+        setDeadline(Date.now() + next.trial.left_s * 1000)
+      } else if (seen.current) {
+        if (next.last?.id === seen.current) setEnded(next.last)
+        seen.current = null
+      }
     } catch (failure) {
+      if (asked !== turn.current) return
       setError(plainError(failure))
+      if (seen.current && failure instanceof ApiError && failure.status === 0) setLost(true)
     }
   }, [])
-  usePoll(load, PORTS_EVERY_MS)
-  useEffect(() => {
-    window.addEventListener(NETWORK_EVENT, load)
-    return () => window.removeEventListener(NETWORK_EVENT, load)
-  }, [load])
+  usePoll(load, trial || lost ? TRIAL_EVERY_MS : watchers > 0 ? PORTS_EVERY_MS : RESTING_MS)
+
+  const started = useCallback(
+    (next: NetworkTrial) => {
+      // The trial comes with it: a look could lose the race with the switch, and leave this page without the new
+      // address to send its owner to.
+      turn.current += 1
+      seen.current = next.id
+      setTrial(next)
+      setDeadline(Date.now() + next.left_s * 1000)
+      void load()
+    },
+    [load]
+  )
+  const watch = useCallback(() => {
+    setWatchers((count) => count + 1)
+    return () => setWatchers((count) => count - 1)
+  }, [])
+  const dismiss = useCallback(() => setEnded(null), [])
+
+  const value = useMemo(
+    () => ({ status, error, trial, deadline, lost, ended, dismiss, load, started, watch }),
+    [status, error, trial, deadline, lost, ended, dismiss, load, started, watch]
+  )
+  return <NetworkContext.Provider value={value}>{children}</NetworkContext.Provider>
+}
+
+export function NetworkPorts() {
+  const session = useSession()
+  const { status, error, watch } = useNetwork()
+  useEffect(watch, [watch])
 
   if (!status) {
     return (
@@ -167,6 +243,7 @@ function EditPort({
   onClose: () => void
 }) {
   const [mode, setMode] = useState(port.saved.mode)
+  const { started } = useNetwork()
   const minutes = Math.round(trialSeconds / 60)
   return (
     <FormDialog
@@ -194,9 +271,7 @@ function EditPort({
           body: { ...body, current_password: field(form, "current_password") },
         })
         onClose()
-        // The trial goes with it: a look could lose the race with the switch, and leave this page without
-        // the new address to send its owner to.
-        window.dispatchEvent(new CustomEvent<NetworkTrial>(NETWORK_EVENT, { detail: trial }))
+        started(trial)
       }}
     >
       <Choice
@@ -250,57 +325,15 @@ function EditPort({
 }
 
 /**
- * A change being tried, from any page, for owners. It follows the change when this page loses the unit, and
+ * A change being tried, from any page, for owners. It follows the change when this page loses the node, and
  * says how it ended.
  */
 export function NetworkTrialBanner() {
   const { identity } = useIdentity()
-  const [status, setStatus] = useState<NetworkStatus | null>(null)
-  const [trial, setTrial] = useState<NetworkTrial | null>(null)
-  const [deadline, setDeadline] = useState(0)
-  const [lost, setLost] = useState(false)
-  const [ended, setEnded] = useState<NetworkLast | null>(null)
+  const { status, trial, deadline, lost, ended, dismiss, load } = useNetwork()
   const [now, setNow] = useState(() => Date.now())
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const seen = useRef<string | null>(null)
-  // Goes up when this page starts a trial, so an answer to a question asked before then is ignored.
-  const turn = useRef(0)
-
-  const load = useCallback(async () => {
-    const asked = turn.current
-    try {
-      const next = await api<NetworkStatus>("/api/v1/network", { timeoutMs: 8_000 })
-      if (asked !== turn.current) return
-      setStatus(next)
-      setLost(false)
-      setTrial(next.trial)
-      if (next.trial) {
-        seen.current = next.trial.id
-        setDeadline(Date.now() + next.trial.left_s * 1000)
-      } else if (seen.current) {
-        if (next.last?.id === seen.current) setEnded(next.last)
-        seen.current = null
-      }
-    } catch (failure) {
-      if (asked === turn.current && seen.current && failure instanceof ApiError && failure.status === 0) setLost(true)
-    }
-  }, [])
-  usePoll(load, trial || lost ? TRIAL_EVERY_MS : RESTING_MS)
-  useEffect(() => {
-    function started(event: Event) {
-      const started = (event as CustomEvent<NetworkTrial | undefined>).detail
-      if (started) {
-        turn.current += 1
-        seen.current = started.id
-        setTrial(started)
-        setDeadline(Date.now() + started.left_s * 1000)
-      }
-      void load()
-    }
-    window.addEventListener(NETWORK_EVENT, started)
-    return () => window.removeEventListener(NETWORK_EVENT, started)
-  }, [load])
   useEffect(() => {
     if (!trial) return
     const timer = setInterval(() => setNow(Date.now()), 1000)
@@ -395,7 +428,7 @@ export function NetworkTrialBanner() {
     }[ended.outcome]
     return (
       <Notice level={words.level} title={words.text}>
-        <Button variant="outline" size="sm" onClick={() => setEnded(null)}>
+        <Button variant="outline" size="sm" onClick={dismiss}>
           Dismiss
         </Button>
       </Notice>

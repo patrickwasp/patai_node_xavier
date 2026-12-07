@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation"
 import { Activity, ArrowDownToLine, Boxes, CircleUser, DatabaseBackup, KeyRound, LayoutGrid, LogOut, ScrollText, Server, Users } from "lucide-react"
 
 import { useIdentity } from "@/components/gate"
-import { NetworkTrialBanner } from "@/components/network"
+import { NetworkTrialBanner, NetworkWatch } from "@/components/network"
 import { isOwner, isPerson, useSession } from "@/components/session"
 import { Button } from "@/components/ui/button"
 import {
@@ -121,8 +121,13 @@ export function Shell({ children }: { children: ReactNode }) {
       </header>
 
       <main className="mx-auto grid max-w-4xl gap-4 px-4 py-4 md:py-6">
-        {isOwner(session) && !session.notNow && <NetworkTrialBanner />}
-        {elsewhere ? null : children}
+        {isOwner(session) && !session.notNow ? (
+          // One look at the network for the banner and System's ports.
+          <NetworkWatch>
+            <NetworkTrialBanner />
+            {children}
+          </NetworkWatch>
+        ) : elsewhere ? null : children}
       </main>
 
       <nav
