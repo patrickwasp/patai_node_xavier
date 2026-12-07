@@ -11,7 +11,7 @@ import type { AppRef, Me } from "@/lib/types"
 
 // The node's grid (patai_docs notes/app-sign-in.md, 6): at its own address, each person's apps that are on, each with
 // its icon and title from its manifest, then Account, and for owners the console. A press opens an app at its own
-// address, a port of the name this page was reached by.
+// address, a port of the name this page was reached by, in a tab of its own; the node's own pages stay in this one.
 
 /** Where an app's pages are, at the name this page was reached by. */
 export function appURL(app: AppRef): string {
@@ -33,7 +33,7 @@ function Tile({ href, title, children, own }: { href: string; title: string; chi
           {inner}
         </Link>
       ) : (
-        <a href={href} className={className}>
+        <a href={href} target="_blank" rel="noopener" className={className}>
           {inner}
         </a>
       )}
