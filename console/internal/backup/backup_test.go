@@ -144,14 +144,39 @@ func TestCutShortIsRefused(t *testing.T) {
 	secret, key, _ := NewKey()
 	data := backupOf(t, key, tree(t))
 	for _, keep := range []int{len(data) - 1, len(data) / 2, 200} {
-		if _, err := Read(bytes.NewReader(data[:keep]), secret, Discard{}); err == nil {
+		_, err := Read(bytes.NewReader(data[:keep]), secret, Discard{})
+		if err == nil {
 			t.Fatalf("a backup cut to %d of %d bytes was taken", keep, len(data))
 		}
+		plainly(t, err)
 	}
 	changed := append([]byte(nil), data...)
 	changed[len(changed)/2] ^= 1
-	if _, err := Read(bytes.NewReader(changed), secret, Discard{}); err == nil {
+	_, err := Read(bytes.NewReader(changed), secret, Discard{})
+	if err == nil {
 		t.Fatal("a changed byte went unnoticed")
+	}
+	plainly(t, err)
+}
+
+// What isn't a backup at all is said in words, never with the bytes the reader choked on, which go to the log.
+func TestNotABackupIsSaidPlainly(t *testing.T) {
+	secret, _, _ := NewKey()
+	junk := bytes.Repeat([]byte{0x8f, 0x00, 0xfe, 'a'}, 1024)
+	_, err := Read(bytes.NewReader(junk), secret, Discard{})
+	if err == nil || err.Error() != "this isn't a backup that can be opened" {
+		t.Fatalf("got %v", err)
+	}
+	if cause := Cause(err).Error(); cause == err.Error() || !strings.HasPrefix(cause, err.Error()+": ") {
+		t.Fatalf("the log gets %q", cause)
+	}
+}
+
+// plainly fails a problem a person would read with a reader's error, or the bytes it quotes, in it.
+func plainly(t *testing.T, err error) {
+	t.Helper()
+	if text := err.Error(); strings.ContainsAny(text, "\\\"") || strings.Count(text, ":") > 1 || strings.Contains(text, "EOF") {
+		t.Fatalf("not plain: %q", text)
 	}
 }
 

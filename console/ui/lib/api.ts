@@ -1,3 +1,4 @@
+import { sentence } from "@/lib/format"
 import type { Job } from "@/lib/types"
 
 /** Sent when the API says the unit isn't in a usable state, so the gate looks again. */
@@ -170,11 +171,6 @@ export function plainError(error: unknown): string {
   return "Something went wrong. Try again."
 }
 
-/** The API's messages are lower case, to fit inside a sentence. */
-function sentence(text: string): string {
-  const first = text.charAt(0).toUpperCase() + text.slice(1)
-  return /[.!?]$/.test(first) ? first : `${first}.`
-}
 
 /** A random string. crypto.randomUUID needs a secure context, which a self-signed certificate may not get. */
 function randomKey(): string {

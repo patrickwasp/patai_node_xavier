@@ -17,8 +17,8 @@ import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { Label } from "@/components/ui/label"
 import { api, ApiError, FormError, jobFinished, plainError, startJob } from "@/lib/api"
 import { downloadText } from "@/lib/browser"
-import { bytes, when } from "@/lib/format"
-import { field, sleep, usePoll } from "@/lib/hooks"
+import { bytes, sentence, when } from "@/lib/format"
+import { field, sleep, useJob, usePoll } from "@/lib/hooks"
 import type { Identity, Job } from "@/lib/types"
 
 type Kind = "disk" | "smb" | "sftp" | "webdav" | "s3"
@@ -163,7 +163,9 @@ export default function BackupsPage() {
           }} />
         </div>
       )}
-      {state?.destination && <BackupList version={listVersion} state={state} onRestoring={setRestoring} />}
+      {state?.destination && (
+        <BackupList version={listVersion} state={state} onRestoring={setRestoring} onChecking={() => void load()} />
+      )}
     </>
   )
 }
@@ -172,13 +174,22 @@ function KeyPanel({ state, onChange }: { state: Backups; onChange: (s: Backups) 
   const [asking, setAsking] = useState(false)
   const [made, setMade] = useState<{ secret: string; id: string; unit: string } | null>(null)
   const [checking, setChecking] = useState(false)
+  // The key a key given back matched, so a key replaced since says nothing.
+  const [matched, setMatched] = useState<string | null>(null)
   return (
     <Panel
       id="key"
       title="Backup key"
       action={
         state.key && (
-          <Button size="sm" variant="ghost" onClick={() => setChecking(true)}>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              setMatched(null)
+              setChecking(true)
+            }}
+          >
             Check a key
           </Button>
         )
@@ -194,6 +205,7 @@ function KeyPanel({ state, onChange }: { state: Backups; onChange: (s: Backups) 
       ) : (
         <Muted>Backups are encrypted with a key you keep. The node keeps only what encrypts, never what opens.</Muted>
       )}
+      {state.key && matched === state.key.id && <Notice level="good">That&apos;s this node&apos;s key.</Notice>}
       <Button variant="outline" onClick={() => setAsking(true)}>
         {state.key ? "Replace key" : "Add a key"}
       </Button>
@@ -227,6 +239,7 @@ function KeyPanel({ state, onChange }: { state: Backups; onChange: (s: Backups) 
           })
           if (!result.matches) throw new FormError(`That's key ${result.id}, not this node's.`)
           setChecking(false)
+          setMatched(result.id)
         }}
       >
         <KeyInput />
@@ -719,13 +732,25 @@ function LastPanel({ state, ready, onRan }: { state: Backups; ready: boolean; on
 
 const columns = columnsOf<Listed>()
 
-function BackupList({ version, state, onRestoring }: { version: number; state: Backups; onRestoring: (job: Job) => void }) {
+function BackupList({
+  version,
+  state,
+  onRestoring,
+  onChecking,
+}: {
+  version: number
+  state: Backups
+  onRestoring: (job: Job) => void
+  onChecking: () => void
+}) {
   const [list, setList] = useState<Listed[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [restoring, setRestoring] = useState<Listed | null>(null)
   const [checking, setChecking] = useState<Listed | null>(null)
-  const [checked, setChecked] = useState<{ name: string; job: Job } | null>(null)
+  // The backup the last check was of, followed here from its start to its result.
+  const [checked, setChecked] = useState<Listed | null>(null)
+  const check = useJob()
 
   async function load() {
     setLoading(true)
@@ -778,7 +803,7 @@ function BackupList({ version, state, onRestoring }: { version: number; state: B
           header: ActionsHeader,
           cell: ({ row: { original: b } }) => (
             <RowActions label={`Actions for the backup of ${when(b.created)}`}>
-              <DropdownMenuItem onClick={() => setChecking(b)}>
+              <DropdownMenuItem disabled={check.busy} onClick={() => setChecking(b)}>
                 <FileCheck aria-hidden />
                 Check
               </DropdownMenuItem>
@@ -790,7 +815,7 @@ function BackupList({ version, state, onRestoring }: { version: number; state: B
           ),
         }),
       ]),
-    []
+    [check.busy]
   )
 
   return (
@@ -805,11 +830,7 @@ function BackupList({ version, state, onRestoring }: { version: number; state: B
       }
     >
       <ErrorNote>{error}</ErrorNote>
-      {checked && (
-        <Notice level={checked.job.state === "failed" ? "bad" : "good"} title={checked.job.state === "failed" ? "Check failed" : "Checked"}>
-          {checked.job.result}
-        </Notice>
-      )}
+      {checked && <CheckNote of={checked} job={check.job} busy={check.busy} error={check.error} running={state.running} />}
       {list === null && loading && <Spinner />}
       {list && (
         <DataTable
@@ -831,15 +852,11 @@ function BackupList({ version, state, onRestoring }: { version: number; state: B
         submit="Check"
         action={async (form) => {
           const target = checking!
-          const secret = field(form, "secret")
-          let job = await startJob("/api/v1/backups/check", { name: target.name, secret })
+          const job = await startJob("/api/v1/backups/check", { name: target.name, secret: field(form, "secret") })
           setChecking(null)
-          setChecked(null)
-          while (!jobFinished(job)) {
-            await sleep(2_000)
-            job = await api<Job>(`/api/v1/jobs/${job.id}`)
-          }
-          setChecked({ name: target.name, job })
+          setChecked(target)
+          void check.follow(job)
+          onChecking()
         }}
       >
         <OptionalKey />
@@ -873,6 +890,49 @@ function BackupList({ version, state, onRestoring }: { version: number; state: B
         <CurrentPassword />
       </FormDialog>
     </Panel>
+  )
+}
+
+/** A check, in one place from its start to its result, the same size throughout. */
+function CheckNote({
+  of,
+  job,
+  busy,
+  error,
+  running,
+}: {
+  of: Listed
+  job: Job | null
+  busy: boolean
+  error: string | null
+  running: Backups["running"]
+}) {
+  if (busy || !job) {
+    const read = job && running?.job === job.id && running.bytes > 0 ? running : null
+    return (
+      <Notice busy level="unknown" title={`Checking the backup of ${when(of.created)}`}>
+        {read
+          ? read.size
+            ? `${bytes(read.bytes)} of ${bytes(read.size)} read.`
+            : `${bytes(read.bytes)} read.`
+          : job?.state === "queued"
+            ? "Waiting to start."
+            : "Reading it back."}
+      </Notice>
+    )
+  }
+  if (error) {
+    return (
+      <Notice level="bad" title={`Checking the backup of ${when(of.created)}`}>
+        {error}
+      </Notice>
+    )
+  }
+  const failed = job.state === "failed"
+  return (
+    <Notice level={failed ? "bad" : "good"} title={`Checked the backup of ${when(of.created)}`}>
+      {sentence(job.result || (failed ? "it couldn't be checked" : "whole"))}
+    </Notice>
   )
 }
 

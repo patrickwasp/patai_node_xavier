@@ -808,8 +808,22 @@ func (s *Server) pruneBackups(ctx context.Context, cfg backupConfig) (int, error
 }
 
 // checkJob reads a backup back from where backups go and checks it against its record, and with the owner's key,
-// opens it and checks every file against its seal. Nothing is kept.
+// opens it and checks every file against its seal. Nothing is kept. A failure is one plain line for the person: what
+// went wrong underneath goes to the log.
 func (s *Server) checkJob(ctx context.Context, j store.Job) (string, error) {
+	result, err := s.check(ctx, j)
+	if err != nil {
+		log.Printf("job %d: backup check: %v", j.ID, backup.Cause(err))
+	}
+	return result, err
+}
+
+// unreadable is a backup, or its record, that couldn't be fetched from where backups go.
+func unreadable(cause error) error {
+	return &backup.Problem{Words: "it couldn't be read from where backups go", Cause: cause}
+}
+
+func (s *Server) check(ctx context.Context, j store.Job) (string, error) {
 	secret, _ := s.takeSecret(j.ID)
 	cfg := s.backupNow()
 	if cfg.Destination == nil {
@@ -822,7 +836,7 @@ func (s *Server) checkJob(ctx context.Context, j store.Job) (string, error) {
 	}
 	record, err := s.sidecar(ctx, target, j.Target)
 	if err != nil {
-		return "", fmt.Errorf("its record isn't there: %w", err)
+		return "", &backup.Problem{Words: "its record isn't there", Cause: err}
 	}
 	thisKey := cfg.Key != nil && record.KeyID == cfg.Key.ID
 	if thisKey {
@@ -832,18 +846,22 @@ func (s *Server) checkJob(ctx context.Context, j store.Job) (string, error) {
 	}
 	body, _, err := target.Get(ctx, j.Target)
 	if err != nil {
-		return "", err
+		return "", unreadable(err)
 	}
 	defer body.Close()
 	hash := sha256.New()
 	counted := &counting{r: io.TeeReader(body, hash), progress: func(n int64) { s.setProgress(j.ID, "checking", n, record.Size) }}
 	if secret.owner != "" {
 		if _, err := backup.Read(counted, secret.owner, backup.Discard{}); err != nil {
+			// A backup that stopped arriving isn't a damaged one.
+			if counted.err != nil {
+				return "", unreadable(counted.err)
+			}
 			return "", err
 		}
 	}
 	if _, err := io.Copy(io.Discard, counted); err != nil {
-		return "", err
+		return "", unreadable(err)
 	}
 	if counted.n != record.Size || hex.EncodeToString(hash.Sum(nil)) != record.SHA256 {
 		return "", errors.New("it isn't there as it was sent")
@@ -857,9 +875,11 @@ func (s *Server) checkJob(ctx context.Context, j store.Job) (string, error) {
 	return "whole, as its record says; made with another key", nil
 }
 
+// counting counts what's read, and keeps the first error reading it gave, other than its end.
 type counting struct {
 	r        io.Reader
 	n        int64
+	err      error
 	progress func(int64)
 	last     time.Time
 }
@@ -867,6 +887,9 @@ type counting struct {
 func (c *counting) Read(p []byte) (int, error) {
 	n, err := c.r.Read(p)
 	c.n += int64(n)
+	if err != nil && err != io.EOF && c.err == nil {
+		c.err = err
+	}
 	if c.progress != nil && time.Since(c.last) > time.Second {
 		c.progress(c.n)
 		c.last = time.Now()

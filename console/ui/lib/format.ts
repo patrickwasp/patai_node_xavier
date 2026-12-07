@@ -35,3 +35,9 @@ export function when(value: string | null | undefined): string | null {
 export function capitalise(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1)
 }
+
+/** The API's messages and a job's result are lower case, to fit inside a sentence. This makes one a sentence. */
+export function sentence(text: string): string {
+  const first = capitalise(text.trim())
+  return first === "" || /[.!?]$/.test(first) ? first : `${first}.`
+}
