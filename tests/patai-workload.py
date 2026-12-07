@@ -976,7 +976,7 @@ class Admission(Base):
     def test_a_larger_size_that_doesnt_fit_is_refused(self):
         self.assertIsNone(self.run_it("api", "on", "platform", "images"))
         refused = str(self.run_it("set", "comfy", '{"size": 1024}'))
-        self.assertIn("needs 29.1 GiB, past the 26 GiB for apps: chat 12.5, images 16.6", refused)
+        self.assertIn("needs 31.2 GB, past the 27.9 GB for apps: chat 13.4, images 17.8", refused)
         self.assertEqual(self.state()["settings"], {})
 
     def test_more_context_that_doesnt_fit_is_refused(self):
@@ -987,14 +987,14 @@ class Admission(Base):
     def test_a_model_that_doesnt_fit_is_refused(self):
         self.assertIsNone(self.run_it("api", "on", "platform", "images"))
         os.remove(f"{self.root}/calls")
-        self.assertIn("past the 26 GiB", str(self.run_it("model", "use", "llama", "big.gguf")))
+        self.assertIn("past the 27.9 GB", str(self.run_it("model", "use", "llama", "big.gguf")))
         self.assertNotIn("systemctl stop", self.calls())
         self.assertIsNone(self.run_it("api", "off", "platform", "images"))
         self.assertIsNone(self.run_it("model", "use", "llama", "big.gguf"))
 
     def test_turning_images_on_past_it_is_refused(self):
         self.assertIsNone(self.run_it("model", "use", "llama", "big.gguf"))
-        self.assertIn("past the 26 GiB", str(self.run_it("api", "on", "platform", "images")))
+        self.assertIn("past the 27.9 GB", str(self.run_it("api", "on", "platform", "images")))
 
     def test_less_is_always_taken(self):
         self.w.choose({"chosen": ["platform"], "apis": {"platform": ["chat", "images"]},

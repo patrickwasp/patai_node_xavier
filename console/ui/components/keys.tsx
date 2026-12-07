@@ -13,11 +13,12 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { Label } from "@/components/ui/label"
 import { api, FormError } from "@/lib/api"
-import { when } from "@/lib/format"
+import { bytes, when } from "@/lib/format"
 import { field, useLoad } from "@/lib/hooks"
 import type { APIKey, App, KeyLimits } from "@/lib/types"
 
-const MIB = 1 << 20
+/** A request's size is set in MB, as the console shows every size. */
+const MB = 1_000_000
 
 const keyColumns = columnsOf<APIKey>()
 
@@ -29,7 +30,7 @@ function expired(key: APIKey): boolean {
 function limitWords(limits: KeyLimits): string {
   const words = [
     limits.max_concurrent > 0 && `${limits.max_concurrent} at once`,
-    limits.max_body > 0 && `requests to ${Math.round((limits.max_body / MIB) * 10) / 10} MiB`,
+    limits.max_body > 0 && `requests to ${bytes(limits.max_body)}`,
     limits.tokens_per_day > 0 && `${limits.tokens_per_day.toLocaleString()} tokens a day`,
     limits.images_per_day > 0 && `${limits.images_per_day.toLocaleString()} images a day`,
   ]
@@ -50,7 +51,7 @@ function readLimits(app: App, form: FormData): KeyLimits {
     // All of them is the same as none: every API, including any to come.
     apis: apis.length === app.apis.length ? [] : apis,
     max_concurrent: Math.round(count(form, "max_concurrent", "Requests at once")),
-    max_body: Math.round(count(form, "max_body", "Largest request") * MIB),
+    max_body: Math.round(count(form, "max_body", "Largest request") * MB),
     tokens_per_day: Math.round(count(form, "tokens_per_day", "Tokens a day")),
     images_per_day: Math.round(count(form, "images_per_day", "Images a day")),
   }
@@ -73,8 +74,8 @@ function LimitFields({ app, limits }: { app: App; limits?: KeyLimits }) {
       <div className="grid grid-cols-2 gap-3">
         <Field label="Requests at once" name="max_concurrent" type="number" min={0} max={64} step={1}
           defaultValue={shown(limits?.max_concurrent)} placeholder="No limit" />
-        <Field label="Largest request (MiB)" name="max_body" type="number" min={0} max={64} step={0.1}
-          defaultValue={shown(limits?.max_body, MIB)} placeholder="No limit" />
+        <Field label="Largest request (MB)" name="max_body" type="number" min={0} max={64} step={0.1}
+          defaultValue={shown(limits?.max_body, MB)} placeholder="No limit" />
         <Field label="Tokens a day" name="tokens_per_day" type="number" min={0} step={1}
           defaultValue={shown(limits?.tokens_per_day)} placeholder="No limit" />
         <Field label="Images a day" name="images_per_day" type="number" min={0} step={1}

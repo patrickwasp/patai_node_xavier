@@ -9,10 +9,12 @@ import { Keys } from "@/components/keys"
 import { Secrets, Settings } from "@/components/settings"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 import { RequestLog, UsageTable } from "@/components/usage"
+import { bytes } from "@/lib/format"
 import type { App, WorkloadStatus } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
-const GIB = 1024
+/** The measured peaks are in MiB. */
+const MIB = 1 << 20
 
 /** What its services need, by their measured peaks, against the memory kept for apps, in the app's order. */
 function MemoryRow({ app, info }: { app: App; info: WorkloadStatus }) {
@@ -23,13 +25,11 @@ function MemoryRow({ app, info }: { app: App; info: WorkloadStatus }) {
     ([a], [b]) => stacks.findIndex((stack) => stack.name === a) - stacks.findIndex((stack) => stack.name === b),
   )
   const total = parts.reduce((sum, [, mib]) => sum + mib, 0)
-  const gib = (mib: number) => (mib / GIB).toFixed(1)
+  const size = (mib: number) => bytes(mib * MIB)
   return (
     <Row label="Memory">
-      {`${gib(total)} of ${gib(memory.budget)} GiB: `}
-      {parts
-        .map(([service, mib]) => `${serviceTitle(app, service, info.stacks)} ${gib(mib)}`)
-        .join(", ")}
+      {`${size(total)} of ${size(memory.budget)}: `}
+      {parts.map(([service, mib]) => `${serviceTitle(app, service, info.stacks)} ${size(mib)}`).join(", ")}
     </Row>
   )
 }

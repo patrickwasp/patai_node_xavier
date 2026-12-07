@@ -348,8 +348,8 @@ def admit(before, after, models_before=None, models_after=None):
     total = sum(now.values())
     if total <= BUDGET_MIB or total <= sum(then.values()):
         return
-    parts = ", ".join(f"{part_title(after, name)} {gib(mib)}" for name, mib in now.items())
-    raise Failed(f"that needs {gib(total)} GiB, past the {gib(BUDGET_MIB)} GiB for apps: {parts}")
+    parts = ", ".join(f"{part_title(after, name)} {gb(mib)}" for name, mib in now.items())
+    raise Failed(f"that needs {gb(total)} GB, past the {gb(BUDGET_MIB)} GB for apps: {parts}")
 
 
 def part_title(state, name):
@@ -361,8 +361,9 @@ def part_title(state, name):
     return (manifest(name) or {}).get("title") or name
 
 
-def gib(mib):
-    return f"{mib / 1024:.1f}".rstrip("0").rstrip(".")
+def gb(mib):
+    """MiB, as measured, in the decimal GB the console shows every size in."""
+    return f"{mib * 1048576 / 1e9:.1f}".rstrip("0").rstrip(".")
 
 
 def text(value):
@@ -1354,7 +1355,7 @@ def person_start(service, name, kind="kept", label=""):
             total = sum(needs(state).values()) + memory_of(service, found, state)
             if total > BUDGET_MIB:
                 raise Failed(f"there's no room for another {title.lower()} now: it would take what's on to "
-                             f"{gib(total)} GiB, past the {gib(BUDGET_MIB)} GiB for apps")
+                             f"{gb(total)} GB, past the {gb(BUDGET_MIB)} GB for apps")
         try:
             with open(f"{PEOPLE_KEYS}/{project}") as f:
                 key = f.read().strip()

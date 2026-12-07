@@ -232,7 +232,7 @@ func TestNoRoomStopsNothingUntilTheAppAsks(t *testing.T) {
 		switch req.Verb {
 		case "person-start":
 			if running >= 1 {
-				return errors.New("there's no room for another terminal now: it would take what's on to 26.4 GiB")
+				return errors.New("there's no room for another terminal now: it would take what's on to 28.3 GB")
 			}
 			running++
 		case "person-stop":
@@ -244,7 +244,7 @@ func TestNoRoomStopsNothingUntilTheAppAsks(t *testing.T) {
 	<-f.requests
 	full := computerRequest(r, "GET", "/terminal/files/cwd", key, "someone", "chat:2", "")
 	want(t, full, 503)
-	if !strings.Contains(full.Body.String(), `"code":"no_room"`) || strings.Contains(full.Body.String(), "GiB") {
+	if !strings.Contains(full.Body.String(), `"code":"no_room"`) || strings.Contains(full.Body.String(), "28.3 GB") {
 		t.Fatal(full.Body.String())
 	}
 	if stopped := r.rootd.called("person-stop"); len(stopped) != 0 {

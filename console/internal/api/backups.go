@@ -769,14 +769,18 @@ func (s *Server) makeBackup(ctx context.Context, j store.Job) (string, error) {
 	return result, nil
 }
 
+// sizeText is a size in the decimal units the console shows every size in, as its bytes() does.
 func sizeText(n int64) string {
-	switch {
-	case n >= 1<<30:
-		return fmt.Sprintf("%.1f GiB", float64(n)/(1<<30))
-	case n >= 1<<20:
-		return fmt.Sprintf("%.1f MiB", float64(n)/(1<<20))
+	units := []string{"B", "KB", "MB", "GB", "TB"}
+	amount, unit := float64(n), 0
+	for amount >= 1000 && unit < len(units)-1 {
+		amount /= 1000
+		unit++
 	}
-	return fmt.Sprintf("%d KiB", (n+1023)/1024)
+	if amount >= 100 || unit == 0 {
+		return fmt.Sprintf("%.0f %s", amount, units[unit])
+	}
+	return fmt.Sprintf("%.1f %s", amount, units[unit])
 }
 
 // pruneBackups deletes this unit's scheduled backups the schedule's keeping no longer wants, each with its record.

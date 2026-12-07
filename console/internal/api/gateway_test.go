@@ -1140,9 +1140,9 @@ func TestServiceSettingsAndSecrets(t *testing.T) {
 	want(t, r.do("PUT", settings, map[string]any{}, opts{bearer: op, noOrigin: true}), 400)
 	want(t, r.do("PUT", "/api/v1/workloads/nothing/settings", map[string]any{"x": 1}, opts{bearer: op, noOrigin: true}), 404)
 	// patai-workload's reason comes back as it gave it.
-	r.rootd.refuse, r.rootd.only = "that needs 27 GiB, past the 26 GiB for apps", "service-settings"
+	r.rootd.refuse, r.rootd.only = "that needs 29 GB, past the 27.9 GB for apps", "service-settings"
 	w := r.do("PUT", settings, map[string]any{"context": 131072}, opts{bearer: op, noOrigin: true})
-	if w.Code != 400 || !strings.Contains(w.Body.String(), "past the 26 GiB") {
+	if w.Code != 400 || !strings.Contains(w.Body.String(), "past the 27.9 GB") {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
 	r.rootd.refuse, r.rootd.only = "", ""
