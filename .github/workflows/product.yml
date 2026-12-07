@@ -43,7 +43,7 @@ jobs:
           docker run --rm --privileged "$image" register-binfmt
 
       - name: Build
-        run: PATAI_BUILD_TMPFS= scripts/build-product "${VERSION##*/}"
+        run: scripts/build-product "${VERSION##*/}"
 
       - name: Publish to GHCR
         run: scripts/publish-product "${VERSION##*/}"

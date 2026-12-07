@@ -6,8 +6,8 @@
 #   scripts/build-product <version>
 #
 # PATAI_RAUC_CA        another CA certificate, for a bench key
-# PATAI_BUILD_TMPFS    tmpfs size for the rootfs work (default 10g, to spare the PC's SSD; empty
-#                       works on the container's disk, for machines with less memory)
+# PATAI_BUILD_TMPFS    tmpfs size for the rootfs work, e.g. 10g, on a machine with memory to spare (default
+#                       empty: on the container's disk, since two 10g tmpfs ran a 14 GiB PC out of memory)
 # PATAI_REBUILD=images reuse out/<version>/rootfs.tar.zst, e.g. after changing only the CA
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
@@ -15,7 +15,7 @@ source "$(dirname "$0")/lib.sh"
 version=${1:?usage: scripts/build-product <version>}
 out=$(product_dir "$version")
 keyring=${PATAI_RAUC_CA:-$repo/overlay/etc/rauc/keyring.pem}
-tmpfs=${PATAI_BUILD_TMPFS-10g}
+tmpfs=${PATAI_BUILD_TMPFS:-}
 [[ -f $keyring ]] || { echo "No fleet CA at $keyring; set PATAI_RAUC_CA for a bench key (docs/updates.md, Keys)." >&2; exit 2; }
 mkdir -p "$out"
 cp "$keyring" "$out/keyring.pem"
