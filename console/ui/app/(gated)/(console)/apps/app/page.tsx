@@ -7,6 +7,7 @@ import { AddModel, AppControls, APIs, appState, JobResult, Models, partState, Re
 import { ErrorNote, Muted, PageTitle, Panel, Row, Spinner, tones } from "@/components/common"
 import { Keys } from "@/components/keys"
 import { Secrets, Settings } from "@/components/settings"
+import { Settled } from "@/components/settled"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 import { RequestLog, UsageTable } from "@/components/usage"
 import { bytes } from "@/lib/format"
@@ -130,39 +131,48 @@ export default function AppPage() {
             </Panel>
           </TabsPanel>
           <TabsPanel value="models" className="grid items-start gap-4 md:grid-cols-2">
-            {withModels.map((stack) => (
-              <Panel
-                key={stack.name}
-                title={serviceTitle(app, stack.name, info.stacks)}
-                action={stack.formats.length > 0 && <AddModel stack={stack} onAdded={reload} />}
-              >
-                <Models stack={stack} busy={busy} start={start} />
-                {job?.kind.startsWith("model-") && job.target.startsWith(`${stack.name}/`) && job.state === "failed" && (
-                  <JobResult job={job} />
-                )}
-              </Panel>
-            ))}
+            <Settled at="models">
+              {withModels.map((stack) => (
+                <Panel
+                  key={stack.name}
+                  title={serviceTitle(app, stack.name, info.stacks)}
+                  action={stack.formats.length > 0 && <AddModel stack={stack} onAdded={reload} />}
+                >
+                  <Models stack={stack} busy={busy} start={start} />
+                  {job?.kind.startsWith("model-") && job.target.startsWith(`${stack.name}/`) && job.state === "failed" && (
+                    <JobResult job={job} />
+                  )}
+                </Panel>
+              ))}
+            </Settled>
           </TabsPanel>
+          {/* A tab whose parts ask the node for more shows once they have it (one paint). */}
           <TabsPanel value="keys">
-            <Panel title="Keys">
-              <Keys app={app} />
-            </Panel>
+            <Settled at="keys">
+              <Panel title="Keys">
+                <Keys app={app} />
+              </Panel>
+            </Settled>
           </TabsPanel>
           <TabsPanel value="usage" className="grid gap-4">
-            <Panel title="Usage">
-              <UsageTable />
-            </Panel>
-            <Panel title="Requests">
-              <RequestLog app={app} />
-            </Panel>
+            <Settled at="usage">
+              <Panel title="Usage">
+                <UsageTable />
+              </Panel>
+              <Panel title="Requests">
+                <RequestLog app={app} />
+              </Panel>
+            </Settled>
           </TabsPanel>
           <TabsPanel value="settings" className="grid items-start gap-4 md:grid-cols-2">
-            {withSettings.map((stack) => (
-              <Panel key={stack.name} title={serviceTitle(app, stack.name, info.stacks)}>
-                {stack.settings.length > 0 && <Settings stack={stack} onSaved={reload} />}
-                <Secrets stack={stack} onSaved={reload} />
-              </Panel>
-            ))}
+            <Settled at="settings">
+              {withSettings.map((stack) => (
+                <Panel key={stack.name} title={serviceTitle(app, stack.name, info.stacks)}>
+                  {stack.settings.length > 0 && <Settings stack={stack} onSaved={reload} />}
+                  <Secrets stack={stack} onSaved={reload} />
+                </Panel>
+              ))}
+            </Settled>
           </TabsPanel>
         </Tabs>
       )}

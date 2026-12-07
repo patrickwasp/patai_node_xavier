@@ -7,6 +7,7 @@ import { Activity, ArrowDownToLine, Boxes, CircleUser, DatabaseBackup, KeyRound,
 
 import { useIdentity } from "@/components/gate"
 import { NetworkTrialBanner, NetworkWatch } from "@/components/network"
+import { Settled, useWaiting } from "@/components/settled"
 import { isOwner, isPerson, useSession } from "@/components/session"
 import { Button } from "@/components/ui/button"
 import {
@@ -55,7 +56,7 @@ function AccountMenu() {
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="ghost" size="sm" className="ml-auto max-w-40" />}>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="sm" className="max-w-40" />}>
         <CircleUser aria-hidden />
         <span className="truncate">{session.display_name || session.username}</span>
       </DropdownMenuTrigger>
@@ -74,6 +75,22 @@ function AccountMenu() {
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+  )
+}
+
+/** Where the bar says a page is taking a while to load: drawn in the bar's free space beside the menu, taking none of
+ * it, so nothing moves when it shows. */
+function Waiting() {
+  const waiting = useWaiting()
+  return (
+    <span className="relative ml-auto h-full w-0">
+      <span
+        aria-live="polite"
+        className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-sm whitespace-nowrap text-muted-foreground"
+      >
+        {waiting ? "Loading" : ""}
+      </span>
+    </span>
   )
 }
 
@@ -116,18 +133,22 @@ export function Shell({ children }: { children: ReactNode }) {
               </Link>
             ))}
           </nav>
+          <Waiting />
           <AccountMenu />
         </div>
       </header>
 
       <main className="mx-auto grid max-w-4xl gap-4 px-4 py-4 md:py-6">
-        {isOwner(session) && !session.notNow ? (
-          // One look at the network for the banner and System's ports.
-          <NetworkWatch>
-            <NetworkTrialBanner />
-            {children}
-          </NetworkWatch>
-        ) : elsewhere ? null : children}
+        {/* Each page shows once its first requests are in (one paint). */}
+        <Settled at={path}>
+          {isOwner(session) && !session.notNow ? (
+            // One look at the network for the banner and System's ports.
+            <NetworkWatch>
+              <NetworkTrialBanner />
+              {children}
+            </NetworkWatch>
+          ) : elsewhere ? null : children}
+        </Settled>
       </main>
 
       <nav

@@ -50,7 +50,7 @@ const AUDIT = audit.columns([
 ])
 
 /** The API's page size. A shorter page is the last one. */
-const PAGE = 200
+const PAGE = 50
 
 /** Who did what on this unit, newest first. An owner's. */
 export function AuditLog() {
@@ -63,7 +63,7 @@ export function AuditLog() {
     setBusy(true)
     setError(null)
     try {
-      const page = await api<AuditEntry[]>(`/api/v1/audit${before === undefined ? "" : `?before=${before}`}`)
+      const page = await api<AuditEntry[]>(`/api/v1/audit?limit=${PAGE}${before === undefined ? "" : `&before=${before}`}`)
       setEntries((previous) => (before === undefined ? page : [...(previous ?? []), ...page]))
       setMore(page.length === PAGE)
     } catch (failure) {

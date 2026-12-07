@@ -1,3 +1,4 @@
+import { track } from "@/lib/settle"
 import { sentence } from "@/lib/format"
 import type { Job } from "@/lib/types"
 
@@ -34,7 +35,12 @@ type Options = {
   anonymous?: boolean
 }
 
-export async function api<T = void>(path: string, options: Options = {}): Promise<T> {
+/** A request to the node's API. Each counts as in flight for the page gate (lib/settle.ts) until it settles. */
+export function api<T = void>(path: string, options: Options = {}): Promise<T> {
+  return track(request<T>(path, options))
+}
+
+async function request<T>(path: string, options: Options): Promise<T> {
   const { method = "GET", body, headers = {}, timeoutMs = 30_000, anonymous = false } = options
   if (body !== undefined) headers["Content-Type"] = "application/json"
 
