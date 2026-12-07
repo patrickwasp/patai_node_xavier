@@ -416,7 +416,8 @@ export function Models({
               </span>
               <span className="text-xs wrap-anywhere text-muted-foreground">{words.filter(Boolean).join(" · ")}</span>
             </div>
-            {!model.in_use && (
+            {/* The one model a service runs goes only once another is chosen; one of many can go at any time. */}
+            {!(model.in_use && stack.one_model) && (
               <div className="flex shrink-0 gap-1.5">
                 {stack.one_model && (
                   <Button size="sm" variant="outline" disabled={busy} onClick={() => void start(`${path}/use`)}>
