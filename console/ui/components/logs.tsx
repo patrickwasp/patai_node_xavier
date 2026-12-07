@@ -1,12 +1,13 @@
 "use client"
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react"
+import Link from "next/link"
 import { Download, Pause, Play } from "lucide-react"
 
 import { AuditLog } from "@/components/audit"
 import { ErrorNote, Muted, Notice, PageTitle, Panel, Spinner } from "@/components/common"
 import { useIdentity } from "@/components/gate"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -23,25 +24,29 @@ const KEEP = 5000
 
 type View = "unit" | "audit"
 
-export function LogsView({ initial }: { initial: View }) {
-  const [view, setView] = useState<View>(initial)
+/** Each view has its own address, so back, reload and a link keep it. */
+const VIEWS: { view: View; href: string; label: string }[] = [
+  { view: "unit", href: "/logs/", label: "The node's logs" },
+  { view: "audit", href: "/audit/", label: "Audit" },
+]
+
+export function LogsView({ view }: { view: View }) {
   return (
     <>
       <PageTitle hint="What the node has written about itself, and who did what on it.">Logs</PageTitle>
-      <div className="flex gap-1 rounded-lg border p-1 sm:w-fit" role="group" aria-label="Which log">
-        {(["unit", "audit"] as const).map((each) => (
-          <Button
-            key={each}
-            variant={view === each ? "secondary" : "ghost"}
-            size="sm"
-            className="flex-1 sm:flex-none"
-            aria-pressed={view === each}
-            onClick={() => setView(each)}
+      <nav aria-label="Which log" className="flex gap-1 rounded-lg border p-1 sm:w-fit">
+        {VIEWS.map((each) => (
+          <Link
+            key={each.view}
+            href={each.href}
+            prefetch={false}
+            aria-current={view === each.view ? "page" : undefined}
+            className={cn(buttonVariants({ variant: view === each.view ? "secondary" : "ghost", size: "sm" }), "flex-1 sm:flex-none")}
           >
-            {each === "unit" ? "The node's logs" : "Audit"}
-          </Button>
+            {each.label}
+          </Link>
         ))}
-      </div>
+      </nav>
       {view === "unit" ? (
         <>
           <LogViewer />
