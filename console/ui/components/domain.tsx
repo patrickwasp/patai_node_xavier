@@ -88,7 +88,7 @@ export function DomainSection() {
         open={dialog === "remove"}
         onOpenChange={(open) => setDialog(open ? "remove" : null)}
         title={`Stop using ${status?.name ?? "the domain"}?`}
-        description="The unit forgets the name and its DNS credentials, and revokes the certificate."
+        description="The node forgets the name and its DNS credentials, and revokes the certificate."
         submit="Remove"
         destructive
         action={async (form) => {
@@ -139,7 +139,7 @@ function DomainState({ status }: { status: DomainStatus }) {
         </Notice>
       )}
       {!status.points_here && status.addresses.length > 0 && (
-        <Notice level="warn" title={`Point ${name} at this unit`}>
+        <Notice level="warn" title={`Point ${name} at this node`}>
           <span className="font-mono text-xs">{status.addresses.join(", ")}</span>
         </Notice>
       )}
@@ -166,7 +166,7 @@ function SetDialog({
       open
       onOpenChange={(open) => !open && onClose()}
       title="Your own domain"
-      description="The unit gets a certificate for this name from Let's Encrypt, and renews it itself."
+      description="The node gets a certificate for this name from Let's Encrypt, and renews it itself."
       submit="Save"
       action={async (form) => {
         const credentials: Record<string, string> = {}
@@ -224,7 +224,7 @@ function SetDialog({
           />
         )
       })}
-      {provider?.narrow && <Muted>{provider.narrow} A stolen unit gives up what&apos;s kept here.</Muted>}
+      {provider?.narrow && <Muted>{provider.narrow} A stolen node gives up what&apos;s kept here.</Muted>}
       <label className="flex items-start gap-2 text-sm">
         <Checkbox checked={agree} onCheckedChange={(checked) => setAgree(checked === true)} />
         <span>

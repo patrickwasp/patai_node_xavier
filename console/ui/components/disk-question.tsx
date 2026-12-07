@@ -13,7 +13,7 @@ import type { DiskStatus } from "@/lib/types"
 export const needsAnswer = (disk: DiskStatus) => disk.state === "undecided" || disk.state === "foreign"
 
 export const diskTitle = (disk: DiskStatus) =>
-  disk.state === "foreign" ? "This unit's disk isn't set up" : "This unit has a disk from before"
+  disk.state === "foreign" ? "This node's disk isn't set up" : "This node has a disk from before"
 
 const ANSWERS = [
   {
@@ -30,7 +30,7 @@ const ANSWERS = [
 
 function describe(disk: DiskStatus): string {
   const used = disk.used > 0 ? `about ${bytes(disk.used)}` : "data"
-  return `The NVMe has ${used} on it from before this unit was flashed or reset.`
+  return `The NVMe has ${used} on it from before this node was flashed or reset.`
 }
 
 /**

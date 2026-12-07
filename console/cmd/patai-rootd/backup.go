@@ -108,7 +108,7 @@ func takeTurn() (*stream, error) {
 	}
 	for _, marker := range []string{restoreMarker, restoreDataMarker} {
 		if _, err := os.Stat(marker); err == nil {
-			return nil, errors.New("a restore is waiting for the unit to restart")
+			return nil, errors.New("a restore is waiting for the node to restart")
 		}
 	}
 	s, err := newStream()
@@ -937,7 +937,7 @@ func applyRestore(keepIdentity bool) (string, error) {
 	m := record.Manifest
 	return whenFree(func() (string, error) {
 		if halting() {
-			return "", errors.New("the unit is shutting down")
+			return "", errors.New("the node is shutting down")
 		}
 		staged := func(part ...string) string { return filepath.Join(append([]string{restorePersist}, part...)...) }
 		os.Remove(staged("console", "claim-code"))

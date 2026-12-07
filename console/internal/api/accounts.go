@@ -64,7 +64,7 @@ func (s *Server) claim(w http.ResponseWriter, r *http.Request) {
 	}
 	want := s.ClaimCode()
 	if s.State() != "unclaimed" || want == "" {
-		fail(w, http.StatusConflict, "not-claimable", "this unit can't be claimed")
+		fail(w, http.StatusConflict, "not-claimable", "this node can't be claimed")
 		return
 	}
 	if !auth.SameCode(want, auth.NormalizeCode(body.Code)) {
@@ -85,7 +85,7 @@ func (s *Server) claim(w http.ResponseWriter, r *http.Request) {
 	plain, hashes := newRecoveryCodes()
 	_, err := s.Store.Claim(name, auth.HashPassword(body.Password), hashes, s.audit(r, "", "claim", s.Hostname, "ok"))
 	if errors.Is(err, store.ErrClaimed) {
-		fail(w, http.StatusConflict, "not-claimable", "this unit can't be claimed")
+		fail(w, http.StatusConflict, "not-claimable", "this node can't be claimed")
 		return
 	}
 	if err != nil {

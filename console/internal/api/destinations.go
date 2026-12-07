@@ -225,7 +225,7 @@ func (s *Server) target(cfg backupConfig) (backup.Target, error) {
 		t := &backup.SFTP{Host: d.Host, User: d.User, HostKey: d.HostKey, Folder: d.Folder}
 		if d.UnitKey {
 			if cfg.SSHKey == nil {
-				return nil, errors.New("the unit has no key of its own to sign in with")
+				return nil, errors.New("the node has no key of its own to sign in with")
 			}
 			t.Key = cfg.SSHKey.Private
 		} else {

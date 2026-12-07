@@ -440,7 +440,7 @@ func rename(name string) (string, error) {
 	}
 	return whenFree(func() (string, error) {
 		if current, _ := os.Hostname(); current == name {
-			return "", errors.New("that's this unit's name already")
+			return "", errors.New("that's this node's name already")
 		}
 		before, readErr := os.ReadFile(system.NameFile)
 		if err := os.MkdirAll(filepath.Dir(system.NameFile), 0o755); err != nil {
@@ -469,15 +469,15 @@ func rename(name string) (string, error) {
 func factoryReset(keepData bool) (string, error) {
 	// Without /persist the marker would land on the slot, under where /persist mounts, and do nothing.
 	if err := exec.Command("mountpoint", "-q", filepath.Dir(reset.Marker)).Run(); err != nil {
-		return "", fmt.Errorf("/persist isn't mounted, so only a reflash can reset this unit")
+		return "", fmt.Errorf("/persist isn't mounted, so only a reflash can reset this node")
 	}
-	release, err := holdUpdates("the unit can't reset")
+	release, err := holdUpdates("the node can't reset")
 	if err != nil {
 		return "", err
 	}
 	defer release()
 	if halting() {
-		return "", errors.New("the unit is shutting down")
+		return "", errors.New("the node is shutting down")
 	}
 	// What only this unit can do for its owners, while it still has its keys and its network.
 	chatRevokeAll()
@@ -551,13 +551,13 @@ func holdUpdates(what string) (release func(), err error) {
 
 // whenFree takes the unit down, unless an update is running or it's already going down.
 func whenFree(down func() (string, error)) (string, error) {
-	release, err := holdUpdates("the unit can't restart or shut down")
+	release, err := holdUpdates("the node can't restart or shut down")
 	if err != nil {
 		return "", err
 	}
 	defer release()
 	if rebootPending() {
-		return "", errors.New("the unit is already restarting or shutting down")
+		return "", errors.New("the node is already restarting or shutting down")
 	}
 	return down()
 }
@@ -626,7 +626,7 @@ func startUpdate(command, version string, job int64) (string, error) {
 		return "", errors.New("an update is already running")
 	}
 	if rebootPending() {
-		return "", errors.New("the unit is restarting or shutting down")
+		return "", errors.New("the node is restarting or shutting down")
 	}
 	return run(30*time.Second, "systemd-run", "--quiet", "--collect", "--unit="+installUnit, pataiUpdate, command,
 		version, strconv.FormatInt(job, 10))
@@ -703,14 +703,14 @@ func checkUpload() ([]byte, error) {
 	}
 	out, err := stdout(time.Minute, "rauc", "info", "--output-format=json", updates.Bundle)
 	if err != nil {
-		return nil, fmt.Errorf("that isn't a signed update for this unit: %w", err)
+		return nil, fmt.Errorf("that isn't a signed update for this node: %w", err)
 	}
 	facts, err := updates.ParseBundle(out)
 	if err != nil {
-		return nil, errors.New("that isn't a signed update for this unit")
+		return nil, errors.New("that isn't a signed update for this node")
 	}
 	if rauc, err := raucState(); err != nil || facts.Compatible != rauc.Compatible {
-		return nil, fmt.Errorf("that update is for %s, not for this unit", facts.Compatible)
+		return nil, fmt.Errorf("that update is for %s, not for this node", facts.Compatible)
 	}
 	data, err := json.Marshal(updates.Upload{Version: facts.Version, Size: info.Size()})
 	if err != nil {
@@ -795,10 +795,10 @@ func tryNetwork(port string, setting *network.Setting) (string, error) {
 		return "", errors.New("an update is running, so the network can't change until it's finished")
 	}
 	if rebootPending() {
-		return "", errors.New("the unit is restarting or shutting down")
+		return "", errors.New("the node is restarting or shutting down")
 	}
 	if _, err := os.Stat(reset.Marker); err == nil {
-		return "", errors.New("the unit is resetting")
+		return "", errors.New("the node is resetting")
 	}
 	data, err := json.Marshal(setting)
 	if err != nil {

@@ -18,7 +18,7 @@ var name = regexp.MustCompile(`^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$`)
 func CheckName(n string) error {
 	switch {
 	case n == "":
-		return errors.New("give the unit a name")
+		return errors.New("give the node a name")
 	case len(n) > 63:
 		return errors.New("a name can be 63 characters at most")
 	case n == "localhost":

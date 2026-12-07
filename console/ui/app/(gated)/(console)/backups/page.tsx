@@ -47,7 +47,7 @@ type Filesystem = { id: string; label?: string; type: string; size: number; usab
 type Disk = { device: string; model?: string; transport?: string; size: number; filesystems: Filesystem[] | null }
 
 const KINDS: { value: Kind; label: string; hint: string }[] = [
-  { value: "disk", label: "Disk", hint: "A USB drive plugged into the unit" },
+  { value: "disk", label: "Disk", hint: "A USB drive plugged into the node" },
   { value: "smb", label: "Shared folder", hint: "SMB: Synology, QNAP, Windows, macOS" },
   { value: "sftp", label: "SFTP", hint: "A server over SSH, a Hetzner Storage Box" },
   { value: "webdav", label: "WebDAV", hint: "Nextcloud, ownCloud, a NAS, pCloud, Koofr" },
@@ -95,7 +95,7 @@ type Listed = {
 }
 
 const PHASES: Record<string, string> = {
-  gathering: "Copying the unit's state",
+  gathering: "Copying the node's state",
   sending: "Sending",
   fetching: "Fetching",
   checking: "Checking",
@@ -140,7 +140,7 @@ export default function BackupsPage() {
   const ready = Boolean(state?.key && state?.destination)
   return (
     <>
-      <PageTitle hint="Everything that makes this unit what it is, encrypted with a key only you keep.">Backups</PageTitle>
+      <PageTitle hint="Everything that makes this node what it is, encrypted with a key only you keep.">Backups</PageTitle>
       <ErrorNote>{error}</ErrorNote>
       {state && !state.key && !state.destination && <Muted>To restore a backup, choose where it is.</Muted>}
       {state?.restored && (
@@ -189,20 +189,20 @@ function KeyPanel({ state, onChange }: { state: Backups; onChange: (s: Backups) 
           <Row label="Key">
             <code className="font-mono">{state.key.id}</code>
           </Row>
-          <Row label="Made">{when(state.key.made)}</Row>
+          <Row label="Added">{when(state.key.made)}</Row>
         </dl>
       ) : (
-        <Muted>Backups are encrypted with a key you keep. The unit keeps only what encrypts, never what opens.</Muted>
+        <Muted>Backups are encrypted with a key you keep. The node keeps only what encrypts, never what opens.</Muted>
       )}
       <Button variant="outline" onClick={() => setAsking(true)}>
-        {state.key ? "Replace key" : "Make a key"}
+        {state.key ? "Replace key" : "Add a key"}
       </Button>
       <FormDialog
         open={asking}
         onOpenChange={setAsking}
-        title={state.key ? "Replace the backup key?" : "Make a backup key"}
+        title={state.key ? "Replace the backup key?" : "Add a backup key"}
         description={state.key ? "Backups made before stay with the old key." : undefined}
-        submit="Make a key"
+        submit={state.key ? "Replace key" : "Add a key"}
         action={async (form) => {
           const result = await api<{ secret: string; id: string; unit: string }>("/api/v1/backups/key", {
             method: "POST",
@@ -225,7 +225,7 @@ function KeyPanel({ state, onChange }: { state: Backups; onChange: (s: Backups) 
             method: "POST",
             body: { secret: field(form, "secret") },
           })
-          if (!result.matches) throw new FormError(`That's key ${result.id}, not this unit's.`)
+          if (!result.matches) throw new FormError(`That's key ${result.id}, not this node's.`)
           setChecking(false)
         }}
       >
@@ -238,9 +238,9 @@ function KeyPanel({ state, onChange }: { state: Backups; onChange: (s: Backups) 
 function keyFile(made: { secret: string; id: string; unit: string }): string {
   return [
     `# patai backup key for ${made.unit}, key ${made.id}, made ${new Date().toISOString().slice(0, 10)}`,
-    "# It opens this unit's backups, on any unit. Nobody else has it, and the unit keeps none of it.",
-    "# Keep it in a password manager, and a copy away from the unit. Lost, the backups can't be opened.",
-    "# Without a unit: age -d -i <this file> <backup> | zstd -d | tar -x",
+    "# It opens this node's backups, on any node. Nobody else has it, and the node keeps none of it.",
+    "# Keep it in a password manager, and a copy away from the node. Lost, the backups can't be opened.",
+    "# Without a node: age -d -i <this file> <backup> | zstd -d | tar -x",
     made.secret,
     "",
   ].join("\n")
@@ -461,17 +461,17 @@ function DestinationForm({ state, onSaved, onCancel }: { state: Backups; onSaved
           <Field label="Folder" name="folder" defaultValue={same?.folder ?? "patai"} {...off} />
           <Label className="items-center gap-3 font-normal">
             <Checkbox checked={unitKey} onCheckedChange={(checked) => setUnitKey(checked === true)} />
-            Sign in with the unit&apos;s key
+            Sign in with the node&apos;s key
           </Label>
           {unitKey ? (
             sshKey ? (
               <div className="grid gap-1.5">
-                <p className="text-sm font-medium">The unit&apos;s key, for the server&apos;s authorized_keys</p>
+                <p className="text-sm font-medium">The node&apos;s key, for the server&apos;s authorized_keys</p>
                 <code className="rounded-md bg-muted p-2 font-mono text-xs break-all">{sshKey}</code>
                 <CopyButton text={sshKey} />
               </div>
             ) : (
-              <Button type="button" variant="outline" onClick={makeKey}>Make the unit&apos;s key</Button>
+              <Button type="button" variant="outline" onClick={makeKey}>Add the node&apos;s key</Button>
             )
           ) : (
             <Field label="Password" name="secret" type="password" autoComplete="off" hint={secretHint} required={!same?.has_secret} />
@@ -617,7 +617,7 @@ function SchedulePanel({ state, ready, onChange }: { state: Backups; ready: bool
       <Button variant="outline" disabled={!ready && !s.on} onClick={() => setEditing(true)}>
         Change
       </Button>
-      {!ready && !s.on && <Muted>Make a key and choose where backups go first.</Muted>}
+      {!ready && !s.on && <Muted>Add a key and choose where backups go first.</Muted>}
       <FormDialog
         open={editing}
         onOpenChange={setEditing}
@@ -848,7 +848,7 @@ function BackupList({ version, state, onRestoring }: { version: number; state: B
         open={restoring !== null}
         onOpenChange={(open) => !open && setRestoring(null)}
         title="Restore this backup?"
-        description={`Everything on this unit is replaced with the backup of ${when(restoring?.created)}, then it restarts. People sign in with the passwords they had then.`}
+        description={`Everything on this node is replaced with the backup of ${when(restoring?.created)}, then it restarts. People sign in with the passwords they had then.`}
         submit="Restore"
         destructive
         action={async (form) => {
@@ -866,8 +866,8 @@ function BackupList({ version, state, onRestoring }: { version: number; state: B
         <Label className="items-start gap-3 font-normal leading-snug">
           <Checkbox name="keep_identity" className="mt-0.5" />
           <span className="grid gap-0.5">
-            <span>The unit it came from is still running</span>
-            <span className="text-muted-foreground">Keeps this unit&apos;s name, network settings, certificate and SSH host keys.</span>
+            <span>The node it came from is still running</span>
+            <span className="text-muted-foreground">Keeps this node&apos;s name, network settings, certificate and SSH host keys.</span>
           </span>
         </Label>
         <CurrentPassword />
@@ -941,7 +941,7 @@ function Restoring({ job: first }: { job: Job }) {
           <>
             <p className="text-lg font-semibold">Not restored</p>
             <ErrorNote>{error}</ErrorNote>
-            <Muted>Nothing on the unit was changed.</Muted>
+            <Muted>Nothing on the node was changed.</Muted>
             <Button onClick={() => window.location.reload()}>Back to backups</Button>
           </>
         ) : (
@@ -962,8 +962,8 @@ function Restoring({ job: first }: { job: Job }) {
             {stage === "arriving" && !running && <Muted>{job.state === "queued" ? "Waiting to start." : "Working."}</Muted>}
             {stage !== "arriving" && (
               <Muted>
-                A few minutes. Then log in with the backup&apos;s people and passwords. If it took the name or address of the
-                unit it came from, this page can&apos;t follow: open https://&lt;that name&gt;.local/.
+                A few minutes. Then sign in with the backup&apos;s people and passwords. If it took the name or address of the
+                node it came from, this page can&apos;t follow: open https://&lt;that name&gt;.local/.
               </Muted>
             )}
             {stage === "slow" && (

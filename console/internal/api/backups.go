@@ -187,7 +187,7 @@ func (s *Server) readTarget(cfg *backupConfig) {
 		if k.Private, err = key.Unseal(sealedSSHKey, k.Private); err == nil {
 			cfg.SSHKey = k
 		} else {
-			log.Printf("backups: the unit's SFTP key: %v", err)
+			log.Printf("backups: the node's SFTP key: %v", err)
 		}
 	}
 }
@@ -235,7 +235,7 @@ func (s *Server) clearProgress() {
 
 func (s *Server) backupsUsable(w http.ResponseWriter) bool {
 	if s.BackupPath == "" {
-		fail(w, http.StatusConflict, "recovery", "the unit can't keep this change in recovery mode")
+		fail(w, http.StatusConflict, "recovery", "the node can't keep this change in recovery mode")
 		return false
 	}
 	return true
@@ -425,7 +425,7 @@ func (s *Server) putDestination(w http.ResponseWriter, r *http.Request, p *Princ
 		}
 	case kindSFTP:
 		if d.UnitKey && cfg.SSHKey == nil {
-			fail(w, http.StatusConflict, "no-ssh-key", "make the unit's key first")
+			fail(w, http.StatusConflict, "no-ssh-key", "add the node's key first")
 			return
 		}
 		// The owner confirmed the server's key, from POST /backups/host-key: SFTP checks it's the server's.
@@ -827,7 +827,7 @@ func (s *Server) checkJob(ctx context.Context, j store.Job) (string, error) {
 	thisKey := cfg.Key != nil && record.KeyID == cfg.Key.ID
 	if thisKey {
 		if seal, err := cfg.Key.SealKey(); err != nil || !record.Sealed(seal) {
-			return "", errors.New("its record isn't sealed with this unit's key")
+			return "", errors.New("its record isn't sealed with this node's key")
 		}
 	}
 	body, _, err := target.Get(ctx, j.Target)
@@ -934,7 +934,7 @@ func (s *Server) restoreJob(ctx context.Context, j store.Job) (string, error) {
 		s.Rootd.Call(ctx, rootd.Request{Verb: "restore-discard"})
 		return "", err
 	}
-	return "restoring " + which + ": the unit restarts", nil
+	return "restoring " + which + ": the node restarts", nil
 }
 
 // WatchBackups runs the schedule: once the latest slot it was due at is past and hasn't been made, it queues a backup,

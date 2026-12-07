@@ -53,7 +53,7 @@ export default function StatusPage() {
       )}
       {report?.clockSynced === false && !report.clockSet && (report.uptime ?? 0) > CLOCK_GRACE_S && (
         <Notice level="unknown">
-          The unit doesn&apos;t know the date.{" "}
+          The node doesn&apos;t know the date.{" "}
           <Link href="/system/#clock" className="underline underline-offset-4">
             Set its clock
           </Link>
@@ -243,7 +243,7 @@ function Storage({ report }: { report: Report }) {
       {report.nvmePresent !== null && (
         <dl>
           <Row label="NVMe drive">
-            {report.nvmePresent ? "Present" : <span className="text-warn">Not found</span>}
+            {report.nvmePresent ? "Present" : <span className="text-warn-text">Not found</span>}
           </Row>
         </dl>
       )}
@@ -276,7 +276,7 @@ function Software({ report }: { report: Report }) {
         {check && (
           <Row label="Result">
             {check.ok === false ? (
-              <span className="text-warn">{check.detail ? `Failed: ${check.detail}` : "Failed"}</span>
+              <span className="text-warn-text">{check.detail ? `Failed: ${check.detail}` : "Failed"}</span>
             ) : check.detail ? (
               capitalise(check.detail)
             ) : check.ok ? (

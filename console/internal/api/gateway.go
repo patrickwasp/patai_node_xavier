@@ -249,7 +249,7 @@ func (s *Server) caller(w http.ResponseWriter, r *http.Request) (*Principal, *st
 	limits, err := s.Store.KeyLimits(p.TokenID)
 	if err != nil {
 		log.Printf("store: %v", err)
-		apiError(w, http.StatusServiceUnavailable, "server_error", "storage", "the unit can't read this key's limits")
+		apiError(w, http.StatusServiceUnavailable, "server_error", "storage", "the node can't read this key's limits")
 		return nil, nil, false
 	}
 	return p, &limits, true
@@ -270,7 +270,7 @@ func (s *Server) apis() http.Handler {
 		}
 		v, err := s.view(r.Context())
 		if err != nil {
-			apiError(w, http.StatusServiceUnavailable, "server_error", "unavailable", "the unit's root helper isn't answering")
+			apiError(w, http.StatusServiceUnavailable, "server_error", "unavailable", "the node's root helper isn't answering")
 			return
 		}
 		if r.URL.Path == "/v1/models" || strings.HasPrefix(r.URL.Path, "/v1/models/") {
@@ -292,7 +292,7 @@ func (s *Server) apis() http.Handler {
 		rt, endpoint, ok := find(v.routes, r.URL.Path)
 		if !ok {
 			if title, _, known := find(v.known, r.URL.Path); known {
-				apiError(w, http.StatusNotFound, "invalid_request_error", "api_off", title+" is off on this unit")
+				apiError(w, http.StatusNotFound, "invalid_request_error", "api_off", title+" is off on this node")
 			} else {
 				apiError(w, http.StatusNotFound, "invalid_request_error", "unknown_url", "no API here has that path")
 			}
@@ -583,7 +583,7 @@ func (s *Server) admit(w http.ResponseWriter, r *http.Request, key keyRef, limit
 		tokens, images, err := s.book.used(s.Store, key.id)
 		if err != nil {
 			log.Printf("store: %v", err)
-			apiError(w, http.StatusServiceUnavailable, "server_error", "storage", "the unit can't read this key's usage")
+			apiError(w, http.StatusServiceUnavailable, "server_error", "storage", "the node can't read this key's usage")
 			return nil, false
 		}
 		if limits.TokensPerDay > 0 && api != "images" && tokens >= limits.TokensPerDay ||
@@ -723,7 +723,7 @@ const voicesPath = "/v1/audio/voices"
 func (s *Server) listVoices(w http.ResponseWriter, v *view, routes map[string]route) {
 	rt, ok := routes["/v1/audio/speech"]
 	if !ok {
-		apiError(w, http.StatusNotFound, "invalid_request_error", "api_off", "text to speech is off on this unit")
+		apiError(w, http.StatusNotFound, "invalid_request_error", "api_off", "text to speech is off on this node")
 		return
 	}
 	type voice struct {

@@ -15,14 +15,14 @@ export const tones: Record<Level, { icon: typeof CircleCheck; box: string; solid
   good: {
     icon: CircleCheck,
     box: "border-good/40 bg-good/10",
-    solid: "bg-primary text-primary-foreground",
-    text: "text-good",
+    solid: "bg-good text-background",
+    text: "text-good-text",
   },
   warn: {
     icon: TriangleAlert,
     box: "border-warn/50 bg-warn/10",
     solid: "bg-warn text-background",
-    text: "text-warn",
+    text: "text-warn-text",
   },
   bad: {
     icon: OctagonX,
@@ -167,7 +167,7 @@ export function ProgressBar({ percent, label }: { percent: number; label: string
       aria-valuenow={value}
       className="h-2 overflow-hidden rounded-full bg-muted"
     >
-      <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${value}%` }} />
+      <div className="h-full rounded-full bg-primary" style={{ width: `${value}%` }} />
     </div>
   )
 }

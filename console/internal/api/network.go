@@ -19,7 +19,7 @@ func (s *Server) getNetwork(w http.ResponseWriter, r *http.Request, p *Principal
 	}
 	var status map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(output), &status); err != nil {
-		fail(w, http.StatusBadGateway, "rootd", "the unit couldn't say how its network is")
+		fail(w, http.StatusBadGateway, "rootd", "the node couldn't say how its network is")
 		return
 	}
 	via := ""
@@ -77,7 +77,7 @@ func (s *Server) networkDecision(verb string) authed {
 			return
 		}
 		if !network.ValidID(body.ID) {
-			fail(w, http.StatusBadRequest, "bad-id", "that isn't a change this unit made")
+			fail(w, http.StatusBadRequest, "bad-id", "that isn't a change this node made")
 			return
 		}
 		if _, ok := s.ask(w, r, rootd.Request{Verb: verb, Target: body.ID}); !ok {

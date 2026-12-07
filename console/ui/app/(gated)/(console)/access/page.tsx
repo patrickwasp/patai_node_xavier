@@ -71,8 +71,8 @@ function Tokens() {
             return token.expires_at ? `${expired(token) ? "Expired" : ""} ${when(token.expires_at)}`.trim() : "Never"
           },
         }),
-        tokenColumns.accessor("created_by", { header: "Made by", meta: { facet: {} } }),
-        tokenColumns.accessor("created_at", { header: "Made", enableGlobalFilter: false, cell: (cell) => when(cell.getValue()) }),
+        tokenColumns.accessor("created_by", { header: "Added by", meta: { facet: {} } }),
+        tokenColumns.accessor("created_at", { header: "Added", enableGlobalFilter: false, cell: (cell) => when(cell.getValue()) }),
         tokenColumns.display({
           id: "actions",
           header: ActionsHeader,
@@ -80,7 +80,7 @@ function Tokens() {
             <RowActions label={`Actions for ${token.name}`}>
               <DropdownMenuItem variant="destructive" onClick={() => setRemoving(token)}>
                 <Trash2 aria-hidden />
-                Delete
+                Remove
               </DropdownMenuItem>
             </RowActions>
           ),
@@ -95,12 +95,12 @@ function Tokens() {
       action={
         <Button size="sm" variant="outline" onClick={() => setCreating(true)}>
           <Plus aria-hidden />
-          Create
+          Add
         </Button>
       }
     >
       <Muted>
-        For programs that manage the unit. A token can&apos;t manage people or other tokens. Keys for the apps&apos; APIs
+        For programs that manage the node. A token can&apos;t manage people or other tokens. Keys for the apps&apos; APIs
         are on the API platform&apos;s page.
       </Muted>
       <ErrorNote>{tokens.error}</ErrorNote>
@@ -120,8 +120,8 @@ function Tokens() {
       <FormDialog
         open={creating}
         onOpenChange={setCreating}
-        title="Create an API token"
-        submit="Create"
+        title="Add an API token"
+        submit="Add"
         action={async (form) => {
           const days = field(form, "expires_days").trim()
           const expires = days === "" ? 0 : Number(days)
@@ -167,9 +167,9 @@ function Tokens() {
         <FormDialog
           open
           onOpenChange={() => setRemoving(null)}
-          title={`Delete ${removing.name}?`}
+          title={`Remove ${removing.name}?`}
           description="Anything using this token stops working at once."
-          submit="Delete"
+          submit="Remove"
           destructive
           action={async () => {
             await api(`/api/v1/tokens/${removing.id}`, { method: "DELETE" })
@@ -185,7 +185,7 @@ function Tokens() {
             <DialogHeader>
               <DialogTitle>Copy your token now</DialogTitle>
               <DialogDescription>
-                You won&apos;t see this token again: the unit keeps no copy it can show you.
+                You won&apos;t see this token again: the node keeps no copy it can show you.
               </DialogDescription>
             </DialogHeader>
             <code className="rounded-lg border bg-muted/50 p-3 font-mono text-sm break-all select-all">
@@ -242,7 +242,7 @@ function SshKeys() {
       }
     >
       <Muted>
-        Each key can log in as <code className="font-mono">admin</code>, which has full control of the unit. Without a
+        Each key can sign in as <code className="font-mono">admin</code>, which has full control of the node. Without a
         key, a forgotten password and no recovery codes can mean reflashing it.
       </Muted>
       <ErrorNote>{keys.error}</ErrorNote>
@@ -290,7 +290,7 @@ function SshKeys() {
           open
           onOpenChange={() => setRemoving(null)}
           title={`Remove ${removing.comment || "this key"}?`}
-          description="Anyone using this key won't be able to log in any more. A session already open stays open until it ends."
+          description="Anyone using this key won't be able to sign in any more. A session already open stays open until it ends."
           submit="Remove"
           destructive
           action={async (form) => {

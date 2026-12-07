@@ -92,7 +92,7 @@ func (s *SFTP) dial(ctx context.Context) (*sftpConn, error) {
 	if s.Key != "" {
 		signer, err := ssh.ParsePrivateKey([]byte(s.Key))
 		if err != nil {
-			return nil, errors.New("the unit's key can't be read")
+			return nil, errors.New("the node's key can't be read")
 		}
 		auth = append(auth, ssh.PublicKeys(signer))
 	}
@@ -108,7 +108,7 @@ func (s *SFTP) dial(ctx context.Context) (*sftpConn, error) {
 		auth = append(auth, ssh.Password(s.Password), ssh.KeyboardInteractive(answer))
 	}
 	if len(auth) == 0 {
-		return nil, errors.New("there's no password or key to log in with")
+		return nil, errors.New("there's no password or key to sign in with")
 	}
 	// Ask for the pinned key's kind only, so a server with several keys shows the one that was confirmed.
 	algorithms := []string{pinned.Type()}

@@ -1,7 +1,7 @@
 {
   "name": "chat",
   "title": "Chat",
-  "about": "patai's chat app, for each person on the unit.",
+  "about": "patai's chat app, for each person on the node.",
   "version": "0.44.0",
   "apis": [
     {
@@ -62,7 +62,7 @@
     {
       "name": "code",
       "title": "Code",
-      "about": "Quick Python, data and charts in the AI API's code interpreter, which starts at once and has no network: a container for each chat. 0.25 GiB while a run goes, one at a time on the unit.",
+      "about": "Quick Python, data and charts in the AI API's code interpreter, which starts at once and has no network: a container for each chat. 0.25 GiB while a run goes, one at a time on the node.",
       "service": "agentic-api",
       "default": true,
       "routes": ["/v1/containers", "/v1/containers/"]

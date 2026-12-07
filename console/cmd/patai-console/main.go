@@ -88,7 +88,7 @@ func main() {
 				die("%v", err)
 			}
 			if claimed {
-				die("this unit has an owner; a claim is for a unit with none")
+				die("this node has an owner; a claim is for a node with none")
 			}
 			code := auth.NewCode()
 			if err := os.WriteFile(filepath.Join(dir, "claim-code"), []byte(code+"\n"), 0o600); err != nil {
@@ -113,7 +113,7 @@ func factoryReset(args []string) {
 		die("%v", err)
 	}
 	if args[0] != name {
-		die("this unit is %s", name)
+		die("this node is %s", name)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
@@ -122,7 +122,7 @@ func factoryReset(args []string) {
 	if err != nil {
 		die("%v", err)
 	}
-	fmt.Printf("Claim code for the next owner: %s\nThe unit is restarting, and this connection will end.\n", resp.Output)
+	fmt.Printf("Claim code for the next owner: %s\nThe node is restarting, and this connection will end.\n", resp.Output)
 }
 
 // dropToAPIThen does the store work unprivileged, in a child, so the parent stays root to restart the

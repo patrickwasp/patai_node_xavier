@@ -89,7 +89,7 @@ func (s *Server) uploadModel(w http.ResponseWriter, r *http.Request, p *Principa
 	}
 	uploader, ok := s.Rootd.(rootd.Uploader)
 	if !ok {
-		fail(w, http.StatusNotImplemented, "no-upload", "this unit can't take uploads")
+		fail(w, http.StatusNotImplemented, "no-upload", "this node can't take uploads")
 		return
 	}
 	if !s.uploading.TryLock() {
@@ -104,7 +104,7 @@ func (s *Server) uploadModel(w http.ResponseWriter, r *http.Request, p *Principa
 	}
 	out, id, err := uploader.OpenUpload(r.Context(), size)
 	if err != nil {
-		fail(w, http.StatusBadGateway, "rootd", "the unit couldn't open a file for it: "+err.Error())
+		fail(w, http.StatusBadGateway, "rootd", "the node couldn't open a file for it: "+err.Error())
 		return
 	}
 	if err := receiveInto(w, r, out, size); err != nil {

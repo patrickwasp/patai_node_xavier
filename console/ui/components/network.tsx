@@ -20,7 +20,7 @@ const TRIAL_EVERY_MS = 3_000
 const RESTING_MS = 30_000
 
 const MODES = [
-  { value: "dhcp", label: "DHCP", hint: "The network gives the address. This is how a new unit starts." },
+  { value: "dhcp", label: "DHCP", hint: "The network gives the address. This is how a new node starts." },
   { value: "static", label: "Static", hint: "An address you choose, for a network with no DHCP or a fixed address." },
 ]
 
@@ -117,7 +117,7 @@ function PortPanel({
       }
     >
       {!port.interface ? (
-        <Muted>This unit doesn&apos;t have this port.</Muted>
+        <Muted>This node doesn&apos;t have this port.</Muted>
       ) : (
         <dl className="grid gap-1.5">
           <Row label="Cable">{cable(port)}</Row>
@@ -146,7 +146,7 @@ function PortPanel({
           </Row>
         </dl>
       )}
-      {here && <Muted>You&apos;re connected to the unit through this port.</Muted>}
+      {here && <Muted>You&apos;re connected to the node through this port.</Muted>}
       {trying && <Muted>A change is being tried on this port. Keep it or undo it at the top of the page.</Muted>}
       {editing && (
         <EditPort port={port} trialSeconds={status.trial_s} here={here} onClose={() => setEditing(false)} />
@@ -175,9 +175,9 @@ function EditPort({
       title={`Change ${port.label}`}
       description={
         <>
-          The unit tries it first, and goes back to how it is now unless you keep it within {minutes} minutes.
+          The node tries it first, and goes back to how it is now unless you keep it within {minutes} minutes.
           {here &&
-            " You're connected through this port, so if its address changes, this page loses the unit and you keep the change from the new address."}
+            " You're connected through this port, so if its address changes, this page loses the node and you keep the change from the new address."}
         </>
       }
       submit="Try it"
@@ -324,10 +324,10 @@ export function NetworkTrialBanner() {
   const left = (deadline - now) / 1000
   if (trial && lost) {
     return (
-      <Notice level="warn" title="This page lost the unit">
+      <Notice level="warn" title="This page lost the node">
         <div className="grid gap-2">
           <p>
-            That&apos;s expected if its address changed. To keep the change, open the unit at its new address, log in and
+            That&apos;s expected if its address changed. To keep the change, open the node at its new address, sign in and
             keep it there {left > 0 ? `within ${clock(left)}` : "now"}:
           </p>
           <ul className="grid gap-1">
@@ -341,14 +341,14 @@ export function NetworkTrialBanner() {
           </ul>
           {identity.fingerprint && (
             <p>
-              Your browser will warn about the certificate there too. It&apos;s the unit if the fingerprint is{" "}
+              Your browser will warn about the certificate there too. It&apos;s the node if the fingerprint is{" "}
               <code className="font-mono text-xs break-all">{identity.fingerprint}</code>.
             </p>
           )}
           <p>
             {left > 0
-              ? "If nobody keeps it, the unit goes back by itself, and this page carries on."
-              : "If it was kept, the unit is at the new address. If not, it's going back, and this page carries on when it answers."}
+              ? "If nobody keeps it, the node goes back by itself, and this page carries on."
+              : "If it was kept, the node is at the new address. If not, it's going back, and this page carries on when it answers."}
           </p>
         </div>
       </Notice>
@@ -363,14 +363,14 @@ export function NetworkTrialBanner() {
           <p>
             {networkSummary(trial.setting)}.{" "}
             {trial.reverting
-              ? "The unit is going back to how it was."
+              ? "The node is going back to how it was."
               : trial.applied
-                ? `Unless you keep it, the unit goes back to how it was in ${clock(left)}.`
-                : "The unit is making the change."}
+                ? `Unless you keep it, the node goes back to how it was in ${clock(left)}.`
+                : "The node is making the change."}
           </p>
           {trial.applied && elsewhere && (
             <p>
-              You&apos;re reaching the unit through another port, so this page doesn&apos;t show that {port?.label} works.
+              You&apos;re reaching the node through another port, so this page doesn&apos;t show that {port?.label} works.
             </p>
           )}
           <ErrorNote>{error}</ErrorNote>
@@ -391,7 +391,7 @@ export function NetworkTrialBanner() {
     const words = {
       kept: { level: "good" as const, text: `The change to ${label} is kept.` },
       undone: { level: "unknown" as const, text: `The change to ${label} was undone.` },
-      "went back": { level: "warn" as const, text: `Nobody kept the change to ${label}, so the unit went back to how it was.` },
+      "went back": { level: "warn" as const, text: `Nobody kept the change to ${label}, so the node went back to how it was.` },
     }[ended.outcome]
     return (
       <Notice level={words.level} title={words.text}>

@@ -51,7 +51,7 @@ export async function api<T = void>(path: string, options: Options = {}): Promis
       signal: controller.signal,
     })
   } catch {
-    throw new ApiError(0, "unreachable", "the unit didn't answer")
+    throw new ApiError(0, "unreachable", "the node didn't answer")
   } finally {
     clearTimeout(timer)
   }
@@ -95,7 +95,7 @@ export function sendFile<T>(
     request.upload.onprogress = (event) => {
       if (event.lengthComputable) onProgress(event.loaded / event.total)
     }
-    request.onerror = () => reject(new ApiError(0, "unreachable", "the unit didn't answer"))
+    request.onerror = () => reject(new ApiError(0, "unreachable", "the node didn't answer"))
     request.onload = () => {
       let body = null
       try {
@@ -135,7 +135,7 @@ export async function download(path: string, name: string, timeoutMs = 120_000):
     blob = await response.blob()
   } catch (error) {
     if (error instanceof ApiError) throw error
-    throw new ApiError(0, "unreachable", "the unit didn't answer")
+    throw new ApiError(0, "unreachable", "the node didn't answer")
   } finally {
     clearTimeout(timer)
   }
@@ -155,15 +155,15 @@ export function plainError(error: unknown): string {
   if (error instanceof ApiError) {
     switch (error.code) {
       case "unreachable":
-        return "The unit didn't answer. Check that you're still on its network, then try again."
+        return "The node didn't answer. Check that you're still on its network, then try again."
       case "starting":
-        return "The unit is still starting. Try again in a minute."
+        return "The node is still starting. Try again in a minute."
       case "throttled":
         return "Too many attempts. Wait a while, then try again."
       case "storage":
-        return "The unit can't record this change, so it wasn't made. Its storage may be full."
+        return "The node can't record this change, so it wasn't made. Its storage may be full."
       case "recovery":
-        return "This unit needs service."
+        return "This node needs service."
     }
     return sentence(error.message)
   }

@@ -139,7 +139,7 @@ export function AppControls({ app, apps }: { app: App; apps: Apps }) {
       {fetch?.step === "failed" && !fetch.adding && (
         <Notice level="warn" title={`${serviceTitle(app, fetch.stack)} couldn't get ready`}>
           <p>{capitalise(fetch.detail)}.</p>
-          {app.on && <p className="mt-1">The unit tries again every 5 minutes.</p>}
+          {app.on && <p className="mt-1">The node tries again every 5 minutes.</p>}
         </Notice>
       )}
       {fetch?.step === "stopped" && <Muted>The download stopped. It carries on from there next time.</Muted>}
@@ -376,15 +376,15 @@ function ServiceRow({ app, title, note, service }: { app: string; title: string;
 }
 
 export function partState(part: WorkloadPart): string {
-  if (part.here) return "On this unit"
-  if (part.unchecked) return "On this unit, to be checked"
+  if (part.here) return "On this node"
+  if (part.unchecked) return "On this node, to be checked"
   if (part.partial) return `${bytes(part.partial)} of ${bytes(part.size)} so far`
   return `${bytes(part.size)} to download`
 }
 
 function modelState(model: WorkloadModel): string {
-  if (model.here) return `${bytes(model.size)}, on this unit`
-  if (model.unchecked) return "On this unit, to be checked"
+  if (model.here) return `${bytes(model.size)}, on this node`
+  if (model.unchecked) return "On this node, to be checked"
   if (model.partial) return `${bytes(model.partial)} of ${bytes(model.size)} so far`
   if (model.kept) return `${bytes(model.size)}, downloads at the next start`
   return `${bytes(model.size)}, not downloaded`
@@ -454,7 +454,7 @@ function RemoveModel({ name, disabled, onConfirm }: { name: string; disabled: bo
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Remove {name}?</AlertDialogTitle>
-          <AlertDialogDescription>It&apos;s deleted from this unit.</AlertDialogDescription>
+          <AlertDialogDescription>It&apos;s removed from this node.</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
@@ -529,7 +529,7 @@ export function AddModel({ stack, onAdded }: { stack: WorkloadStack; onAdded: ()
           defaultValue={from}
           onChange={setFrom}
           options={[
-            { value: "address", label: "An address", hint: "The unit downloads it." },
+            { value: "address", label: "An address", hint: "The node downloads it." },
             { value: "file", label: "A file", hint: "From this computer." },
           ]}
         />

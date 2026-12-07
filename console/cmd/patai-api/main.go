@@ -166,7 +166,7 @@ func main() {
 	}
 	cfg.Fingerprint = certs.Fingerprint(cert)
 	if cfg.UnitPin, err = certs.CertPin(cert); err != nil {
-		log.Printf("the unit's key: %v", err)
+		log.Printf("the node's key: %v", err)
 	}
 	cfg.TLS = certs.NewSelector(cert)
 	// An owner's certificate is on /persist too, so recovery mode leaves it alone. One that won't load leaves the

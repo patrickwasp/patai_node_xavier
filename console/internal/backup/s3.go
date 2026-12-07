@@ -170,7 +170,7 @@ func (r *Refusal) Error() string {
 	case "InvalidAccessKeyId", "SignatureDoesNotMatch", "AccessDenied", "InvalidToken":
 		return "the bucket refused the key (" + r.Code + ")"
 	case "RequestTimeTooSkewed":
-		return "the bucket refused the unit's clock"
+		return "the bucket refused the node's clock"
 	}
 	if r.Code != "" {
 		return fmt.Sprintf("the bucket said %s: %s", r.Code, r.Message)

@@ -18,7 +18,7 @@ const RENEW_DAYS = 30
 function lifeLeft(owner: OwnerCertificate): { level: "bad" | "warn" | null; text: string } {
   const left = (Date.parse(owner.not_after) - Date.now()) / 1000
   if (left <= 0) return { level: "bad", text: `It ran out ${duration(-left)} ago, so browsers refuse it at its names.` }
-  if (left < RENEW_DAYS * 86_400) return { level: "warn", text: `It runs out in ${duration(left)}. The unit doesn't renew it.` }
+  if (left < RENEW_DAYS * 86_400) return { level: "warn", text: `It runs out in ${duration(left)}. The node doesn't renew it.` }
   return { level: null, text: "" }
 }
 
@@ -72,11 +72,11 @@ export function CertificatePanel() {
     <Panel id="certificate" title="Certificate">
       <ErrorNote>{error}</ErrorNote>
       {status && !owner && (
-        <Muted>Browsers warn because the unit made its own certificate. Add one for a name that points here.</Muted>
+        <Muted>Browsers warn because the node made its own certificate. Add one for a name that points here.</Muted>
       )}
       {status?.problem && (
         <Notice level="warn" title="The certificate kept here isn't in use">
-          {capitalise(status.problem)}. The unit&apos;s own certificate answers everywhere until one is added again.
+          {capitalise(status.problem)}. The node&apos;s own certificate answers everywhere until one is added again.
         </Notice>
       )}
       {owner && (
@@ -84,9 +84,9 @@ export function CertificatePanel() {
           <Details owner={owner} />
           {life?.level && <Notice level={life.level === "bad" ? "bad" : "warn"}>{life.text}</Notice>}
           {(owner.unused ?? []).length > 0 && (
-            <Muted>Also named in it, but answered with the unit&apos;s own certificate: {owner.unused.join(", ")}.</Muted>
+            <Muted>Also named in it, but answered with the node&apos;s own certificate: {owner.unused.join(", ")}.</Muted>
           )}
-          <Muted>The unit&apos;s addresses and its .local name keep its own certificate, whose fingerprint is on its screen.</Muted>
+          <Muted>The node&apos;s addresses and its .local name keep its own certificate, whose fingerprint is on its screen.</Muted>
         </>
       )}
       {status && isOwner(session) && status.available && (
@@ -114,7 +114,7 @@ export function CertificatePanel() {
         open={removing}
         onOpenChange={setRemoving}
         title="Remove the certificate?"
-        description="Its names stop working here at once. The unit's addresses and its .local name carry on as they are."
+        description="Its names stop working here at once. The node's addresses and its .local name carry on as they are."
         submit="Remove it"
         destructive
         action={async (form) => {
@@ -162,7 +162,7 @@ function AddCertificate({ onClose, onDone }: { onClose: () => void; onDone: (own
       open
       onOpenChange={(open) => !open && onClose()}
       title="Add a certificate"
-      description="For a name that points at this unit. Give its certificate, followed by any that issued it, and its private key, both as PEM files."
+      description="For a name that points at this node. Give its certificate, followed by any that issued it, and its private key, both as PEM files."
       submit="Use this certificate"
       action={async (form) => {
         if (!preview) throw new Error(problem ?? "Choose both files first.")
@@ -187,7 +187,7 @@ function AddCertificate({ onClose, onDone }: { onClose: () => void; onDone: (own
         name="key"
         type="file"
         accept=".pem,.key,.txt"
-        hint="Without a passphrase. Use one made for this unit alone: its storage isn't encrypted, so a stolen unit gives up the key."
+        hint="Without a passphrase. Use one made for this node alone: its storage isn't encrypted, so a stolen node gives up the key."
         onChange={(event) => void readFile(event.currentTarget).then(setKey)}
         required
       />
@@ -197,15 +197,15 @@ function AddCertificate({ onClose, onDone }: { onClose: () => void; onDone: (own
           <Details owner={preview} />
           {preview.dates_unsure && (
             <Notice level="warn">
-              The unit&apos;s clock may be wrong, so it couldn&apos;t check the dates. Browsers check them with their own.
+              The node&apos;s clock may be wrong, so it couldn&apos;t check the dates. Browsers check them with their own.
             </Notice>
           )}
           {lifeLeft(preview).level && <Notice level="warn">{lifeLeft(preview).text}</Notice>}
           {(preview.unused ?? []).length > 0 && (
-            <Muted>Not used for {preview.unused.join(", ")}: those keep the unit&apos;s own certificate.</Muted>
+            <Muted>Not used for {preview.unused.join(", ")}: those keep the node&apos;s own certificate.</Muted>
           )}
           <Muted>
-            At its names you&apos;ll log in again, because each address has its own login. The unit doesn&apos;t renew it,
+            At its names you&apos;ll sign in again, because each address has its own sign-in. The node doesn&apos;t renew it,
             so replace it before it runs out.
           </Muted>
         </div>

@@ -64,7 +64,7 @@ export function useRestart() {
         const current = await api<Job>(`/api/v1/jobs/${job.id}`, { anonymous: true, timeoutMs: 5_000 })
         if (current.state === "failed") {
           setRestarting(false)
-          setError(current.result ? `The unit couldn't restart: ${current.result}` : "The unit couldn't restart.")
+          setError(current.result ? `The node couldn't restart: ${current.result}` : "The node couldn't restart.")
           return
         }
         if (current.state === "succeeded") away = true
@@ -90,11 +90,11 @@ export function Restarting({ slow, children }: { slow: boolean; children: ReactN
     <div role="status" className="fixed inset-0 z-50 grid place-items-center bg-background p-6">
       <div className="grid max-w-sm justify-items-center gap-3 text-center">
         <Spinner className="size-8" />
-        <p className="text-lg font-semibold">The unit is restarting</p>
+        <p className="text-lg font-semibold">The node is restarting</p>
         <Muted>{children}</Muted>
         {slow && (
           <Notice level="warn" title="This is taking longer than it should" className="text-left">
-            Check that the unit has power and is on the network. If it came back with a new address, its screen shows
+            Check that the node has power and is on the network. If it came back with a new address, its screen shows
             it.
           </Notice>
         )}

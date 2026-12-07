@@ -103,7 +103,7 @@ export function ClockPanel() {
       ? `A time server${clock.server ? `, ${clock.server}` : ""}`
       : clock.set
         ? `An owner, ${duration(clock.set.ago_s)} ago`
-        : "Nothing since the unit started"
+        : "Nothing since the node started"
 
   return (
     <Panel id="clock" title="Clock">
@@ -111,18 +111,18 @@ export function ClockPanel() {
       {clock && (
         <>
           <dl className="grid gap-1.5">
-            <Row label="Unit's time">
+            <Row label="Node's time">
               <span className="tabular-nums">{fullTime(now + offset)}</span>
             </Row>
             <Row label="Set by">{source}</Row>
           </dl>
           <Muted>{difference(offset)}</Muted>
           {!clock.synced && clock.rtc_lost && (
-            <Notice level="warn" title="The unit lost the time when it last lost power">
+            <Notice level="warn" title="The node lost the time when it last lost power">
               Its clock battery is missing or flat, and no time server answers.
             </Notice>
           )}
-          {unkept && <Notice level="warn">The unit&apos;s clock is set, but {unkept}, so a power cut may lose it.</Notice>}
+          {unkept && <Notice level="warn">The node&apos;s clock is set, but {unkept}, so a power cut may lose it.</Notice>}
           {clock.synced ? null : isOwner(session) ? (
             <Button variant="outline" onClick={() => setAsking(true)}>
               Set it to this browser&apos;s time
@@ -135,10 +135,10 @@ export function ClockPanel() {
       <FormDialog
         open={asking}
         onOpenChange={setAsking}
-        title="Set the unit's clock?"
+        title="Set the node's clock?"
         description={
           <>
-            To your browser&apos;s time, {fullTime(now)}, so check that it&apos;s right. If a time server answers the unit
+            To your browser&apos;s time, {fullTime(now)}, so check that it&apos;s right. If a time server answers the node
             later, it takes over.
           </>
         }
@@ -152,7 +152,7 @@ export function ClockPanel() {
           take(status, sent)
           const lost = [
             status.rtc_written === false && "its battery-backed clock didn't take it",
-            status.floor_saved === false && "the unit couldn't save it",
+            status.floor_saved === false && "the node couldn't save it",
           ].filter(Boolean)
           setUnkept(lost.length > 0 ? lost.join(" and ") : null)
           setAsking(false)
@@ -227,7 +227,7 @@ export function PowerPanel({
       {current && <Muted>{modeHint(current)}</Muted>}
       {canOperate(session) ? (
         <div className="flex flex-wrap gap-2">
-          <RestartButton label="Restart" title="Restart the unit?" onConfirm={onRestart}>
+          <RestartButton label="Restart" title="Restart the node?" onConfirm={onRestart}>
             Apps stop, and the console is away for about a minute.
           </RestartButton>
           <ShutdownButton onConfirm={onShutdown} />
@@ -244,7 +244,7 @@ export function PowerPanel({
           )}
         </div>
       ) : (
-        <Muted>Your role can&apos;t restart or shut down the unit.</Muted>
+        <Muted>Your role can&apos;t restart or shut down the node.</Muted>
       )}
       <FormDialog
         open={asking}
@@ -282,10 +282,10 @@ export function PowerPanel({
         {pick?.name === "MAXN" && (
           <Notice level="warn" title="Maximum needs a supply of 15 V or more">
             <div className="grid gap-2">
-              <p>On a 12 V supply the unit can reset under load. It can&apos;t measure its own supply.</p>
+              <p>On a 12 V supply the node can reset under load. It can&apos;t measure its own supply.</p>
               <Label className="items-center gap-3 leading-snug">
                 <Checkbox name="supply_checked" required />
-                This unit&apos;s supply gives 15 V or more
+                This node&apos;s supply gives 15 V or more
               </Label>
             </div>
           </Notice>
@@ -313,8 +313,8 @@ export function RenameButton({ onRenamed }: { onRenamed: (name: string, job: Job
       <FormDialog
         open={asking}
         onOpenChange={setAsking}
-        title="Rename this unit?"
-        description="The unit restarts to take the new name, which stops any app for about a minute, and everyone logs in again."
+        title="Rename this node?"
+        description="The node restarts to take the new name, which stops any app for about a minute, and everyone signs in again."
         submit="Rename and restart"
         action={async (form) => {
           const name = field(form, "name").trim().toLowerCase()
@@ -331,7 +331,7 @@ export function RenameButton({ onRenamed }: { onRenamed: (name: string, job: Job
           autoCapitalize="none"
           spellCheck={false}
           className="font-mono"
-          hint="Lower-case letters, digits and hyphens. It's also the unit's address on this network, name.local."
+          hint="Lower-case letters, digits and hyphens. It's also the node's address on this network, name.local."
           required
         />
         <CurrentPassword />
@@ -348,18 +348,18 @@ export function Renaming({ name }: { name: string }) {
     <>
       {byName(identity) ? (
         <>
-          This page uses the old name, so it can&apos;t follow the unit. In about a minute, open{" "}
+          This page uses the old name, so it can&apos;t follow the node. In about a minute, open{" "}
           <a href={url} className="font-mono underline underline-offset-4">
             {url}
           </a>{" "}
-          and log in there.
+          and sign in there.
         </>
       ) : (
-        <>It comes back as {name}. This page will move on by itself, and you&apos;ll log in again.</>
+        <>It comes back as {name}. This page will move on by itself, and you&apos;ll sign in again.</>
       )}{" "}
       {identity.fingerprint && (
         <>
-          The certificate stays the same, so your browser may warn about the name: it&apos;s the unit if the fingerprint
+          The certificate stays the same, so your browser may warn about the name: it&apos;s the node if the fingerprint
           is <code className="font-mono text-xs break-all">{identity.fingerprint}</code>.
         </>
       )}
@@ -434,7 +434,7 @@ export function useShutdown() {
         const current = await api<Job>(`/api/v1/jobs/${job.id}`, { timeoutMs: PROBE_TIMEOUT_MS }).catch(() => null)
         if (current?.state === "failed") {
           setStage(null)
-          setError(current.result ? `The unit couldn't shut down: ${current.result}` : "The unit couldn't shut down.")
+          setError(current.result ? `The node couldn't shut down: ${current.result}` : "The node couldn't shut down.")
           return
         }
         continue
@@ -465,21 +465,21 @@ export function ShuttingDown({ stage, since }: { stage: Stage; since: number | n
   const until = since === null ? 0 : since + UNPLUG_BY_S * 1000
   const deadline = `Unplug it by ${clockTime(until)}, in ${countdown(UNPLUG_BY_S - gone)}. If it's still plugged in after that, it starts again by itself.`
   const words: Record<Stage, { title: string; text: string }> = {
-    stopping: { title: "The unit is shutting down", text: "Stopping apps. This page will say when to unplug it." },
-    finishing: { title: "The unit is nearly stopped", text: "Its console has stopped, and the rest is finishing. Don't unplug it yet." },
-    unplug: { title: "The unit has stopped: you can unplug it", text: deadline },
+    stopping: { title: "The node is shutting down", text: "Stopping apps. This page will say when to unplug it." },
+    finishing: { title: "The node is nearly stopped", text: "Its console has stopped, and the rest is finishing. Don't unplug it yet." },
+    unplug: { title: "The node has stopped: you can unplug it", text: deadline },
     unsure: {
-      title: "This page lost touch with the unit",
+      title: "This page lost touch with the node",
       text:
         gone < UNSURE_WAIT_S
-          ? `It may have lost the network, so it can't see the unit stop. Wait ${countdown(UNSURE_WAIT_S - gone)} before unplugging it.`
+          ? `It may have lost the network, so it can't see the node stop. Wait ${countdown(UNSURE_WAIT_S - gone)} before unplugging it.`
           : `It should have stopped by now. ${deadline}`,
     },
     restarting: {
-      title: "If it's still plugged in, the unit is starting again",
-      text: "Its watchdog starts a stopped unit after about two minutes. To unplug it, shut it down again once it's back.",
+      title: "If it's still plugged in, the node is starting again",
+      text: "Its watchdog starts a stopped node after about two minutes. To unplug it, shut it down again once it's back.",
     },
-    back: { title: "The unit has started again", text: "Log in to use it." },
+    back: { title: "The node has started again", text: "Sign in to use it." },
   }
   const waiting = shown === "stopping" || shown === "finishing" || shown === "restarting" || (shown === "unsure" && gone < UNSURE_WAIT_S)
   return (
@@ -501,7 +501,7 @@ function ShutdownButton({ onConfirm }: { onConfirm: () => void }) {
       <AlertDialogTrigger render={<Button variant="outline" />}>Shut down</AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Shut the unit down?</AlertDialogTitle>
+          <AlertDialogTitle>Shut the node down?</AlertDialogTitle>
           <AlertDialogDescription>
             Apps stop, and this page says when to unplug it. If nobody does, it starts again after about two
             minutes.

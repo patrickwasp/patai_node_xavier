@@ -85,7 +85,7 @@ export default function AppPage() {
           <span className="sr-only">Loading</span>
         </div>
       )}
-      {info && name !== null && !app && <Muted>This unit has no app called {name || "that"}.</Muted>}
+      {info && name !== null && !app && <Muted>This node has no app called {name || "that"}.</Muted>}
       {app && state && info && (
         <Tabs
           value={current}

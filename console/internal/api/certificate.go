@@ -67,7 +67,7 @@ func (s *Server) checkCertificate(w http.ResponseWriter, r *http.Request, p *Pri
 
 func (s *Server) certificateUsable(w http.ResponseWriter) bool {
 	if s.OwnerCertPath == "" || s.TLS == nil {
-		fail(w, http.StatusServiceUnavailable, "no-certificate", "this unit can't keep a certificate now")
+		fail(w, http.StatusServiceUnavailable, "no-certificate", "this node can't keep a certificate now")
 		return false
 	}
 	return true

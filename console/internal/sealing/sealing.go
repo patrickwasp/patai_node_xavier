@@ -66,7 +66,7 @@ func (k *Key) Seal(purpose, secret string) string {
 }
 
 // ErrOpen is a secret this key didn't seal for that purpose: another unit's, or changed.
-var ErrOpen = errors.New("that secret wasn't sealed with this unit's key")
+var ErrOpen = errors.New("that secret wasn't sealed with this node's key")
 
 // Unseal is what Seal sealed for purpose.
 func (k *Key) Unseal(purpose, sealed string) (string, error) {

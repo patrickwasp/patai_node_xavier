@@ -771,7 +771,7 @@ func TestSSHKeys(t *testing.T) {
 		t.Fatalf("got %+v", calls)
 	}
 
-	r.rootd.refuse = "that isn't an SSH public key this unit accepts"
+	r.rootd.refuse = "that isn't an SSH public key this node accepts"
 	w = r.do("POST", "/api/v1/ssh-keys", map[string]string{"key": "nope", "current_password": password}, opts{cookie: owner})
 	want(t, w, 400)
 	if !strings.Contains(w.Body.String(), "isn't an SSH public key") {
@@ -909,7 +909,7 @@ func TestARefusedUploadGoesAway(t *testing.T) {
 	r := newRig(t)
 	cookie, _ := r.claim()
 	r.s.UploadPath = filepath.Join(r.dir, "update.raucb")
-	r.rootd.refuse, r.rootd.only = "that isn't a signed update for this unit", "update-upload-verify"
+	r.rootd.refuse, r.rootd.only = "that isn't a signed update for this node", "update-upload-verify"
 	w := r.upload(cookie, "bytes", 5)
 	want(t, w, 400)
 	if !strings.Contains(w.Body.String(), "signed update") {
@@ -1235,10 +1235,10 @@ func TestAComebackSaysWhatHappened(t *testing.T) {
 			t.Fatalf("job %d is %s %q, want %s %q", id, j.State, j.Result, state, result)
 		}
 	}
-	check(renamed, store.JobSucceeded, "unit restarted as lab-2")
-	check(notRenamed, store.JobFailed, "the unit restarted as lab-2")
-	check(stopped, store.JobSucceeded, "unit stopped, and has started again")
-	check(queued.ID, store.JobFailed, "interrupted by a restart of the unit")
+	check(renamed, store.JobSucceeded, "node restarted as lab-2")
+	check(notRenamed, store.JobFailed, "the node restarted as lab-2")
+	check(stopped, store.JobSucceeded, "node stopped, and has started again")
+	check(queued.ID, store.JobFailed, "interrupted by a restart of the node")
 	if len(r.rootd.calls) != 0 {
 		t.Fatalf("reconcile ran something: %+v", r.rootd.calls)
 	}

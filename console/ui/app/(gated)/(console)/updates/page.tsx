@@ -61,7 +61,7 @@ export default function UpdatesPage() {
       {updates && !updates.busy && waiting && (
         <Notice level="good" title={`${waiting.version || "A new release"} is installed`}>
           <div className="grid justify-items-start gap-3">
-            <p>Starts at the next restart. If it fails, the unit goes back to {identity.release}.</p>
+            <p>Starts at the next restart. If it fails, the node goes back to {identity.release}.</p>
             {canOperate(session) && (
               <RestartButton
                 label="Restart now"
@@ -130,14 +130,14 @@ function NewReleases({ updates, reload, release, onBusy }: JobSections) {
 
   return (
     <Panel title="New releases">
-      {!updates.channel && <Muted>This unit has no update channel, so it doesn&apos;t look for new releases.</Muted>}
+      {!updates.channel && <Muted>This node has no update channel, so it doesn&apos;t look for new releases.</Muted>}
       {updates.channel && !check && <Muted>Not checked yet.</Muted>}
       {check && !check.ok && (
         <Notice level="warn" title="The last check didn't work">
           {check.detail}
         </Notice>
       )}
-      {check?.ok && !offered && <Muted>This unit is up to date.</Muted>}
+      {check?.ok && !offered && <Muted>This node is up to date.</Muted>}
       {offered && installed && <Muted>{offered} is installed and waiting for a restart.</Muted>}
       {offered && !installed && !tried && (
         <p>
@@ -146,7 +146,7 @@ function NewReleases({ updates, reload, release, onBusy }: JobSections) {
       )}
       {tried && (
         <Notice level="warn" title={`${offered} was installed before and didn't stay`}>
-          This unit went back from it, so it won&apos;t install it by itself again.
+          This node went back from it, so it won&apos;t install it by itself again.
         </Notice>
       )}
       <ErrorNote>{error}</ErrorNote>
@@ -200,7 +200,7 @@ function Channel({ updates, reload }: Sections) {
             open={asking}
             onOpenChange={setAsking}
             title="Update channel"
-            description="The file server this unit gets its releases and apps from."
+            description="The file server this node gets its releases and apps from."
             submit="Save"
             action={async (form) => {
               const channel = field(form, "channel").trim()
@@ -317,7 +317,7 @@ function FromFile({ updates, reload, release, onBusy }: JobSections) {
             open={asking}
             onOpenChange={setAsking}
             title={`Install ${upload.version}?`}
-            description={`This unit runs ${release}. It doesn't restart by itself.`}
+            description={`This node runs ${release}. It doesn't restart by itself.`}
             submit="Install"
             action={async (form) => {
               const first = await startJob("/api/v1/updates/upload/install", {

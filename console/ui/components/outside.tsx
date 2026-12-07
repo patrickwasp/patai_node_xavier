@@ -112,7 +112,7 @@ export function OutsideModels({ apps }: { apps: App[] }) {
   const users = apps.filter((app) => app.key)
   return (
     <Panel title="Models from services">
-      <Muted>Chat models of services such as OpenRouter. What an app sends them leaves the unit.</Muted>
+      <Muted>Chat models of services such as OpenRouter. What an app sends them leaves the node.</Muted>
       <ErrorNote>{error}</ErrorNote>
       {outside?.providers.map((service) => (
         <div key={service.id} className="grid gap-2 rounded-md border p-3">
@@ -170,7 +170,7 @@ export function OutsideModels({ apps }: { apps: App[] }) {
         open={adding}
         onOpenChange={setAdding}
         title="Add a service"
-        description="Its key stays on the unit."
+        description="Its key stays on the node."
         submit="Add"
         action={async (form) => {
           const title = String(form.get("title") ?? "").trim()

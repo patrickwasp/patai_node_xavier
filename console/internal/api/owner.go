@@ -29,7 +29,7 @@ func (s *Server) askWithin(w http.ResponseWriter, r *http.Request, req rootd.Req
 	if resp.Error != "" {
 		fail(w, http.StatusBadRequest, "refused", resp.Error)
 	} else {
-		fail(w, http.StatusBadGateway, "rootd", "the unit's root helper isn't answering")
+		fail(w, http.StatusBadGateway, "rootd", "the node's root helper isn't answering")
 	}
 	return "", false
 }
@@ -45,7 +45,7 @@ func (s *Server) diskState(w http.ResponseWriter, r *http.Request) (json.RawMess
 	}
 	var status diskStatus
 	if err := json.Unmarshal([]byte(output), &status); err != nil {
-		fail(w, http.StatusBadGateway, "rootd", "the unit couldn't say how its disk is")
+		fail(w, http.StatusBadGateway, "rootd", "the node couldn't say how its disk is")
 		return nil, "", false
 	}
 	return json.RawMessage(output), status.State, true
@@ -60,7 +60,7 @@ func (s *Server) disk(w http.ResponseWriter, r *http.Request, p *Principal) {
 var diskProblems = map[string]string{
 	"undecided": "the disk has data from before: choose to keep or erase it first",
 	"foreign":   "the data disk isn't set up yet",
-	"absent":    "this unit has no data disk",
+	"absent":    "this node has no data disk",
 	"unmounted": "the data disk didn't mount",
 }
 
@@ -112,7 +112,7 @@ func (s *Server) factoryReset(w http.ResponseWriter, r *http.Request, p *Princip
 		return
 	}
 	if body.Name != s.Hostname {
-		fail(w, http.StatusBadRequest, "bad-name", "that isn't this unit's name")
+		fail(w, http.StatusBadRequest, "bad-name", "that isn't this node's name")
 		return
 	}
 	target := "erase the disk"

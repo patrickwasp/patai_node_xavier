@@ -149,7 +149,7 @@ export default function SignInPage() {
 
   // The form on patai's surface, over the canvas and its rings (globals.css, .sign-in).
   return (
-    <main className="sign-in relative isolate flex min-h-svh items-center justify-center bg-(--canvas) p-4 text-foreground">
+    <main className="relative isolate flex min-h-svh items-center justify-center bg-(--canvas) p-4 text-foreground">
       <SignInBackdrop sent={sent} />
       <div className="flex w-full max-w-sm flex-col gap-4">
         <div className="flex flex-col gap-5 rounded-[12px] border border-(--hairline) bg-(--surface) p-6 shadow-[0_12px_32px_-16px_rgb(0_0_0/0.12)] sm:p-8 dark:shadow-none">

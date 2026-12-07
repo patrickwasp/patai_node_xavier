@@ -37,7 +37,7 @@ export function LogsView({ initial }: { initial: View }) {
   }
   return (
     <>
-      <PageTitle hint="What the unit has written about itself, and who did what on it.">Logs</PageTitle>
+      <PageTitle hint="What the node has written about itself, and who did what on it.">Logs</PageTitle>
       {isOwner(session) && (
         <div className="flex gap-1 rounded-lg border p-1 sm:w-fit" role="group" aria-label="Which log">
           {(["unit", "audit"] as const).map((each) => (
@@ -49,7 +49,7 @@ export function LogsView({ initial }: { initial: View }) {
               aria-pressed={view === each}
               onClick={() => setView(each)}
             >
-              {each === "unit" ? "The unit's logs" : "Audit"}
+              {each === "unit" ? "The node's logs" : "Audit"}
             </Button>
           ))}
         </div>
@@ -324,14 +324,14 @@ function LogViewer() {
       )}
       {page?.gap && <Notice level="warn">Some lines came and went faster than this page could follow them.</Notice>}
       <ErrorNote>{error}</ErrorNote>
-      {follow.state === "lost" && <Notice level="warn">Lost the unit for a moment. Trying again…</Notice>}
+      {follow.state === "lost" && <Notice level="warn">Lost the node for a moment. Trying again…</Notice>}
       {follow.state === "ended" && (
         <Muted>
           {follow.reason === "time"
             ? "Stopped following after 30 minutes. Follow again to carry on."
             : follow.reason === "login"
-              ? "Stopped following: you're logged out."
-              : "The unit stopped following. Too many may be following logs on it now."}
+              ? "Stopped following: you're signed out."
+              : "The node stopped following. Too many may be following logs on it now."}
         </Muted>
       )}
       {paused && <Muted>Paused while this page is hidden.</Muted>}
@@ -358,7 +358,7 @@ function LogViewer() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-muted-foreground">
               {needle ? `${shown.length} of ${page.entries.length} lines` : `${page.entries.length} lines`}, oldest
-              first, in this browser&apos;s time by the unit&apos;s clock.
+              first, in this browser&apos;s time by the node&apos;s clock.
             </p>
             {page.more && count < COUNTS[COUNTS.length - 1] && follow.state !== "on" && (
               <Button
@@ -385,7 +385,7 @@ function Line({ entry }: { entry: LogEntry }) {
       className={cn(
         "grid gap-x-2 px-1 py-0.5 sm:grid-cols-[auto_1fr] sm:py-px",
         entry.priority <= 3 && "text-destructive",
-        entry.priority === 4 && "text-warn"
+        entry.priority === 4 && "text-warn-text"
       )}
     >
       <time dateTime={at.toISOString()} title={at.toString()} className="text-muted-foreground tabular-nums">

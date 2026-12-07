@@ -73,7 +73,7 @@ func indent(raw string) []byte {
 // supportBundle is an owner's, logged in: it's what the owner hands to someone else.
 func (s *Server) supportBundle(w http.ResponseWriter, r *http.Request, p *Principal) {
 	if p.Kind != "session" {
-		fail(w, http.StatusForbidden, "forbidden", "a support bundle is for an owner who's logged in")
+		fail(w, http.StatusForbidden, "forbidden", "a support bundle is for an owner who's signed in")
 		return
 	}
 	if !s.bundling.TryLock() {
@@ -174,7 +174,7 @@ func journalText(page diag.Page, boot diag.Boot) []byte {
 		start++
 	}
 	var out strings.Builder
-	fmt.Fprintf(&out, "# Boot %s, from %s to %s by the unit's clock. Times are UTC. Sign-ins are left out.\n",
+	fmt.Fprintf(&out, "# Boot %s, from %s to %s by the node's clock. Times are UTC. Sign-ins are left out.\n",
 		boot.ID, boot.First, boot.Last)
 	if start > 0 || page.More {
 		out.WriteString("# Older lines are left out.\n")
@@ -270,8 +270,8 @@ func (s *Server) readme(b *bundle, made time.Time, clock string) []byte {
 		}
 	}
 	var out strings.Builder
-	fmt.Fprintf(&out, "Support bundle from an patai unit\n\n")
-	fmt.Fprintf(&out, "Made %s by the unit's clock, which %s.\n", made.UTC().Format("2006-01-02 15:04:05 UTC"), trust)
+	fmt.Fprintf(&out, "Support bundle from a patai node\n\n")
+	fmt.Fprintf(&out, "Made %s by the node's clock, which %s.\n", made.UTC().Format("2006-01-02 15:04:05 UTC"), trust)
 	fmt.Fprintf(&out, "Release %s, boot %s.\n\n", s.Release, s.BootID)
 	out.WriteString(`What's here
   status.json              The unit's own report: release, slots, failed units, temperatures, disk, workload
@@ -296,7 +296,7 @@ What says whose unit this is
   The unit's name and serial, its addresses and update channel, and addresses of devices on its network.
 `)
 	if len(b.missing) > 0 {
-		out.WriteString("\nWhat the unit couldn't get\n")
+		out.WriteString("\nWhat the node couldn't get\n")
 		for _, m := range b.missing {
 			out.WriteString("  " + m + "\n")
 		}

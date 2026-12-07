@@ -35,7 +35,7 @@ func (s *Server) readUpdates(w http.ResponseWriter, r *http.Request) (updates.St
 		return status, false
 	}
 	if err := json.Unmarshal([]byte(output), &status); err != nil {
-		fail(w, http.StatusBadGateway, "rootd", "the unit couldn't say how its updates are")
+		fail(w, http.StatusBadGateway, "rootd", "the node couldn't say how its updates are")
 		return status, false
 	}
 	return status, true
@@ -147,7 +147,7 @@ func (s *Server) uploadBundle(w http.ResponseWriter, r *http.Request, p *Princip
 	}
 	var upload updates.Upload
 	if err := json.Unmarshal([]byte(output), &upload); err != nil {
-		fail(w, http.StatusBadGateway, "rootd", "the unit couldn't say what that file is")
+		fail(w, http.StatusBadGateway, "rootd", "the node couldn't say what that file is")
 		return
 	}
 	if err := s.Store.AddAudit(s.audit(r, p.Actor(), "update-file", upload.Version, "ok")); err != nil {

@@ -20,7 +20,7 @@ const File = "/persist/provision/authorized_keys"
 const maxComment = 100
 
 var (
-	ErrBad      = errors.New("that isn't an SSH public key this unit accepts")
+	ErrBad      = errors.New("that isn't an SSH public key this node accepts")
 	ErrNotFound = errors.New("no such key")
 )
 

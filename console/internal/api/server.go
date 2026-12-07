@@ -206,7 +206,7 @@ func (s *Server) failStore(w http.ResponseWriter, err error) {
 	log.Printf("store: %v", err)
 	if store.IsStorageFault(err) {
 		// Work that can't be recorded doesn't happen.
-		fail(w, http.StatusInsufficientStorage, "storage", "the unit can't record this change")
+		fail(w, http.StatusInsufficientStorage, "storage", "the node can't record this change")
 		return
 	}
 	fail(w, http.StatusInternalServerError, "internal", "something went wrong")
@@ -281,7 +281,7 @@ func (s *Server) need(role string, next authed) http.HandlerFunc {
 		p := s.principal(r)
 		if p == nil {
 			s.unknownToken(r, "console")
-			fail(w, http.StatusUnauthorized, "login", "log in first")
+			fail(w, http.StatusUnauthorized, "login", "sign in first")
 			return
 		}
 		if p.MustChange && !beforePassword(r) {
@@ -305,7 +305,7 @@ func (s *Server) need(role string, next authed) http.HandlerFunc {
 				return
 			}
 			if !s.validated() {
-				fail(w, http.StatusServiceUnavailable, "starting", "the unit is still starting")
+				fail(w, http.StatusServiceUnavailable, "starting", "the node is still starting")
 				return
 			}
 		}
@@ -349,7 +349,7 @@ func (s *Server) open(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		if !s.validated() {
-			fail(w, http.StatusServiceUnavailable, "starting", "the unit is still starting")
+			fail(w, http.StatusServiceUnavailable, "starting", "the node is still starting")
 			return
 		}
 		next(w, r)
@@ -374,7 +374,7 @@ func (s *Server) openLogin(next http.HandlerFunc) http.HandlerFunc {
 
 func (s *Server) usable(w http.ResponseWriter) bool {
 	if s.Mode != ModeNormal {
-		fail(w, http.StatusServiceUnavailable, "recovery", "this unit needs service")
+		fail(w, http.StatusServiceUnavailable, "recovery", "this node needs service")
 		return false
 	}
 	return true

@@ -136,7 +136,7 @@ export function Keys({ app }: { app: App }) {
           return key.expires_at ? `${expired(key) ? "Expired" : ""} ${when(key.expires_at)}`.trim() : "Never"
         },
       }),
-      keyColumns.accessor("created_at", { header: "Made", enableGlobalFilter: false, cell: (cell) => when(cell.getValue()) }),
+      keyColumns.accessor("created_at", { header: "Added", enableGlobalFilter: false, cell: (cell) => when(cell.getValue()) }),
       keyColumns.display({
         id: "actions",
         header: ActionsHeader,
@@ -148,7 +148,7 @@ export function Keys({ app }: { app: App }) {
             </DropdownMenuItem>
             <DropdownMenuItem variant="destructive" onClick={() => setRemoving(key)}>
               <Trash2 aria-hidden />
-              Revoke
+              Remove
             </DropdownMenuItem>
           </RowActions>
         ),
@@ -161,7 +161,7 @@ export function Keys({ app }: { app: App }) {
       <div className="flex justify-end">
         <Button size="sm" variant="outline" onClick={() => setCreating(true)}>
           <Plus aria-hidden />
-          Make a key
+          Add a key
         </Button>
       </div>
       <ErrorNote>{keys.error}</ErrorNote>
@@ -181,8 +181,8 @@ export function Keys({ app }: { app: App }) {
       <FormDialog
         open={creating}
         onOpenChange={setCreating}
-        title="Make an API key"
-        submit="Make it"
+        title="Add an API key"
+        submit="Add"
         action={async (form) => {
           const days = field(form, "expires_days").trim()
           const expires = days === "" ? 0 : Number(days)
@@ -227,9 +227,9 @@ export function Keys({ app }: { app: App }) {
         <FormDialog
           open
           onOpenChange={() => setRemoving(null)}
-          title={`Revoke ${removing.name}?`}
+          title={`Remove ${removing.name}?`}
           description="Anything using it stops working at once. Its usage stays in the log."
-          submit="Revoke"
+          submit="Remove"
           destructive
           action={async () => {
             await api(`/api/v1/keys/${removing.id}`, { method: "DELETE" })
@@ -244,7 +244,7 @@ export function Keys({ app }: { app: App }) {
           <DialogContent showCloseButton={false}>
             <DialogHeader>
               <DialogTitle>Copy the key now</DialogTitle>
-              <DialogDescription>It isn&apos;t shown again: the unit keeps only its hash.</DialogDescription>
+              <DialogDescription>It isn&apos;t shown again: the node keeps only its hash.</DialogDescription>
             </DialogHeader>
             <code className="rounded-lg border bg-muted/50 p-3 font-mono text-sm break-all select-all">{created}</code>
             <CopyButton text={created} label="Copy key" />

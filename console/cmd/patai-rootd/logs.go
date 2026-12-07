@@ -34,7 +34,7 @@ func takeReader() (func(), error) {
 	case logReaders <- struct{}{}:
 		return func() { <-logReaders }, nil
 	case <-time.After(2 * time.Second):
-		return nil, errors.New("the unit is busy reading logs, so try again")
+		return nil, errors.New("the node is busy reading logs, so try again")
 	}
 }
 

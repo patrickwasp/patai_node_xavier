@@ -31,7 +31,7 @@ export default function AppsPage() {
           <span className="sr-only">Loading</span>
         </div>
       )}
-      {info?.apps.length === 0 && <Muted>This unit has no apps.</Muted>}
+      {info?.apps.length === 0 && <Muted>This node has no apps.</Muted>}
       <div className="grid items-start gap-4 md:grid-cols-2">
         {info?.apps.map((app) => {
           const state = appState(app, info)
