@@ -109,13 +109,19 @@ export function Account() {
   const [code, setCode] = useState<Code | null>(null)
   const [codeError, setCodeError] = useState<string | null>(null)
   const [everywhere, setEverywhere] = useState(false)
+  const [signOutError, setSignOutError] = useState<string | null>(null)
 
   const columns = useMemo(
     () =>
       deviceColumns(async (device) => {
-        await api(`/_patai/api/devices/${device.id}`, { method: "DELETE" })
-        if (device.id === list.data?.this) window.location.assign("/_patai/sign-in/?next=%2F")
-        else await list.reload()
+        setSignOutError(null)
+        try {
+          await api(`/_patai/api/devices/${device.id}`, { method: "DELETE" })
+          if (device.id === list.data?.this) window.location.assign("/_patai/sign-in/?next=%2F")
+          else await list.reload()
+        } catch (failure) {
+          setSignOutError(plainError(failure))
+        }
       }, list.data?.this),
     [list]
   )
@@ -181,7 +187,7 @@ export function Account() {
         }
       >
         <Muted>Owners can see your devices, sign-ins and the addresses they came from.</Muted>
-        <ErrorNote>{list.error}</ErrorNote>
+        <ErrorNote>{signOutError ?? list.error}</ErrorNote>
         {list.data && (
           <DataTable
             id="my-devices"
