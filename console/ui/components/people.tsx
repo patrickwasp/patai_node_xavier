@@ -241,7 +241,7 @@ export function Account() {
         }}
       >
         <Field label="Current password" name="current" type="password" autoComplete="current-password" required />
-        <Field label="New password" name="password" type="password" autoComplete="new-password" hint="At least 10 characters." required />
+        <Field label="New password" name="password" type="password" autoComplete="new-password" hint="At least 10 characters." minLength={10} required />
         <Field label="New password again" name="again" type="password" autoComplete="new-password" required />
       </FormDialog>
 
@@ -316,6 +316,8 @@ export function PeoplePanel() {
   const session = useSession()
   const list = useLoad<{ people: Person[]; apps: AppRef[] }>("/api/v1/people")
   const [adding, setAdding] = useState(false)
+  // Owners have every app, so the form asks which only for a member.
+  const [addingOwner, setAddingOwner] = useState(false)
   const [setup, setSetup] = useState(false)
   const [shown, setShown] = useState<Shown | null>(null)
   const [appsOf, setAppsOf] = useState<Person | null>(null)
@@ -411,7 +413,14 @@ export function PeoplePanel() {
     <Panel
       title="People"
       action={
-        <Button size="sm" variant="outline" onClick={() => setAdding(true)}>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => {
+            setAddingOwner(false)
+            setAdding(true)
+          }}
+        >
           <Plus aria-hidden />
           Add
         </Button>
@@ -460,11 +469,12 @@ export function PeoplePanel() {
           autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}
-          pattern="[a-zA-Z0-9][a-zA-Z0-9._\-]{0,63}"
+          pattern="[a-z0-9][a-z0-9._\-]{0,63}"
+          maxLength={64}
           required
         />
-        <Choice name="role" label="Role" options={ROLES} defaultValue="member" />
-        {appBoxes(apps.filter((app) => app.name === "chat").map((app) => app.name))}
+        <Choice name="role" label="Role" options={ROLES} defaultValue="member" onChange={(value) => setAddingOwner(value === "owner")} />
+        {!addingOwner && appBoxes(apps.filter((app) => app.name === "chat").map((app) => app.name))}
         <Choice
           name="how"
           label="Sign-in"

@@ -149,10 +149,12 @@ export default function ClaimPage() {
             <Field
               label="Your name"
               name="name"
-              hint="Letters, numbers and . _ @ - only. You'll sign in with this."
+              hint="Lower case letters, numbers and . _ - only. You'll sign in with this."
               autoComplete="username"
               autoCapitalize="none"
               spellCheck={false}
+              pattern="[a-z0-9][a-z0-9._\-]{0,63}"
+              maxLength={64}
               required
             />
             <Field
@@ -161,6 +163,7 @@ export default function ClaimPage() {
               type="password"
               autoComplete="new-password"
               hint="At least 10 characters."
+              minLength={10}
               required
             />
             <Field label="Password again" name="confirm" type="password" autoComplete="new-password" required />

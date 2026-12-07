@@ -211,7 +211,7 @@ export default function SignInPage() {
             >
               <Field label="Username" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required />
               <Field label="Recovery code" name="code" autoComplete="one-time-code" autoCapitalize="characters" spellCheck={false} required />
-              <Field label="New password" name="password" type="password" autoComplete="new-password" hint="At least 10 characters." required />
+              <Field label="New password" name="password" type="password" autoComplete="new-password" hint="At least 10 characters." minLength={10} required />
               <Field label="New password again" name="again" type="password" autoComplete="new-password" required />
               <ErrorNote>{error}</ErrorNote>
               <Button type="submit" size="lg" disabled={busy} className="rounded-full">
@@ -235,7 +235,7 @@ export default function SignInPage() {
               })}
             >
               {!typed && <Field label="Password you were given" name="current" type="password" autoComplete="current-password" required />}
-              <Field label="New password" name="password" type="password" autoComplete="new-password" hint="At least 10 characters." required />
+              <Field label="New password" name="password" type="password" autoComplete="new-password" hint="At least 10 characters." minLength={10} required />
               <Field label="New password again" name="again" type="password" autoComplete="new-password" required />
               <ErrorNote>{error}</ErrorNote>
               <Button type="submit" size="lg" disabled={busy} className="rounded-full">
