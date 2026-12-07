@@ -8,18 +8,11 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { api, plainError } from "@/lib/api"
 import { capitalise, when } from "@/lib/format"
-import { auditAction, wayLabel } from "@/lib/labels"
+import { actorLabel, auditAction, wayLabel } from "@/lib/labels"
 import type { AuditEntry } from "@/lib/types"
 
 const audit = columnsOf<AuditEntry>()
-// People are written by id and named from People while they're here (patai_docs notes/people.md, decision 12).
-const actor = (entry: AuditEntry) => {
-  if (entry.actor_name) return entry.actor_name
-  if (entry.actor === "node" || entry.actor === "schedule" || entry.actor === "restore") return "The node"
-  if (entry.actor.startsWith("token:")) return `Token ${entry.actor.slice(6)}`
-  if (entry.actor === "root") return "root"
-  return "Someone"
-}
+const actor = (entry: AuditEntry) => actorLabel(entry.actor, entry.actor_name)
 const refused = (entry: AuditEntry) => entry.result !== "ok" && entry.result !== "queued"
 
 const AUDIT = audit.columns([

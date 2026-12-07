@@ -67,6 +67,8 @@ export type Job = {
   kind: string
   target: string
   actor: string
+  /** A person's name from People, for a job a person asked for. */
+  actor_name?: string
   state: "queued" | "running" | "succeeded" | "failed"
   result: string
   boot_id: string

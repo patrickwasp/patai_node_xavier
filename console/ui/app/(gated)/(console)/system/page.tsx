@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button"
 import { api, plainError } from "@/lib/api"
 import { when } from "@/lib/format"
 import { field, useLoad, usePoll } from "@/lib/hooks"
-import { jobState, jobTitle } from "@/lib/labels"
+import { actorLabel, jobState, jobTitle } from "@/lib/labels"
 import type { DiskStatus, Job } from "@/lib/types"
 
 export default function SystemPage() {
@@ -196,7 +196,7 @@ const JOBS = jobColumns.columns([
       )
     },
   }),
-  jobColumns.accessor("actor", { header: "Who", meta: { facet: {} } }),
+  jobColumns.accessor((job) => actorLabel(job.actor, job.actor_name), { id: "actor", header: "Who", meta: { facet: {} } }),
   jobColumns.accessor("created_at", {
     header: "When",
     enableGlobalFilter: false,

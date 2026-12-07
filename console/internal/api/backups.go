@@ -566,7 +566,7 @@ func (s *Server) queueJob(w http.ResponseWriter, r *http.Request, p *Principal, 
 		fail(w, http.StatusBadRequest, "idempotency-key", "send an Idempotency-Key header")
 		return
 	}
-	j, created, err := s.Store.CreateJob(store.Job{Kind: kind, Target: target, Actor: p.Name, BootID: s.BootID}, key,
+	j, created, err := s.Store.CreateJob(store.Job{Kind: kind, Target: target, Actor: p.Actor(), BootID: s.BootID}, key,
 		s.audit(r, p.Actor(), kind, target, "queued"))
 	if err != nil {
 		s.failStore(w, err)

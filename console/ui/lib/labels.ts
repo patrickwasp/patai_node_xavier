@@ -11,6 +11,16 @@ export const SCOPES = [
   { value: "audit", label: "Audit", hint: "Reads everyone's sign-ins, devices and addresses. Runs out in 90 days unless you set days." },
 ]
 
+/** Who did something, in the trail or a job: people are written by id and named from People while they're here
+ * (patai_docs notes/people.md, decision 12). */
+export function actorLabel(actor: string, name?: string): string {
+  if (name) return name
+  if (actor === "node" || actor === "schedule" || actor === "restore") return "The node"
+  if (actor.startsWith("token:")) return `Token ${actor.slice(6)}`
+  if (actor === "root") return "root"
+  return "Someone"
+}
+
 export function roleLabel(role: string): string {
   if (role === "key") return "API key"
   return ROLES.find((item) => item.value === role)?.label ?? SCOPES.find((item) => item.value === role)?.label ?? role

@@ -506,6 +506,10 @@ func TestIdempotencyKeyMakesOneJob(t *testing.T) {
 	if len(list) != 1 {
 		t.Fatalf("%d jobs", len(list))
 	}
+	// Who asked is written as the trail writes them, by id, and named from People.
+	if !strings.HasPrefix(list[0].Actor, "person:") || list[0].ActorName != "ada" {
+		t.Fatalf("asked by %q, named %q", list[0].Actor, list[0].ActorName)
+	}
 }
 
 func TestAppJobsTakeOnlyApps(t *testing.T) {
