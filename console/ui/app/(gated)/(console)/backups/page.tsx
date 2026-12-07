@@ -14,7 +14,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { Label } from "@/components/ui/label"
-import { api, ApiError, FormError, jobFinished, plainError, startJob } from "@/lib/api"
+import { api, ApiError, FormError, jobFinished, plainError, signInPage, startJob } from "@/lib/api"
 import { downloadText } from "@/lib/browser"
 import { bytes, sentence, when } from "@/lib/format"
 import { field, sleep, useJob, usePoll } from "@/lib/hooks"
@@ -938,7 +938,7 @@ function OptionalKey() {
   return <KeyInput />
 }
 
-/** Follows a restore: the backup arriving, then the unit going away and coming back, then its login. */
+/** Follows a restore: the backup arriving, then the node going away and coming back, then its sign-in. */
 function Restoring({ job: first }: { job: Job }) {
   const { identity } = useIdentity()
   const [job, setJob] = useState(first)
@@ -973,7 +973,7 @@ function Restoring({ job: first }: { job: Job }) {
         const back = await api<Identity>("/api/identity", { anonymous: true, timeoutMs: 5_000 }).catch(() => null)
         if (!back) away = true
         else if (away && back.state === "claimed") {
-          window.location.assign("/login/")
+          window.location.assign(signInPage())
           return
         }
         if (Date.now() - since > 5 * 60_000) setStage("slow")

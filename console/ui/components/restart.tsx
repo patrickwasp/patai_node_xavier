@@ -15,14 +15,15 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
-import { api, ApiError, plainError, startJob } from "@/lib/api"
+import { api, ApiError, plainError, signInPage, startJob } from "@/lib/api"
 import { sleep } from "@/lib/hooks"
 import type { Identity, Job } from "@/lib/types"
 
 const RESTART_POLL_MS = 2_000
 const RESTART_SLOW_MS = 4 * 60_000
 
-/** Restarts the unit and follows it, until its console is back and this page can go to the login. */
+/** Restarts the node and follows it, until its console is back and this page can go to its sign-in, which comes back
+ * here. */
 export function useRestart() {
   const [restarting, setRestarting] = useState(false)
   const [slow, setSlow] = useState(false)
@@ -74,7 +75,7 @@ export function useRestart() {
       if (away) {
         const back = await api<Identity>("/api/identity", { anonymous: true, timeoutMs: 5_000 }).catch(() => null)
         if (back?.release) {
-          window.location.assign("/login/")
+          window.location.assign(signInPage())
           return
         }
       }

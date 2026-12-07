@@ -21,7 +21,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
-import { api, plainError, startJob } from "@/lib/api"
+import { api, plainError, signInPage, startJob } from "@/lib/api"
 import { duration } from "@/lib/format"
 import { field, sleep, usePoll } from "@/lib/hooks"
 import { powerLabel } from "@/lib/labels"
@@ -479,7 +479,7 @@ export function ShuttingDown({ stage, since }: { stage: Stage; since: number | n
         {waiting && <Spinner className="size-8" />}
         <p className="text-lg font-semibold">{words[shown].title}</p>
         <Muted>{words[shown].text}</Muted>
-        {shown === "back" && <Button onClick={() => window.location.assign("/login/")}>Log in</Button>}
+        {shown === "back" && <Button onClick={() => window.location.assign(signInPage())}>Sign in</Button>}
       </div>
     </div>
   )
