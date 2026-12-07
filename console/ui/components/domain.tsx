@@ -226,7 +226,7 @@ function SetDialog({
       })}
       {provider?.narrow && <Muted>{provider.narrow} A stolen node gives up what&apos;s kept here.</Muted>}
       <label className="flex items-start gap-2 text-sm">
-        <Checkbox checked={agree} onCheckedChange={(checked) => setAgree(checked === true)} />
+        <Checkbox checked={agree} onCheckedChange={(checked) => setAgree(checked === true)} required />
         <span>
           I accept Let&apos;s Encrypt&apos;s{" "}
           <a href={SUBSCRIBER_AGREEMENT} target="_blank" rel="noreferrer" className="underline underline-offset-4">
