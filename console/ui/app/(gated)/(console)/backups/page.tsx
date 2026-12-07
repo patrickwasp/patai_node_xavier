@@ -91,6 +91,8 @@ type Listed = {
   this_unit: boolean
   this_key: boolean
   record: boolean
+  /** Made by the schedule, which prunes only those. */
+  scheduled: boolean
 }
 
 const PHASES: Record<string, string> = {
@@ -657,7 +659,7 @@ function SchedulePanel({ state, ready, onChange }: { state: Backups; ready: bool
           <Field label="Weeks" name="keep_weeks" type="number" min={0} max={52} defaultValue={s.keep_weeks} required />
           <Field label="Months" name="keep_months" type="number" min={0} max={120} defaultValue={s.keep_months} required />
         </div>
-        <Muted>The newest of each day, week and month is kept; older ones go.</Muted>
+        <Muted>The newest scheduled backup of each day, week and month is kept; older ones go. Backups made with Run now stay.</Muted>
       </FormDialog>
     </Panel>
   )
