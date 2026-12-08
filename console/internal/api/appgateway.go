@@ -230,6 +230,15 @@ func (s *Server) gate(w http.ResponseWriter, r *http.Request, app workloads.AppM
 		fail(w, http.StatusForbidden, "choose-password", "choose a password first")
 		return nil, false
 	}
+	// Owners require two-step sign-in of them, and they haven't set it up: the node's page first.
+	if p.TwoStepSetup {
+		if wantsPage(r) {
+			http.Redirect(w, r, nodeSignIn(r, app, r.URL.RequestURI(), nil), http.StatusSeeOther)
+			return nil, false
+		}
+		fail(w, http.StatusForbidden, "set-up-two-step", "set up two-step sign-in first")
+		return nil, false
+	}
 	if !p.hasApp(app.Name) {
 		s.refused(r, p, app.Name, "no app")
 		title := app.Title

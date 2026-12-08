@@ -40,6 +40,15 @@ func (s *Server) personal(node bool, app *workloads.AppManifest) http.Handler {
 	mux.HandleFunc("DELETE /_patai/api/devices/{id}", own(s.signOutOwnDevice))
 	mux.HandleFunc("POST /_patai/api/connect", own(s.connectPhone))
 	mux.HandleFunc("GET /_patai/api/activity", own(s.ownActivity))
+	// Two-step sign-in (twostep.go): a person's authenticator, recovery codes and passkeys.
+	mux.HandleFunc("GET /_patai/api/two-step", own(s.twoStepOf))
+	mux.HandleFunc("POST /_patai/api/two-step/authenticator", own(s.startAuthenticator))
+	mux.HandleFunc("POST /_patai/api/two-step/authenticator/confirm", own(s.confirmAuthenticator))
+	mux.HandleFunc("DELETE /_patai/api/two-step/authenticator", own(s.stopAuthenticator))
+	mux.HandleFunc("POST /_patai/api/two-step/recovery-codes", own(s.newOwnRecoveryCodes))
+	mux.HandleFunc("POST /_patai/api/passkeys/options", own(s.newPasskeyOptions))
+	mux.HandleFunc("POST /_patai/api/passkeys", own(s.addPasskey))
+	mux.HandleFunc("DELETE /_patai/api/passkeys/{id}", own(s.removePasskey))
 	if node {
 		mux.HandleFunc("GET /_patai/sign-in", s.signInPage)
 		mux.HandleFunc("GET /_patai/sign-in/", s.signInPage)
@@ -47,6 +56,9 @@ func (s *Server) personal(node bool, app *workloads.AppManifest) http.Handler {
 		mux.HandleFunc("GET /_patai/apps/{app}/icon.svg", s.appIcon)
 		mux.HandleFunc("GET /_patai/api/continue", s.continueTo)
 		mux.HandleFunc("POST /_patai/api/sign-in", s.openLogin(s.signInHere))
+		mux.HandleFunc("POST /_patai/api/sign-in/code", s.openLogin(s.signInCode))
+		mux.HandleFunc("POST /_patai/api/passkey/options", s.openLogin(s.passkeyOptions))
+		mux.HandleFunc("POST /_patai/api/passkey", s.openLogin(s.signInPasskey))
 		mux.HandleFunc("POST /_patai/api/pair", s.openLogin(s.pair))
 		// A new password takes the current one, unless a set-up code signed a phone in, which only a phone's token does.
 		// A recovery code is an owner's sign-in.
@@ -228,6 +240,10 @@ func (s *Server) signInHere(w http.ResponseWriter, r *http.Request) {
 	kind := kindBrowser
 	if native(r) {
 		kind = kindPhone
+	}
+	// Someone with an authenticator gets a ticket for its code, not a session yet (twostep.go).
+	if s.askSecondStep(w, p, kind) {
+		return
 	}
 	token, err := s.startSession(w, r, p, kind, "password", false)
 	if err != nil {

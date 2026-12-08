@@ -21,9 +21,11 @@ import (
 
 // State format this release reads and writes. Keep in step with ../../STATE_FORMAT.
 const (
-	FormatWrites    = 1
+	// 2 has two-step sign-in (patai_docs notes/two-step.md): a release that reads only 1 would let someone with an
+	// authenticator in with their password alone, so it can't be installed over it.
+	FormatWrites    = 2
 	FormatReadsFrom = 1
-	FormatReadsUpTo = 1
+	FormatReadsUpTo = 2
 )
 
 // 64 MB of the 232 MB usable on /persist, in 4 KiB pages.
@@ -164,6 +166,36 @@ CREATE TABLE IF NOT EXISTS trail (
 	count INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS trail_kind ON trail (kind, seq);
+CREATE TABLE IF NOT EXISTS authenticators (
+	user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+	secret TEXT NOT NULL,
+	pending TEXT NOT NULL,
+	on_since TEXT,
+	last_step INTEGER NOT NULL,
+	offset_steps INTEGER NOT NULL,
+	recovered INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS wrong_codes (
+	user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+	fails INTEGER NOT NULL,
+	wait_until TEXT NOT NULL,
+	unseen INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS passkeys (
+	id INTEGER PRIMARY KEY,
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	credential_id TEXT NOT NULL UNIQUE,
+	rp_id TEXT NOT NULL,
+	credential TEXT NOT NULL,
+	device TEXT NOT NULL,
+	created_at TEXT NOT NULL,
+	used_at TEXT
+);
+CREATE INDEX IF NOT EXISTS passkeys_user ON passkeys (user_id);
+CREATE TABLE IF NOT EXISTS session_steps (
+	session_id INTEGER PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+	how TEXT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS trail_person ON trail (person, seq);
 CREATE TABLE IF NOT EXISTS api_usage (
 	day TEXT NOT NULL,

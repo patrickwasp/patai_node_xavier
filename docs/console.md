@@ -182,7 +182,27 @@ are patai_docs `notes/people.md` (agreed 2026-11-30).
   `setup=1` and the pair answer `"setup": true`. The pair body's `device_name` is ignored: Devices names a device by its
   User-Agent. `DELETE /_patai/api/devices?others=true` signs out every device but the one asking.
 - **Recovery codes** are made at an owner's first sign-in in a browser, which the sign-in page shows once; a phone's
-  sign-in makes none.
+  sign-in makes none. Anyone else gets theirs when they turn on two-step sign-in.
+- **Two-step sign-in** (patai_docs `notes/two-step.md`, agreed 2026-12-08), on Account at `/_patai/api/two-step`:
+  - **An authenticator app's codes**, TOTP (RFC 6238: SHA-1, 6 digits, 30 s, a step either side, each code once). The
+    secret is sealed with the node's own key (`internal/sealing`), so a backup alone doesn't hold it, and a restore onto
+    other hardware turns codes off. It's on once its first code is typed.
+  - **With one, a password is no sign-in alone:** `POST /_patai/api/sign-in` answers `second_step` and a ticket, good
+    for 5 minutes and once, and `POST /_patai/api/sign-in/code` takes the code, or a recovery code in its place. The
+    console's `POST /api/v1/session`, for scripts, takes the code in the same body.
+  - **Wrong codes** count for the person, not the address: 5 free, then a wait doubling to an hour, cleared only by a
+    right code or a recovery code; the next sign-in says how many, and the trail has them an hour at a time.
+  - **A clock that isn't synced** (no battery, no internet): a code that doesn't match is looked for up to 30 days
+    away, and taken only with the next code at the same offset, which is kept for the person until the clock syncs.
+  - **Passkeys** sign in on their own, at a name browsers trust the node's certificate at: the tailnet name or the
+    owner's domain, never `.local` or an address. Each belongs to the name it was made at; adding one takes the
+    password. `/_patai/api/passkeys` and `/_patai/api/passkey`.
+  - **Owners may require it**, of owners or everyone (`PUT /api/v1/two-step`), once they've set up their own. Required
+    means an authenticator, since `.local` has no passkeys. A browser of someone without one sets it up before
+    anything else; their phones stay signed in, and a phone's new sign-in waits until it's set up.
+  - **An owner's reset**, `DELETE /api/v1/people/{id}/two-step`, for a lost phone: authenticator, passkeys and recovery
+    codes go, and they're signed out everywhere. `patai-console reset-owner` does it for an owner too.
+  - **Devices** says how each session signed in.
 - **API tokens.** Random, shown once, stored hashed, scoped, with an expiry. `audit` reads what `viewer` does and the
   audit trail and people's devices, for an owner's programs and agents, and runs out in 90 days unless set.
 - **The audit trail**: what owners change, kept to its newest 20,000, and account events, 90 days, swept daily: sign-ins
@@ -195,7 +215,7 @@ are patai_docs `notes/people.md` (agreed 2026-11-30).
   and `before`, and `/api/v1/audit/follow` as server-sent events.
 - **A forgotten password.** A member asks an owner. An owner's recovery codes, eight, are made at claim or their first
   sign-in as owner in a browser, on the node's page. Failing those, `patai-console reset-owner <username>` over SSH with a provisioned key or on the P4
-  serial console, which signs them out and has them choose a password. Failing those, a reflash. After claim the
+  serial console, which signs them out, turns two-step sign-in off and has them choose a password. Failing those, a reflash. After claim the
   screen never shows a secret. There's no master password, so nobody else can get into an owner's node.
 
 ## The node's address
@@ -640,6 +660,8 @@ A rollback runs an older release against state a newer one wrote:
 
 - **One `state-format` integer.** Each release declares what it can read and write. The install is refused
   unless the new release and the fallback can both use the resulting state. A break needs a bridge release.
+  Format 2 has two-step sign-in, which a release reading only 1 would ignore, letting people in on a password alone, so
+  there's no bridge: a unit on 1 is reflashed (greenfield).
 - **Changes are additive.** An older writer keeps what it doesn't understand, or refuses the write. The
   integer alone proves nothing, so the rollback test below runs for every release.
 - **No restore from snapshot.** A rollback would bring back revoked credentials without anyone asking. Restoring a
