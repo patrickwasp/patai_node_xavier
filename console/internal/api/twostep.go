@@ -58,6 +58,9 @@ func totpAt(secret []byte, step int64) string {
 
 func stepAt(t time.Time) int64 { return t.Unix() / totpPeriod }
 
+// clock is the time codes are checked at: a test holds it still.
+var clock = time.Now
+
 // typedCode is a code as typed: its digits, if it's 6 of them.
 func typedCode(typed string) (string, bool) {
 	code := strings.Map(func(r rune) rune {
@@ -79,12 +82,13 @@ func typedCode(typed string) (string, bool) {
 
 var base32NoPad = base32.StdEncoding.WithPadding(base32.NoPadding)
 
-// sealer is the node's own key, which backups' credentials are sealed with too: made once, then kept.
+// sealer is the node's own key, beside the store, which backups' credentials are sealed with too: made once, then
+// kept.
 func (s *Server) sealer() (*sealing.Key, error) {
 	s.sealing.Lock()
 	defer s.sealing.Unlock()
 	if s.sealing.key == nil {
-		key, err := sealing.Open(filepath.Join(filepath.Dir(s.BackupPath), sealing.Name))
+		key, err := sealing.Open(filepath.Join(s.Store.Dir(), sealing.Name))
 		if err != nil {
 			return nil, err
 		}
@@ -207,7 +211,7 @@ func (s *Server) checkCode(ctx context.Context, p store.Person, st *secondStep, 
 	if !synced {
 		offset = a.Offset
 	}
-	now := stepAt(time.Now())
+	now := stepAt(clock())
 	if next != "" && st != nil && len(st.candidates) > 0 {
 		code, valid := typedCode(next)
 		if !valid {
@@ -436,7 +440,7 @@ func (s *Server) confirmAuthenticator(w http.ResponseWriter, r *http.Request, p 
 		fail(w, http.StatusBadRequest, "bad-code", "that code isn't right")
 		return
 	}
-	now := stepAt(time.Now())
+	now := stepAt(clock())
 	step := int64(-1)
 	for d := int64(-1); d <= 1; d++ {
 		if hmac.Equal([]byte(totpAt(secret, now+d)), []byte(code)) {

@@ -211,6 +211,9 @@ CREATE TABLE IF NOT EXISTS api_usage (
 );
 `
 
+// Dir is the folder the store is in, /persist/console on a unit, where what's kept beside it goes.
+func (s *Store) Dir() string { return s.dir }
+
 // Open opens or creates the store. The returned error says which kind of fault it was, through
 // IsStorageFault, because a storage fault isn't the release's fault and a bad schema is.
 func Open(dir string) (*Store, error) {

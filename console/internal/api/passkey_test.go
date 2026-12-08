@@ -100,6 +100,7 @@ type ceremony struct {
 
 func TestPasskeysWorkAtTrustedNamesOnly(t *testing.T) {
 	r := newRig(t)
+	still(t)
 	clockSays(r, `{"synced":true}`)
 	owner, _ := r.claim()
 	r.person(owner, "ben", store.RoleMember)

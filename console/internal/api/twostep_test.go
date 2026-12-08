@@ -46,7 +46,7 @@ func authenticator(t *testing.T, r *rig, cookie string) ([]byte, []string) {
 	}
 	// Nothing changes until its first code.
 	want(t, r.do("POST", "/_patai/api/two-step/authenticator/confirm", map[string]string{"code": "000000"}, opts{cookie: cookie}), 400)
-	w = r.do("POST", "/_patai/api/two-step/authenticator/confirm", map[string]string{"code": totpAt(secret, stepAt(time.Now()))},
+	w = r.do("POST", "/_patai/api/two-step/authenticator/confirm", map[string]string{"code": totpAt(secret, stepAt(clock()))},
 		opts{cookie: cookie})
 	want(t, w, 200)
 	var on struct {
@@ -92,6 +92,7 @@ func (r *rig) signIn(name string) string {
 
 func TestAnAuthenticatorIsTheSecondStep(t *testing.T) {
 	r := newRig(t)
+	still(t)
 	clockSays(r, `{"synced":true}`)
 	owner, _ := r.claim()
 	r.person(owner, "ben", store.RoleMember)
@@ -108,7 +109,7 @@ func TestAnAuthenticatorIsTheSecondStep(t *testing.T) {
 	}
 
 	// A password alone is no longer a sign-in, and a code works once.
-	now := stepAt(time.Now())
+	now := stepAt(clock())
 	used := totpAt(secret, now)
 	if _, w := signInWith(t, r, "ben", used, false); w.Code != 401 {
 		t.Fatalf("the code the authenticator was turned on with worked again: %d", w.Code)
@@ -154,6 +155,7 @@ func TestAnAuthenticatorIsTheSecondStep(t *testing.T) {
 
 func TestWrongCodesWaitForEachPerson(t *testing.T) {
 	r := newRig(t)
+	still(t)
 	clockSays(r, `{"synced":true}`)
 	owner, _ := r.claim()
 	r.person(owner, "ben", store.RoleMember)
@@ -168,7 +170,7 @@ func TestWrongCodesWaitForEachPerson(t *testing.T) {
 	want(t, w, 200)
 	var asked struct{ Ticket string }
 	json.Unmarshal(w.Body.Bytes(), &asked)
-	w = r.do("POST", "/_patai/api/sign-in/code", map[string]string{"ticket": asked.Ticket, "code": totpAt(secret, stepAt(time.Now())+1)},
+	w = r.do("POST", "/_patai/api/sign-in/code", map[string]string{"ticket": asked.Ticket, "code": totpAt(secret, stepAt(clock())+1)},
 		opts{remote: "10.9.9.9"})
 	want(t, w, 429)
 	if w.Header().Get("Retry-After") == "" {
@@ -189,13 +191,14 @@ func TestWrongCodesWaitForEachPerson(t *testing.T) {
 
 func TestACodeFindsTheClockWhenItIsntSynced(t *testing.T) {
 	r := newRig(t)
+	still(t)
 	clockSays(r, `{"synced":true}`)
 	owner, _ := r.claim()
 	r.person(owner, "ben", store.RoleMember)
 	secret, _ := authenticator(t, r, r.signIn("ben"))
 	// The node's clock is 8 hours behind the phone's, after a power cut with no battery and no internet.
 	ahead := int64(8 * 3600 / totpPeriod)
-	now := stepAt(time.Now())
+	now := stepAt(clock())
 	if _, w := signInWith(t, r, "ben", totpAt(secret, now+ahead), false); w.Code != 401 {
 		t.Fatalf("a code 8 hours off worked on a synced clock: %d", w.Code)
 	}
@@ -234,6 +237,7 @@ func TestACodeFindsTheClockWhenItIsntSynced(t *testing.T) {
 
 func TestOwnersCanRequireAnAuthenticator(t *testing.T) {
 	r := newRig(t)
+	still(t)
 	clockSays(r, `{"synced":true}`)
 	owner, _ := r.claim()
 	r.person(owner, "ben", store.RoleMember)
@@ -299,6 +303,7 @@ func TestOwnersCanRequireAnAuthenticator(t *testing.T) {
 
 func TestARestoreOntoOtherHardwareTurnsCodesOff(t *testing.T) {
 	r := newRig(t)
+	still(t)
 	clockSays(r, `{"synced":true}`)
 	owner, _ := r.claim()
 	r.person(owner, "ben", store.RoleMember)
@@ -308,7 +313,7 @@ func TestARestoreOntoOtherHardwareTurnsCodesOff(t *testing.T) {
 		t.Fatal("not on")
 	}
 	// Another unit's key: what was sealed doesn't open, so a password is a sign-in again.
-	key := filepath.Join(filepath.Dir(r.s.BackupPath), sealing.Name)
+	key := filepath.Join(r.s.Store.Dir(), sealing.Name)
 	if err := os.Remove(key); err != nil {
 		t.Fatal(err)
 	}
@@ -321,6 +326,7 @@ func TestARestoreOntoOtherHardwareTurnsCodesOff(t *testing.T) {
 
 func TestTheConsolesOwnSignInTakesTheCodeToo(t *testing.T) {
 	r := newRig(t)
+	still(t)
 	clockSays(r, `{"synced":true}`)
 	owner, _ := r.claim()
 	secret, _ := authenticator(t, r, owner)
@@ -331,7 +337,7 @@ func TestTheConsolesOwnSignInTakesTheCodeToo(t *testing.T) {
 	}
 	want(t, r.do("POST", "/api/v1/session", map[string]string{"name": "ada", "password": password, "code": "000000"}, opts{}), 401)
 	w = r.do("POST", "/api/v1/session", map[string]string{"name": "ada", "password": password,
-		"code": totpAt(secret, stepAt(time.Now())+1)}, opts{})
+		"code": totpAt(secret, stepAt(clock())+1)}, opts{})
 	want(t, w, 200)
 	cookieOf(t, w)
 }
@@ -344,4 +350,11 @@ func clockSays(r *rig, status string) {
 		r.rootd.outputs = map[string]string{}
 	}
 	r.rootd.outputs["clock-status"] = status
+}
+
+// still holds the time codes are checked at in the middle of a step, so a test's codes and the node's agree.
+func still(t *testing.T) {
+	at := time.Unix(stepAt(time.Now())*totpPeriod+totpPeriod/2, 0)
+	clock = func() time.Time { return at }
+	t.Cleanup(func() { clock = time.Now })
 }
