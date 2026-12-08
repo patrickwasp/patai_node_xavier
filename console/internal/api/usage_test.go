@@ -74,7 +74,7 @@ func TestAnAppSaysWhoACallIsForAndWhichPart(t *testing.T) {
 	}
 	ask(ben, "answer")
 	ask(ben, "patbot")
-	ask(cy, "answer")         // without Chat: the app's own
+	ask(cy, "answer")            // without Chat: the app's own
 	ask("no-such-id", "warm-up") // nobody the node knows: the app's own
 	ask("", "")
 	ask(ben, "Not A Part!") // not a part's name: other

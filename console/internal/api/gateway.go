@@ -6,9 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"io"
 	"log"
+	"math"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -841,11 +841,11 @@ type meter struct {
 	rec     *store.APIRequest
 	sent    *counted // the request's body, for an answer that says nothing
 	stream  bool
-	buf     []byte // the stream's line so far
-	over    bool   // it outgrew meterKeep
-	size    int64  // the answer's bytes
-	used    counts // from usage
-	timed   counts // from timings
+	buf     []byte   // the stream's line so far
+	over    bool     // it outgrew meterKeep
+	size    int64    // the answer's bytes
+	used    counts   // from usage
+	timed   counts   // from timings
 	cost    *float64 // what the service says it charged, in US dollars, as OpenRouter does
 	worked  *float64 // llama.cpp's milliseconds reading and writing
 	done    bool
@@ -968,14 +968,14 @@ func (m *meter) event() {
 // usage is an answer's, in OpenAI's shapes or Anthropic's, whose input leaves out what it read from its cache. What
 // came from a cache is in OpenAI's details, or Anthropic's cache reads. OpenRouter adds what it charged, in dollars.
 type usage struct {
-	PromptTokens     *int64  `json:"prompt_tokens"`
-	CompletionTokens *int64  `json:"completion_tokens"`
-	InputTokens      *int64  `json:"input_tokens"`
-	OutputTokens     *int64  `json:"output_tokens"`
-	CacheRead        *int64  `json:"cache_read_input_tokens"`
-	CacheCreation    *int64  `json:"cache_creation_input_tokens"`
-	PromptDetails    *cached `json:"prompt_tokens_details"`
-	InputDetails     *cached `json:"input_tokens_details"`
+	PromptTokens     *int64   `json:"prompt_tokens"`
+	CompletionTokens *int64   `json:"completion_tokens"`
+	InputTokens      *int64   `json:"input_tokens"`
+	OutputTokens     *int64   `json:"output_tokens"`
+	CacheRead        *int64   `json:"cache_read_input_tokens"`
+	CacheCreation    *int64   `json:"cache_creation_input_tokens"`
+	PromptDetails    *cached  `json:"prompt_tokens_details"`
+	InputDetails     *cached  `json:"input_tokens_details"`
 	Cost             *float64 `json:"cost"`
 }
 
