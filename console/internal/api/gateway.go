@@ -369,6 +369,10 @@ func (s *Server) forward(w http.ResponseWriter, r *http.Request, v *view, rt rou
 		if rec.InputTokens == 0 && rec.OutputTokens == 0 && (sent.n > 0 || rec.Chunks > 0) {
 			rec.InputTokens, rec.OutputTokens = (sent.n+3)/4, rec.Chunks
 		}
+		// Embeddings write no tokens: an answer without usage would count its vectors as output.
+		if rt.api == "embeddings" {
+			rec.OutputTokens = 0
+		}
 	}()
 	s.proxy(rt.target).ServeHTTP(sw, r.WithContext(context.WithValue(r.Context(), meteredKey{}, metered{rec, sent})))
 }

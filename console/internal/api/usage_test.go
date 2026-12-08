@@ -220,3 +220,20 @@ func TestTheNodesDayIsInItsTimeZone(t *testing.T) {
 		t.Fatalf("%+v", out)
 	}
 }
+
+func TestEmbeddingsWriteNoTokens(t *testing.T) {
+	r := newRig(t)
+	embed := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		io.ReadAll(req.Body)
+		// No usage, as some servers answer: the vectors aren't tokens written.
+		io.WriteString(w, `{"data": [{"index": 0, "embedding": [`+strings.Repeat("0.125,", 700)+`0.5]}]}`)
+	})
+	r.platform(t, http.NotFoundHandler(), embed, nil, "chat", "embeddings")
+	owner, _ := r.claim()
+	load, _ := r.key(owner, "embed", store.Limits{})
+	want(t, r.do("POST", "/v1/embeddings", map[string]any{"input": "a hive at the cottage"}, opts{bearer: load, noOrigin: true}), 200)
+	lines := r.logged()
+	if len(lines) != 1 || lines[0].API != "embeddings" || lines[0].InputTokens == 0 || lines[0].OutputTokens != 0 {
+		t.Fatalf("%+v", lines)
+	}
+}
