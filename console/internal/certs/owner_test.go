@@ -14,6 +14,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -370,5 +371,24 @@ func TestEachNameGetsItsCertificate(t *testing.T) {
 	selector.SetOwner(nil, nil)
 	if got := served(t, config, "gpu1.lab.example"); got.Subject.CommonName != "patai" || selector.Serves("gpu1.lab.example") {
 		t.Fatal("still in use after removal")
+	}
+}
+
+func TestTrustedNamesAreWherePasskeysWork(t *testing.T) {
+	s := NewSelector(tls.Certificate{})
+	if got := s.TrustedNames(); len(got) != 0 {
+		t.Fatalf("%v", got)
+	}
+	s.SetOwner(&Owner{Names: []string{"patai.home.arpa", "*.home.arpa"}}, &tls.Certificate{})
+	s.SetTailnet("patai.tail1.ts.net", &tls.Certificate{})
+	s.SetDomain("patai.example.org", &tls.Certificate{})
+	want := []string{"patai.example.org", "patai.home.arpa", "patai.tail1.ts.net"}
+	if got := s.TrustedNames(); !slices.Equal(got, want) {
+		t.Fatalf("%v", got)
+	}
+	s.SetOwner(nil, nil)
+	s.SetDomain("patai.example.org", nil)
+	if got := s.TrustedNames(); !slices.Equal(got, []string{"patai.tail1.ts.net"}) {
+		t.Fatalf("%v", got)
 	}
 }

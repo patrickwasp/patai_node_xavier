@@ -18,6 +18,8 @@ export type Session = {
   role: string
   kind: string
   must_change_password: boolean
+  /** Owners require two-step sign-in of them and they haven't set it up: the sign-in page does that first. */
+  two_step_setup?: boolean
 }
 
 /** Someone on the node (patai_docs notes/people.md). */
@@ -47,7 +49,28 @@ export type Device = {
   apps: string[]
   created_at: string
   used_at: string
+  /** How it signed in: "password", "password and code", "password and recovery code", "passkey". */
+  how?: string
 }
+
+/** A passkey: where it works (the name it was made at), what made it, when. */
+export type Passkey = { id: number; name: string; device: string; created_at: string; used_at: string | null }
+
+/** A person's own two-step sign-in (GET /_patai/api/two-step). */
+export type TwoStep = {
+  authenticator: { since: string; set_up_again: boolean } | null
+  /** Owners require it of them. */
+  required: boolean
+  set_up_needed: boolean
+  /** Whether this page is at a name passkeys work at, and the names they do. */
+  passkeys_here: boolean
+  passkey_names: string[]
+  passkeys: Passkey[]
+  recovery_codes_left?: number
+}
+
+/** Whom owners require an authenticator of. */
+export type Required = "off" | "owners" | "everyone"
 
 export type Me = {
   person: Person

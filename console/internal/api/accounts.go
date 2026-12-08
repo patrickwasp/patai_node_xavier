@@ -229,7 +229,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) whoami(w http.ResponseWriter, r *http.Request, p *Principal) {
 	writeJSON(w, http.StatusOK, map[string]any{"name": p.Name, "username": p.Name, "id": p.UID, "display_name": p.Display,
-		"role": p.Role, "kind": p.Kind, "must_change_password": p.MustChange})
+		"role": p.Role, "kind": p.Kind, "must_change_password": p.MustChange, "two_step_setup": p.TwoStepSetup})
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request, p *Principal) {

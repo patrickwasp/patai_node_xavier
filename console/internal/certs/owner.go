@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -414,6 +415,27 @@ func (s *Selector) Serves(name string) bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.names[name] || s.tailnet != nil && name == s.tsName || s.domain != nil && name == s.dName
+}
+
+// TrustedNames are the names the unit has a certificate for that browsers can trust without a warning, where passkeys
+// work: an owner's certificate's (wildcards aside), its tailnet name and its own domain. Sorted.
+func (s *Selector) TrustedNames() []string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	names := []string{}
+	for name := range s.names {
+		if s.owner != nil && !strings.HasPrefix(name, "*.") {
+			names = append(names, name)
+		}
+	}
+	if s.tailnet != nil {
+		names = append(names, s.tsName)
+	}
+	if s.domain != nil {
+		names = append(names, s.dName)
+	}
+	slices.Sort(names)
+	return slices.Compact(names)
 }
 
 // SetDomain puts the certificate the unit got for itself by ACME in use at the owner's domain, or takes it out of use

@@ -114,6 +114,11 @@ func TestAnAuthenticatorIsTheSecondStep(t *testing.T) {
 	if _, w := signInWith(t, r, "ben", used, false); w.Code != 401 {
 		t.Fatalf("the code the authenticator was turned on with worked again: %d", w.Code)
 	}
+	// The code step says so before the code, where it's typed.
+	asked := r.do("POST", "/_patai/api/sign-in", map[string]string{"username": "ben", "password": password}, opts{})
+	if !strings.Contains(asked.Body.String(), `"wrong_codes":1`) {
+		t.Fatalf("the code step doesn't say: %s", asked.Body.String())
+	}
 	cookie, w := signInWith(t, r, "ben", totpAt(secret, now+1), false)
 	if cookie == "" {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
@@ -255,7 +260,27 @@ func TestOwnersCanRequireAnAuthenticator(t *testing.T) {
 	if !strings.Contains(w.Body.String(), "set-up-two-step") {
 		t.Fatalf("%s", w.Body.String())
 	}
-	want(t, r.do("GET", "/_patai/api/me", nil, opts{cookie: ben}), 200)
+	for _, path := range []string{"/_patai/api/me", "/api/v1/session"} {
+		w := r.do("GET", path, nil, opts{cookie: ben})
+		want(t, w, 200)
+		if !strings.Contains(w.Body.String(), `"two_step_setup":true`) {
+			t.Fatalf("%s: %s", path, w.Body.String())
+		}
+	}
+	// Owners see whose is on, and what's required.
+	list := r.do("GET", "/api/v1/people", nil, opts{cookie: owner})
+	want(t, list, 200)
+	var listed struct {
+		People   []store.Person
+		TwoStep  map[string]struct{ Authenticator bool } `json:"two_step"`
+		Required string
+	}
+	json.Unmarshal(list.Body.Bytes(), &listed)
+	adaNow, _ := r.s.Store.PersonByUsername("ada")
+	benNow, _ := r.s.Store.PersonByUsername("ben")
+	if listed.Required != "everyone" || !listed.TwoStep[adaNow.UID].Authenticator || listed.TwoStep[benNow.UID].Authenticator {
+		t.Fatalf("%s", list.Body.String())
+	}
 	status := r.do("GET", "/_patai/api/two-step", nil, opts{cookie: ben})
 	want(t, status, 200)
 	if !strings.Contains(status.Body.String(), `"set_up_needed":true`) || !strings.Contains(status.Body.String(), `"required":true`) {

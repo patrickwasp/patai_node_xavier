@@ -183,7 +183,12 @@ func (s *Server) stepFor(ticket, purpose string) (*secondStep, func(), bool) {
 func (s *Server) askSecondStep(w http.ResponseWriter, p store.Person, kind string) bool {
 	if s.hasCodes(p) {
 		ticket := s.openStep(&secondStep{purpose: "code", uid: p.UID, kind: kind})
-		writeJSON(w, http.StatusOK, map[string]any{"second_step": "code", "ticket": ticket})
+		out := map[string]any{"second_step": "code", "ticket": ticket}
+		// Wrong codes since they last signed in, said where they type theirs: someone else may have their password.
+		if unseen, err := s.Store.UnseenWrongCodes(p.ID); err == nil && unseen > 0 {
+			out["wrong_codes"] = unseen
+		}
+		writeJSON(w, http.StatusOK, out)
 		return true
 	}
 	if kind == kindPhone && s.setupNeeded(p) {
@@ -373,7 +378,10 @@ func (s *Server) twoStepOf(w http.ResponseWriter, r *http.Request, p *Principal)
 		return
 	}
 	out := map[string]any{"authenticator": nil, "required": store.RequiredOf(s.Store.TwoStepRequired(), person.Role),
-		"set_up_needed": s.setupNeeded(person), "passkeys_here": passkeyName(r) != ""}
+		"set_up_needed": s.setupNeeded(person), "passkeys_here": passkeyName(r) != "", "passkey_names": []string{}}
+	if s.TLS != nil {
+		out["passkey_names"] = s.TLS.TrustedNames()
+	}
 	if a, err := s.Store.AuthenticatorOf(person.ID); err == nil && a.On() && s.hasCodes(person) {
 		out["authenticator"] = map[string]any{"since": a.OnSince, "set_up_again": a.Recovered}
 	}

@@ -9,7 +9,8 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
 import { downloadText } from "@/lib/browser"
 
-// An owner's recovery codes, which the node shows once: at claim, and at an added owner's first sign-in in a browser.
+// Recovery codes, which the node shows once: an owner's at claim and at an added owner's first sign-in in a browser,
+// anyone's when they turn on two-step sign-in, and new ones from Account.
 
 /** The codes, one to a line so none breaks in the middle, and ways to keep them. */
 export function CodeList({ codes, name }: { codes: string[]; name: string }) {
@@ -17,7 +18,7 @@ export function CodeList({ codes, name }: { codes: string[]; name: string }) {
   const file = [
     `Recovery codes for ${name}`,
     "",
-    "Each code works once, to set a new password if you forget yours.",
+    "Each code works once, in place of your password or a two-step code.",
     "Keep them somewhere safe. The node can't show them again.",
     "",
     plain,
@@ -42,7 +43,15 @@ export function CodeList({ codes, name }: { codes: string[]; name: string }) {
 }
 
 /** "I've saved these", and Continue once it's ticked. Until then, leaving the page asks first: the codes go with it. */
-export function SavedThem({ onDone, className }: { onDone: () => void | Promise<void>; className?: string }) {
+export function SavedThem({
+  onDone,
+  className,
+  label = "Continue",
+}: {
+  onDone: () => void | Promise<void>
+  className?: string
+  label?: string
+}) {
   const [saved, setSaved] = useState(false)
   const [leaving, setLeaving] = useState(false)
 
@@ -68,7 +77,7 @@ export function SavedThem({ onDone, className }: { onDone: () => void | Promise<
           await onDone()
         }}
       >
-        Continue
+        {label}
       </Button>
     </>
   )

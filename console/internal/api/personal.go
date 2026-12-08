@@ -324,7 +324,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request, p *Principal) {
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"person": person, "must_change_password": person.MustChange,
-		"device": p.Device, "session": p.SessionID, "apps": apps})
+		"two_step_setup": p.TwoStepSetup, "device": p.Device, "session": p.SessionID, "apps": apps})
 }
 
 // nodeForPhone is what a Connect phone code says of the node, for a phone already signed in: its id, name, keys and

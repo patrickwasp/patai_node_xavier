@@ -144,6 +144,16 @@ func (s *Store) CodeWait(userID int64) (time.Time, error) {
 	return at, nil
 }
 
+// UnseenWrongCodes is how many wrong codes came since the person last signed in with a right one.
+func (s *Store) UnseenWrongCodes(userID int64) (int, error) {
+	var unseen int
+	err := s.db.QueryRow(`SELECT unseen FROM wrong_codes WHERE user_id = ?`, userID).Scan(&unseen)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return unseen, err
+}
+
 // WrongCode counts a wrong code, and gives the time the next may be tried.
 func (s *Store) WrongCode(userID int64) (time.Time, error) {
 	var until time.Time

@@ -191,7 +191,7 @@ are patai_docs `notes/people.md` (agreed 2026-11-30).
     for 5 minutes and once, and `POST /_patai/api/sign-in/code` takes the code, or a recovery code in its place. The
     console's `POST /api/v1/session`, for scripts, takes the code in the same body.
   - **Wrong codes** count for the person, not the address: 5 free, then a wait doubling to an hour, cleared only by a
-    right code or a recovery code; the next sign-in says how many, and the trail has them an hour at a time.
+    right code or a recovery code; the next code step says how many, and the trail has them an hour at a time.
   - **A clock that isn't synced** (no battery, no internet): a code that doesn't match is looked for up to 30 days
     away, and taken only with the next code at the same offset, which is kept for the person until the clock syncs.
   - **Passkeys** sign in on their own, at a name browsers trust the node's certificate at: the tailnet name or the
@@ -203,6 +203,11 @@ are patai_docs `notes/people.md` (agreed 2026-11-30).
   - **An owner's reset**, `DELETE /api/v1/people/{id}/two-step`, for a lost phone: authenticator, passkeys and recovery
     codes go, and they're signed out everywhere. `patai-console reset-owner` does it for an owner too.
   - **Devices** says how each session signed in.
+  - **Seen** as layout 1 of the mocks (patai_docs `design/node-ui`, Patrick 2026-12-08): Account has one row, Two-step
+    sign-in, opening its own page (`/account/two-step/`) with the authenticator, recovery codes and passkeys, and at
+    `.local` the names passkeys work at. The sign-in page has the code step after the password, its recovery code,
+    the set-up owners require, and "Sign in with a passkey" under the password at a trusted name. People has Required
+    for, each person's two-step, and Reset in their row's menu. Removing a passkey takes no password, as an SSH key's.
 - **API tokens.** Random, shown once, stored hashed, scoped, with an expiry. `audit` reads what `viewer` does and the
   audit trail and people's devices, for an owner's programs and agents, and runs out in 90 days unless set.
 - **The audit trail**: what owners change, kept to its newest 20,000, and account events, 90 days, swept daily: sign-ins

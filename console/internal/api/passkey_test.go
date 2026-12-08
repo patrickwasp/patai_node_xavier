@@ -110,6 +110,12 @@ func TestPasskeysWorkAtTrustedNamesOnly(t *testing.T) {
 	r.s.TLS.SetDomain(name, &tls.Certificate{})
 	r.s.TLS.SetTailnet("other.example.com", &tls.Certificate{})
 
+	// Account says where they work.
+	names := r.do("GET", "/_patai/api/two-step", nil, opts{cookie: ben, host: "patai-0001.local"})
+	if !strings.Contains(names.Body.String(), `"passkey_names":["other.example.com","patai.example.com"]`) ||
+		!strings.Contains(names.Body.String(), `"passkeys_here":false`) {
+		t.Fatalf("%s", names.Body.String())
+	}
 	// Not at .local, whose certificate browsers warn about, nor at an address.
 	for _, host := range []string{"patai-0001.local", "10.0.0.5", "patai-0001"} {
 		w := r.do("POST", "/_patai/api/passkeys/options", map[string]string{"current_password": password}, opts{cookie: ben, host: host})
