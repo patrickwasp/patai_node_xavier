@@ -113,11 +113,10 @@ func (s *Server) getPowerMode(w http.ResponseWriter, r *http.Request, p *Princip
 // The unit can't measure its supply, so MAXN asks the owner to say it's 15 V or more (docs/hardware.md).
 func (s *Server) setPowerMode(w http.ResponseWriter, r *http.Request, p *Principal) {
 	var body struct {
-		Mode            int    `json:"mode"`
-		SupplyChecked   bool   `json:"supply_checked"`
-		CurrentPassword string `json:"current_password"`
+		Mode          int  `json:"mode"`
+		SupplyChecked bool `json:"supply_checked"`
 	}
-	if !readJSON(w, r, &body) || !s.confirmPassword(w, p, body.CurrentPassword) {
+	if !readJSON(w, r, &body) {
 		return
 	}
 	output, ok := s.ask(w, r, rootd.Request{Verb: "power-status"})
@@ -157,13 +156,12 @@ func (s *Server) setPowerMode(w http.ResponseWriter, r *http.Request, p *Princip
 }
 
 // rename keeps the new name and restarts the unit, which is when everything that uses the name takes it
-// up. A name is how people find the unit, so it takes the owner and a fresh password.
+// up. A name is how people find the unit, so it's the owner's.
 func (s *Server) rename(w http.ResponseWriter, r *http.Request, p *Principal) {
 	var body struct {
-		Name            string `json:"name"`
-		CurrentPassword string `json:"current_password"`
+		Name string `json:"name"`
 	}
-	if !readJSON(w, r, &body) || !s.confirmPassword(w, p, body.CurrentPassword) {
+	if !readJSON(w, r, &body) {
 		return
 	}
 	if err := system.CheckName(body.Name); err != nil {

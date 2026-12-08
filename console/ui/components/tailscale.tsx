@@ -55,7 +55,7 @@ export function TailscalePanel() {
     setStatus(
       await api<TailscaleStatus>(path, {
         method: path.endsWith("settings") ? "PUT" : "POST",
-        body: { current_password: field(form, "current_password"), ...extra },
+        body: { ...(form.has("current_password") ? { current_password: field(form, "current_password") } : {}), ...extra },
         timeoutMs: 90_000,
       }),
     )
@@ -135,7 +135,6 @@ export function TailscalePanel() {
         destructive
         action={(form) => send("/api/v1/tailscale/logout", form)}
       >
-        <CurrentPassword />
       </FormDialog>
       <FormDialog
         open={dialog === "off"}
@@ -146,7 +145,6 @@ export function TailscalePanel() {
         destructive
         action={(form) => send("/api/v1/tailscale/off", form)}
       >
-        <CurrentPassword />
       </FormDialog>
       <DomainSection />
     </Panel>
@@ -386,7 +384,6 @@ function SettingsDialog({
           </span>
         </span>
       </label>
-      <CurrentPassword />
     </FormDialog>
   )
 }

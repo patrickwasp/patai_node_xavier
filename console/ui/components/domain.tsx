@@ -3,7 +3,7 @@
 import { useCallback, useId, useState } from "react"
 
 import { ErrorNote, Field, Muted, Notice, Row, Spinner } from "@/components/common"
-import { CurrentPassword, FormDialog } from "@/components/form-dialog"
+import { FormDialog } from "@/components/form-dialog"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
@@ -92,13 +92,11 @@ export function DomainSection() {
           setStatus(
             await api<DomainStatus>("/api/v1/domain", {
               method: "DELETE",
-              body: { current_password: field(form, "current_password") },
             }),
           )
           setDialog(null)
         }}
       >
-        <CurrentPassword />
       </FormDialog>
     </details>
   )
@@ -172,7 +170,6 @@ function SetDialog({
           await api<DomainStatus>("/api/v1/domain", {
             method: "PUT",
             body: {
-              current_password: field(form, "current_password"),
               name: field(form, "name"),
               provider: providerId,
               credentials,
@@ -232,7 +229,6 @@ function SetDialog({
           .
         </span>
       </label>
-      <CurrentPassword />
     </FormDialog>
   )
 }

@@ -201,7 +201,6 @@ function Channel({ updates, reload }: Sections) {
               channel_name: field(form, "channel_name").trim(),
               auto_install: field(form, "auto_install") !== "",
               auto_restart: field(form, "auto_restart") !== "",
-              current_password: field(form, "current_password"),
             },
           })
           setAsking(false)
@@ -240,7 +239,6 @@ function Channel({ updates, reload }: Sections) {
             Restart straight after, which stops any app
           </Label>
         </div>
-        <CurrentPassword />
       </FormDialog>
     </Panel>
   )

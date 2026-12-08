@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react"
 
 import { ErrorNote, Field, Muted, Notice, Panel, Row } from "@/components/common"
-import { CurrentPassword, FormDialog } from "@/components/form-dialog"
+import { FormDialog } from "@/components/form-dialog"
 import { Button } from "@/components/ui/button"
 import { api, FormError, plainError } from "@/lib/api"
 import { capitalise, duration, when } from "@/lib/format"
@@ -118,13 +118,11 @@ export function CertificatePanel() {
         action={async (form) => {
           await api("/api/v1/certificate/remove", {
             method: "POST",
-            body: { current_password: field(form, "current_password") },
           })
           setRemoving(false)
           await load()
         }}
       >
-        <CurrentPassword />
       </FormDialog>
     </Panel>
   )
@@ -167,7 +165,7 @@ function AddCertificate({ onClose, onDone }: { onClose: () => void; onDone: (own
         onDone(
           await api<OwnerCertificate>("/api/v1/certificate", {
             method: "PUT",
-            body: { chain, key, current_password: field(form, "current_password") },
+            body: { chain, key },
           })
         )
       }}
@@ -208,7 +206,6 @@ function AddCertificate({ onClose, onDone }: { onClose: () => void; onDone: (own
           </Muted>
         </div>
       )}
-      <CurrentPassword />
     </FormDialog>
   )
 }

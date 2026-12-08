@@ -487,8 +487,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/support-bundle", s.need("owner", s.supportBundle))
 
 	mux.HandleFunc("GET /api/v1/disk", s.need("viewer", s.disk))
-	mux.HandleFunc("POST /api/v1/disk/keep", s.need("owner", s.diskAnswer("disk-keep", "undecided")))
-	mux.HandleFunc("POST /api/v1/disk/erase", s.need("owner", s.diskAnswer("disk-erase", "undecided", "foreign")))
+	mux.HandleFunc("POST /api/v1/disk/keep", s.need("owner", s.diskAnswer("disk-keep", false, "undecided")))
+	mux.HandleFunc("POST /api/v1/disk/erase", s.need("owner", s.diskAnswer("disk-erase", true, "undecided", "foreign")))
 	mux.HandleFunc("POST /api/v1/factory-reset", s.need("owner", s.factoryReset))
 	mux.HandleFunc("PUT /api/v1/updates/settings", s.need("owner", s.saveUpdateSettings))
 	mux.HandleFunc("POST /api/v1/updates/upload", s.need("owner", s.uploadBundle))

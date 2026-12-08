@@ -683,7 +683,10 @@ func TestOnlyAnOwnerAnswersForTheDisk(t *testing.T) {
 		want(t, r.do("POST", path, body, opts{cookie: operator, idem: "a"}), 403)
 		want(t, r.do("POST", path, body, opts{cookie: viewer, idem: "b"}), 403)
 		want(t, r.do("POST", path, body, opts{bearer: token, idem: "c"}), 403)
-		want(t, r.do("POST", path, map[string]string{"current_password": "wrong password"}, opts{cookie: owner, idem: "d"}), 403)
+		if path == "/api/v1/disk/erase" {
+			// Erasing can't be undone: it takes the password typed for it.
+			want(t, r.do("POST", path, map[string]string{"current_password": "wrong password"}, opts{cookie: owner, idem: "d"}), 403)
+		}
 		want(t, r.do("POST", path, body, opts{cookie: owner, origin: "https://evil.example", idem: "e"}), 403)
 	}
 	w := r.do("POST", "/api/v1/disk/erase", body, opts{cookie: owner, idem: "f"})
@@ -828,16 +831,14 @@ func TestInstallTakesOnlyWhatsOffered(t *testing.T) {
 	}
 }
 
-func TestUpdateSettingsTakeAPassword(t *testing.T) {
+func TestUpdateSettingsAreTheOwners(t *testing.T) {
 	r := newRig(t)
 	cookie, _ := r.claim()
-	body := map[string]any{"channel": "http://files:8088/", "channel_name": "stable", "auto_install": false, "auto_restart": true,
-		"current_password": "wrong"}
-	want(t, r.do("PUT", "/api/v1/updates/settings", body, opts{cookie: cookie}), 403)
+	body := map[string]any{"channel": "http://files:8088/", "channel_name": "stable", "auto_install": false, "auto_restart": true}
+	want(t, r.do("PUT", "/api/v1/updates/settings", body, opts{cookie: r.user(cookie, "ops", "operator")}), 403)
 	if len(r.rootd.called("update-settings")) != 0 {
-		t.Fatal("a wrong password reached the helper")
+		t.Fatal("an operator reached the helper")
 	}
-	body["current_password"] = password
 	want(t, r.do("PUT", "/api/v1/updates/settings", body, opts{cookie: cookie}), 204)
 	got := r.rootd.called("update-settings")[0].Settings
 	if got.Channel != "http://files:8088/" || got.ChannelName != "stable" || got.AutoInstall || !got.AutoRestart {
@@ -1028,14 +1029,11 @@ func TestNetwork(t *testing.T) {
 
 	setting := map[string]any{"mode": "static", "address": "192.168.250.26/16", "gateway": "192.168.0.1",
 		"dns": []string{"192.168.1.2"}, "current_password": password}
-	// How everyone reaches the unit is the owner's alone: never a token, an operator or a stale password.
+	// How everyone reaches the unit is the owner's alone: never a token or an operator.
 	want(t, r.do("PUT", "/api/v1/network/gbe2", setting, opts{bearer: ownersToken}), 403)
 	want(t, r.do("PUT", "/api/v1/network/gbe2", setting, opts{cookie: operator}), 403)
 	want(t, r.do("POST", "/api/v1/network/keep", map[string]string{"id": "0123456789abcdef"}, opts{cookie: operator}), 403)
 	want(t, r.do("POST", "/api/v1/network/undo", map[string]string{"id": "0123456789abcdef"}, opts{bearer: ownersToken}), 403)
-	setting["current_password"] = "wrong"
-	want(t, r.do("PUT", "/api/v1/network/gbe2", setting, opts{cookie: owner}), 403)
-	setting["current_password"] = password
 	want(t, r.do("PUT", "/api/v1/network/eth0", setting, opts{cookie: owner}), 404)
 	want(t, r.do("PUT", "/api/v1/network/gbe2", map[string]any{"mode": "static", "address": "192.168.250.26/16\nDNS=1.1.1.1",
 		"current_password": password}, opts{cookie: owner}), 400)
@@ -1332,15 +1330,12 @@ func TestOwnersCertificate(t *testing.T) {
 	if !strings.Contains(w.Body.String(), `"names":["gpu1.lab.example"]`) {
 		t.Fatal(w.Body.String())
 	}
-	// A check changes nothing, and nor does a wrong password.
+	// A check changes nothing.
 	want(t, r.do("GET", "/api/identity", nil, opts{host: "gpu1.lab.example"}), 421)
-	body["current_password"] = "wrong"
-	want(t, r.do("PUT", "/api/v1/certificate", body, opts{cookie: owner}), 403)
 	if _, err := os.Stat(r.s.OwnerCertPath); err == nil {
-		t.Fatal("kept without the password")
+		t.Fatal("kept by a check")
 	}
 
-	body["current_password"] = password
 	want(t, r.do("PUT", "/api/v1/certificate", body, opts{cookie: owner}), 200)
 	if info, err := os.Stat(r.s.OwnerCertPath); err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("%v %v", info, err)
@@ -1358,8 +1353,7 @@ func TestOwnersCertificate(t *testing.T) {
 		t.Fatalf("%+v", entries[0])
 	}
 
-	want(t, r.do("POST", "/api/v1/certificate/remove", map[string]any{"current_password": "wrong"}, opts{cookie: owner}), 403)
-	want(t, r.do("POST", "/api/v1/certificate/remove", map[string]any{"current_password": password}, opts{cookie: owner}), 204)
+	want(t, r.do("POST", "/api/v1/certificate/remove", nil, opts{cookie: owner}), 204)
 	want(t, r.do("GET", "/api/identity", nil, opts{host: "gpu1.lab.example"}), 421)
 	if _, err := os.Stat(r.s.OwnerCertPath); err == nil {
 		t.Fatal("still kept after removal")

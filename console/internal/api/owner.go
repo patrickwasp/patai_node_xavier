@@ -78,14 +78,17 @@ func (s *Server) diskReady(w http.ResponseWriter, r *http.Request) bool {
 }
 
 // diskAnswer is the owner's keep or erase. It's a job because taking 28 GB of old images off a disk
-// takes a while, and it's asked of patai-data-disk, which checks the state again.
-func (s *Server) diskAnswer(kind string, from ...string) authed {
+// takes a while, and it's asked of patai-data-disk, which checks the state again. Erasing can't be undone, so it
+// asks for the password typed for it.
+func (s *Server) diskAnswer(kind string, password bool, from ...string) authed {
 	return func(w http.ResponseWriter, r *http.Request, p *Principal) {
-		var body struct {
-			CurrentPassword string `json:"current_password"`
-		}
-		if !readJSON(w, r, &body) || !s.confirmPassword(w, p, body.CurrentPassword) {
-			return
+		if password {
+			var body struct {
+				CurrentPassword string `json:"current_password"`
+			}
+			if !readJSON(w, r, &body) || !s.confirmPassword(w, p, body.CurrentPassword) {
+				return
+			}
 		}
 		_, state, ok := s.diskState(w, r)
 		if !ok {
@@ -157,12 +160,6 @@ func (s *Server) addSSHKey(w http.ResponseWriter, r *http.Request, p *Principal)
 }
 
 func (s *Server) removeSSHKey(w http.ResponseWriter, r *http.Request, p *Principal) {
-	var body struct {
-		CurrentPassword string `json:"current_password"`
-	}
-	if !readJSON(w, r, &body) || !s.confirmPassword(w, p, body.CurrentPassword) {
-		return
-	}
 	id := r.PathValue("id")
 	if _, ok := s.ask(w, r, rootd.Request{Verb: "ssh-key-remove", Key: id}); !ok {
 		return

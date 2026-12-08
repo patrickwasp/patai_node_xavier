@@ -4,7 +4,7 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useM
 
 import { Choice } from "@/components/choice"
 import { ErrorNote, Field, Muted, Notice, Panel, Row } from "@/components/common"
-import { CurrentPassword, FormDialog } from "@/components/form-dialog"
+import { FormDialog } from "@/components/form-dialog"
 import { useIdentity } from "@/components/gate"
 import { Button } from "@/components/ui/button"
 import { api, ApiError, plainError } from "@/lib/api"
@@ -263,7 +263,7 @@ function EditPort({
             : { mode, dns }
         const trial = await api<NetworkTrial>(`/api/v1/network/${port.id}`, {
           method: "PUT",
-          body: { ...body, current_password: field(form, "current_password") },
+          body,
         })
         onClose()
         started(trial)
@@ -314,7 +314,6 @@ function EditPort({
         autoCapitalize="none"
         autoCorrect="off"
       />
-      <CurrentPassword />
     </FormDialog>
   )
 }

@@ -295,13 +295,11 @@ function SshKeys() {
           action={async (form) => {
             await api(`/api/v1/ssh-keys/${removing.id}`, {
               method: "DELETE",
-              body: { current_password: field(form, "current_password") },
             })
             setRemoving(null)
             await keys.reload()
           }}
         >
-          <CurrentPassword />
         </FormDialog>
       )}
     </Panel>

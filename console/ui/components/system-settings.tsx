@@ -250,7 +250,6 @@ export function PowerPanel({
               body: {
                 mode: Number(field(form, "mode")),
                 supply_checked: field(form, "supply_checked") !== "",
-                current_password: field(form, "current_password"),
               },
             })
           )
@@ -281,7 +280,6 @@ export function PowerPanel({
             </div>
           </Notice>
         )}
-        <CurrentPassword />
       </FormDialog>
     </Panel>
   )
@@ -309,7 +307,7 @@ export function RenameButton({ onRenamed }: { onRenamed: (name: string, job: Job
         submit="Rename and restart"
         action={async (form) => {
           const name = field(form, "name").trim().toLowerCase()
-          const job = await startJob("/api/v1/rename", { name, current_password: field(form, "current_password") })
+          const job = await startJob("/api/v1/rename", { name })
           setAsking(false)
           onRenamed(name, job)
         }}
@@ -325,7 +323,6 @@ export function RenameButton({ onRenamed }: { onRenamed: (name: string, job: Job
           hint="Lower-case letters, digits and hyphens. It's also the node's address on this network, name.local."
           required
         />
-        <CurrentPassword />
       </FormDialog>
     </>
   )

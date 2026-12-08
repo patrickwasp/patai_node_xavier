@@ -148,9 +148,6 @@ func TestOwnDomainGetsAndRenewsItsCertificate(t *testing.T) {
 	want(t, r.do("GET", "/api/v1/domain", nil, opts{cookie: viewer}), 403)
 
 	set := func(body map[string]any) int {
-		if _, ok := body["current_password"]; !ok {
-			body["current_password"] = password
-		}
 		return r.do("PUT", "/api/v1/domain", body, opts{cookie: owner}).Code
 	}
 	good := func() map[string]any {
@@ -158,7 +155,6 @@ func TestOwnDomainGetsAndRenewsItsCertificate(t *testing.T) {
 			"credentials": map[string]string{"token": "cf-secret-token"}}
 	}
 	for name, body := range map[string]map[string]any{
-		"wrong password": {"current_password": "wrong"},
 		"an address":     {"name": "10.4.4.50"},
 		"a .local name":  {"name": "patai.local"},
 		"a wildcard":     {"name": "*.example.com"},
@@ -306,9 +302,8 @@ func TestOwnDomainGetsAndRenewsItsCertificate(t *testing.T) {
 		t.Fatal("the new name")
 	}
 
-	// Removing it: a fresh password, then nothing kept, nothing answered, and the certificate revoked.
-	want(t, r.do("DELETE", "/api/v1/domain", map[string]string{"current_password": "wrong"}, opts{cookie: owner}), 403)
-	want(t, r.do("DELETE", "/api/v1/domain", map[string]string{"current_password": password}, opts{cookie: owner}), 200)
+	// Removing it: nothing kept, nothing answered, and the certificate revoked.
+	want(t, r.do("DELETE", "/api/v1/domain", nil, opts{cookie: owner}), 200)
 	for _, name := range []string{"domain.json", "domain-credentials.json", "domain-cert.pem"} {
 		if _, err := os.Stat(filepath.Join(r.dir, name)); err == nil {
 			t.Fatalf("%s is still there", name)

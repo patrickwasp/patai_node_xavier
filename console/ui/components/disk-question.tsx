@@ -34,8 +34,8 @@ function describe(disk: DiskStatus): string {
 }
 
 /**
- * Keep or erase. Until someone answers, the disk isn't even mounted. `password` is for someone who has
- * just typed theirs; anyone else is asked.
+ * Keep or erase. Until someone answers, the disk isn't even mounted. Erasing can't be undone, so it takes the
+ * password: `password` is for someone who has just typed theirs; anyone else is asked.
  */
 export function DiskQuestion({
   disk,
@@ -52,7 +52,7 @@ export function DiskQuestion({
     if (finished.state === "succeeded") void onDone()
   })
   const form = useSubmit(async (values) => {
-    await start(`/api/v1/disk/${answer}`, { current_password: password ?? field(values, "current_password") })
+    await start(`/api/v1/disk/${answer}`, answer === "erase" ? { current_password: password ?? field(values, "current_password") } : {})
   })
   const failure = job?.state === "failed" ? `That didn't work: ${job.result}` : null
   const erasing = answer === "erase"
@@ -67,7 +67,7 @@ export function DiskQuestion({
           <Choice name="answer" label="What should happen to it?" options={ANSWERS} defaultValue="keep" onChange={setAnswer} />
         </>
       )}
-      {password === undefined && <CurrentPassword />}
+      {erasing && password === undefined && <CurrentPassword />}
       <ErrorNote>{form.error ?? error ?? failure}</ErrorNote>
       <Button type="submit" size="lg" variant={erasing ? "destructive" : "default"} disabled={busy || form.busy}>
         {busy || form.busy ? "Working…" : setUpOnly ? "Erase and set it up" : erasing ? "Erase the disk" : "Keep them"}
