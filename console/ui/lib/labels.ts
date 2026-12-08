@@ -176,7 +176,6 @@ const AUDIT_ACTIONS: Record<string, string> = {
 const AUDIT_REFUSED: Record<string, string> = {
   claim: "Tried to claim the node",
   "sign-in": "Tried to sign in",
-  "run-node": "Tried to run the node",
   refused: "Was refused",
   "update-file": "Sent a file that wasn't a good update",
 }
@@ -184,7 +183,6 @@ const AUDIT_REFUSED: Record<string, string> = {
 const ACCOUNT_ACTIONS: Record<string, string> = {
   "sign-in": "Signed in",
   "sign-out": "Signed out",
-  "run-node": "Ran the node",
   code: "Code",
   "person-add": "Added",
   "person-remove": "Removed",

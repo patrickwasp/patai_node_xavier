@@ -168,9 +168,10 @@ are patai_docs `notes/people.md` (agreed 2026-11-30).
   A session is kept on `/persist` as its token's hash, 30 days from last use, written at most every 10 minutes; a
   browser's cookie is `__Host-patai-session`, Lax, on every port of a name, and a phone gets a token. A backup has no
   sessions, so a restore signs everyone out, with a new restore id `GET /_patai/api/health` says.
-- **Running the node** takes an owner's password typed in the last 12 hours, and 2 if the console went unused, held in
-  memory: otherwise the API answers `401 password`, and the console asks for it (`POST /api/v1/session/run`). A
-  member's console is their apps and Account. Sensitive actions still ask for the password fresh.
+- **An owner's session is the owner's:** it reads every console page and does what isn't dangerous. An action that
+  removes data with no easy undo asks for the password typed for it, as `current_password`, and a recent sign-in
+  doesn't count (patai_docs `design/node-ui/plan.md`, The password, for dangerous actions only). A member has their
+  apps and Account; a console address tells them it's for owners.
 - **Each person's own API** is `/_patai/api/`: sign-in, sign-out, pair, me, node, password, devices, Connect phone and
   their activity. `GET /_patai/api/me` gives the apps a person can have, each with its `port`, `icon` and whether it's
   `on`: a phone finds Chat's port there. Sign-in, pair, password and recover are only at the node's address. On an
@@ -185,7 +186,7 @@ are patai_docs `notes/people.md` (agreed 2026-11-30).
 - **API tokens.** Random, shown once, stored hashed, scoped, with an expiry. `audit` reads what `viewer` does and the
   audit trail and people's devices, for an owner's programs and agents, and runs out in 90 days unless set.
 - **The audit trail**: what owners change, kept to its newest 20,000, and account events, 90 days, swept daily: sign-ins
-  taken and refused with why, sign-outs, running the node, codes, changes to people, tokens and keys made, and each
+  taken and refused with why, sign-outs, codes, changes to people, tokens and keys made, and each
   one's first use a day from each address. Each has the person by id, named from People while they're here, the
   device's words, the app, the address (IPv6 to its /64) and the way in. A bearer token the node doesn't know, or one
   that ran out, is a refusal with no person, so a phone left with an old token shows; a browser's stale cookie isn't

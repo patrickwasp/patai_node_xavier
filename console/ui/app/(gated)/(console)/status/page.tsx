@@ -3,7 +3,7 @@
 import { type ReactNode, useState } from "react"
 import Link from "next/link"
 
-import { ErrorNote, Muted, Notice, Panel, Row, Spinner, tones } from "@/components/common"
+import { ErrorNote, Muted, Notice, PageTitle, Panel, Row, Spinner, tones } from "@/components/common"
 import { DomainBanner } from "@/components/domain"
 import { Rollbacks } from "@/components/rollbacks"
 import { bytes, capitalise, duration, when } from "@/lib/format"
@@ -42,7 +42,7 @@ export default function StatusPage() {
   const report = status.report
   return (
     <>
-      <h1 className="sr-only">Status</h1>
+      <PageTitle>Status</PageTitle>
       <HealthBanner status={status} />
       <DomainBanner />
       <ErrorNote>{error && `${error} These are the last numbers it sent.`}</ErrorNote>

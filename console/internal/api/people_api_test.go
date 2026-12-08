@@ -60,7 +60,7 @@ func TestAMemberChoosesTheirPasswordFirst(t *testing.T) {
 	want(t, r.do("GET", "/_patai/api/devices", nil, opts{cookie: sam}), 200)
 }
 
-func TestRunningTheNodeTakesThePasswordTypedLately(t *testing.T) {
+func TestAnOwnersSessionReadsAndActsWithoutThePasswordAgain(t *testing.T) {
 	r := newRig(t)
 	owner, _ := r.claim()
 	// A phone connected by a code signed the owner in without a password.
@@ -73,19 +73,18 @@ func TestRunningTheNodeTakesThePasswordTypedLately(t *testing.T) {
 	var paired struct{ Token string }
 	json.Unmarshal(w.Body.Bytes(), &paired)
 	phone := paired.Token
-	want(t, r.do("GET", "/_patai/api/me", nil, opts{bearer: phone, noOrigin: true}), 200)
-	w = r.do("GET", "/api/v1/status", nil, opts{bearer: phone, noOrigin: true})
-	want(t, w, 401)
-	if !strings.Contains(w.Body.String(), `"password"`) {
-		t.Fatal(w.Body.String())
+	// Every console page reads.
+	for _, path := range []string{"/api/v1/status", "/api/v1/people", "/api/v1/updates", "/api/v1/backups", "/api/v1/audit", "/api/v1/tokens"} {
+		want(t, r.do("GET", path, nil, opts{bearer: phone, noOrigin: true}), 200)
 	}
-	want(t, r.do("POST", "/api/v1/session/run", map[string]string{"password": "wrong"}, opts{bearer: phone, noOrigin: true}), 403)
-	want(t, r.do("POST", "/api/v1/session/run", map[string]string{"password": password}, opts{bearer: phone, noOrigin: true}), 204)
-	want(t, r.do("GET", "/api/v1/status", nil, opts{bearer: phone, noOrigin: true}), 200)
-	list, _ := r.s.Store.Audits(store.AuditFilter{Action: "run-node"})
-	if len(list) != 2 || list[0].Result != "ok" || list[1].Result != "wrong password" {
-		t.Fatalf("%+v", list)
-	}
+	// An everyday change needs nothing more.
+	sam := r.person(owner, "sam", "member", "ai-api")
+	want(t, r.do("PATCH", "/api/v1/people/"+sam, map[string]any{"apps": []string{}}, opts{bearer: phone, noOrigin: true}), 200)
+	// One that can't be undone still asks for the password, typed for it: the session's sign-in doesn't count.
+	gone := map[string]string{"username": "sam", "current_password": ""}
+	want(t, r.do("DELETE", "/api/v1/people/"+sam, gone, opts{bearer: phone, noOrigin: true}), 403)
+	gone["current_password"] = password
+	want(t, r.do("DELETE", "/api/v1/people/"+sam, gone, opts{bearer: phone, noOrigin: true}), 204)
 }
 
 func TestConnectPhone(t *testing.T) {
@@ -255,7 +254,7 @@ func TestEndingASessionClosesWhatsHeldOnIt(t *testing.T) {
 	owner, _ := r.claim()
 	uid := r.person(owner, "sam", "member", "ai-api")
 	phone := r.signInPhone("sam", password)
-	p := r.s.sessionPrincipal(phone, true)
+	p := r.s.sessionPrincipal(phone)
 	ctx, release := r.s.signins.hold(context.Background(), p.Session, "ai-api")
 	defer release()
 	other, release2 := r.s.signins.hold(context.Background(), p.Session, "chat")

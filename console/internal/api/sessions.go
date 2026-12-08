@@ -18,12 +18,10 @@ import (
 // A session is the node's, one for each browser at each of its names and one for each phone, whatever apps it's used
 // for (patai_docs notes/people.md, 3). It's kept on /persist, as its token's hash, and lasts 30 days from when it was
 // last used. What's kept only in memory: when it was last used and for which apps, written now and then rather than at
-// each request; whether its owner typed their password lately, which running the node needs; and what's held open on
-// it, which ends with it.
+// each request, and what's held open on it, which ends with it. An owner's session is the owner's: it reads and does
+// everything, and an action that can't be undone asks for the password typed for it (patai_docs
+// design/node-ui/plan.md, The password, for dangerous actions only).
 const (
-	// Running the node needs the password typed in the last 12 hours, and the console used in the last 2.
-	runFor  = 12 * time.Hour
-	runIdle = 2 * time.Hour
 	// How often last use goes to disk, and how often what's held open is checked against the sessions there, which
 	// another process, patai-console reset-owner, can end.
 	flushEvery = 10 * time.Minute
@@ -35,8 +33,6 @@ const (
 	kindPhone   = "phone"
 )
 
-type ran struct{ at, seen time.Time }
-
 // heldOn is a request held open on a session: its cancel, and the app it's for.
 type heldOn struct {
 	cancel context.CancelFunc
@@ -46,7 +42,6 @@ type heldOn struct {
 type signins struct {
 	mu      sync.Mutex
 	touched map[string]store.Touch
-	ran     map[string]ran
 	held    map[string]map[uint64]heldOn
 	next    uint64
 	loops   sync.Once
@@ -55,7 +50,6 @@ type signins struct {
 func (b *signins) init() {
 	if b.touched == nil {
 		b.touched = map[string]store.Touch{}
-		b.ran = map[string]ran{}
 		b.held = map[string]map[uint64]heldOn{}
 	}
 }
@@ -86,34 +80,6 @@ func (b *signins) unwritten(hash string) (string, []string) {
 	defer b.mu.Unlock()
 	t := b.touched[hash]
 	return t.UsedAt, slices.Clone(t.Apps)
-}
-
-func (b *signins) setRan(hash string) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.init()
-	now := time.Now()
-	b.ran[hash] = ran{at: now, seen: now}
-}
-
-// running says whether a session may run the node now, and notes that it did if seen.
-func (b *signins) running(hash string, seen bool) bool {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.init()
-	r, ok := b.ran[hash]
-	if !ok {
-		return false
-	}
-	if time.Since(r.at) > runFor || time.Since(r.seen) > runIdle {
-		delete(b.ran, hash)
-		return false
-	}
-	if seen {
-		r.seen = time.Now()
-		b.ran[hash] = r
-	}
-	return true
 }
 
 // hold counts a request on a session for an app until release, and cancels its context when the session ends or its
@@ -150,7 +116,6 @@ func (b *signins) ended(hashes ...string) {
 			h.cancel()
 		}
 		delete(b.held, hash)
-		delete(b.ran, hash)
 		delete(b.touched, hash)
 	}
 }
@@ -241,9 +206,8 @@ func (s *Server) flushSessions() {
 	}
 }
 
-// sessionPrincipal is who a session token is, or nil if it's no session or one that has run out. seen says a person
-// did something, which a page polling for status doesn't.
-func (s *Server) sessionPrincipal(token string, seen bool) *Principal {
+// sessionPrincipal is who a session token is, or nil if it's no session or one that has run out.
+func (s *Server) sessionPrincipal(token string) *Principal {
 	if token == "" {
 		return nil
 	}
@@ -269,14 +233,13 @@ func (s *Server) sessionPrincipal(token string, seen bool) *Principal {
 	}
 	return &Principal{Name: p.Username, UID: p.UID, Display: p.Name, Role: p.Role, UserID: p.ID, Session: hash,
 		Kind: "session", SessionKind: se.Kind, Device: se.Device, SessionID: se.ID,
-		Ran: p.Role == store.RoleOwner && s.signins.running(hash, seen), MustChange: p.MustChange, Setup: se.Setup,
+		MustChange: p.MustChange, Setup: se.Setup,
 		apps: p.Apps}
 }
 
-// startSession signs someone in: a session on disk, its entry in the trail, and for a browser its cookie. typed says
-// the person typed their password, which lets an owner run the node for a while. It gives the token, which a phone
-// keeps.
-func (s *Server) startSession(w http.ResponseWriter, r *http.Request, p store.Person, kind, how string, typed, setup bool) (string, error) {
+// startSession signs someone in: a session on disk, its entry in the trail, and for a browser its cookie. It gives the
+// token, which a phone keeps.
+func (s *Server) startSession(w http.ResponseWriter, r *http.Request, p store.Person, kind, how string, setup bool) (string, error) {
 	token := auth.NewToken()
 	hash := auth.HashSecret(token)
 	device := deviceWords(r.UserAgent())
@@ -289,9 +252,6 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, p store.Pe
 	if _, err := s.Store.CreateSession(store.Session{Hash: hash, UserID: p.ID, Kind: kind, Device: device,
 		Address: addressOf(r), Way: wayOf(r, s), Setup: setup}, a); err != nil {
 		return "", err
-	}
-	if typed && p.Role == store.RoleOwner {
-		s.signins.setRan(hash)
 	}
 	if kind == kindBrowser {
 		s.setSession(w, token)

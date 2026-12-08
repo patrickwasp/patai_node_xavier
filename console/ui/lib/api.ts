@@ -5,8 +5,6 @@ import type { Job } from "@/lib/types"
 /** Sent when the API says the unit isn't in a usable state, so the gate looks again. */
 export const RECHECK_EVENT = "patai:recheck"
 
-/** Sent when the API says an owner has to type their password to run the node. */
-export const RUN_EVENT = "patai:run"
 
 /** The node's sign-in page, at its own address, which comes back to where it was sent from. */
 export function signInPage(next = window.location.pathname + window.location.search): string {
@@ -78,7 +76,6 @@ function refusal(status: number, failure: { code?: unknown; error?: unknown } | 
   const code = typeof failure?.code === "string" ? failure.code : "unknown"
   const message = typeof failure?.error === "string" ? failure.error : "something went wrong"
   if (code === "recovery") window.dispatchEvent(new Event(RECHECK_EVENT))
-  if (code === "password") window.dispatchEvent(new Event(RUN_EVENT))
   return new ApiError(status, code, message)
 }
 

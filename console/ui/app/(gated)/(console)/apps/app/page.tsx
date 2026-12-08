@@ -1,7 +1,6 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import Link from "next/link"
 
 import { AddModel, AppControls, APIs, appState, JobResult, Models, partState, Reach, serviceTitle, Services, stacksOf, useApps } from "@/components/apps"
 import { ErrorNote, Muted, PageTitle, Panel, Row, Spinner, tones } from "@/components/common"
@@ -74,9 +73,6 @@ export default function AppPage() {
 
   return (
     <>
-      <Link href="/apps/" prefetch={false} className="text-sm text-muted-foreground underline underline-offset-4">
-        Apps
-      </Link>
       <PageTitle>{app?.title ?? ""}</PageTitle>
       <ErrorNote>{infoError}</ErrorNote>
       <ErrorNote>{error}</ErrorNote>

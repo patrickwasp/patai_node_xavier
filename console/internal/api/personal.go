@@ -229,7 +229,7 @@ func (s *Server) signInHere(w http.ResponseWriter, r *http.Request) {
 	if native(r) {
 		kind = kindPhone
 	}
-	token, err := s.startSession(w, r, p, kind, "password", true, false)
+	token, err := s.startSession(w, r, p, kind, "password", false)
 	if err != nil {
 		s.failStore(w, err)
 		return
@@ -274,7 +274,7 @@ func (s *Server) pair(w http.ResponseWriter, r *http.Request) {
 	if cd.setup {
 		how = "set-up code"
 	}
-	token, err := s.startSession(w, r, p, kindPhone, how, false, cd.setup)
+	token, err := s.startSession(w, r, p, kindPhone, how, cd.setup)
 	if err != nil {
 		s.failStore(w, err)
 		return
@@ -308,7 +308,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request, p *Principal) {
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"person": person, "must_change_password": person.MustChange,
-		"runs_node": p.Ran, "device": p.Device, "session": p.SessionID, "apps": apps})
+		"device": p.Device, "session": p.SessionID, "apps": apps})
 }
 
 // nodeForPhone is what a Connect phone code says of the node, for a phone already signed in: its id, name, keys and
