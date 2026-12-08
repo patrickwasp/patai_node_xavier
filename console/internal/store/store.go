@@ -104,22 +104,31 @@ CREATE TABLE IF NOT EXISTS key_limits (
 	tokens_per_day INTEGER NOT NULL,
 	images_per_day INTEGER NOT NULL
 );
-CREATE TABLE IF NOT EXISTS api_requests (
+CREATE TABLE IF NOT EXISTS ai_requests (
 	id INTEGER PRIMARY KEY,
 	at TEXT NOT NULL,
 	day TEXT NOT NULL,
+	app TEXT NOT NULL,
 	key_id INTEGER NOT NULL,
 	key_name TEXT NOT NULL,
+	person TEXT NOT NULL,
+	part TEXT NOT NULL,
+	place TEXT NOT NULL,
 	api TEXT NOT NULL,
 	endpoint TEXT NOT NULL,
 	model TEXT NOT NULL,
 	status INTEGER NOT NULL,
-	prompt_tokens INTEGER NOT NULL,
-	completion_tokens INTEGER NOT NULL,
+	input_tokens INTEGER NOT NULL,
+	cached_tokens INTEGER NOT NULL,
+	output_tokens INTEGER NOT NULL,
 	images INTEGER NOT NULL,
-	millis INTEGER NOT NULL
+	millis INTEGER NOT NULL,
+	model_ms INTEGER NOT NULL,
+	cost_micros INTEGER NOT NULL,
+	cost TEXT NOT NULL
 );
-CREATE INDEX IF NOT EXISTS api_requests_day ON api_requests (day, key_id);
+CREATE INDEX IF NOT EXISTS ai_requests_day ON ai_requests (day);
+CREATE INDEX IF NOT EXISTS ai_requests_person ON ai_requests (person) WHERE person != '';
 CREATE TABLE IF NOT EXISTS people (
 	user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
 	uid TEXT NOT NULL UNIQUE,
@@ -165,18 +174,27 @@ CREATE TABLE IF NOT EXISTS trail (
 );
 CREATE INDEX IF NOT EXISTS trail_kind ON trail (kind, seq);
 CREATE INDEX IF NOT EXISTS trail_person ON trail (person, seq);
-CREATE TABLE IF NOT EXISTS api_usage (
+CREATE TABLE IF NOT EXISTS ai_usage (
 	day TEXT NOT NULL,
-	key_id INTEGER NOT NULL,
-	key_name TEXT NOT NULL,
+	app TEXT NOT NULL,
+	app_title TEXT NOT NULL,
+	who TEXT NOT NULL,
+	who_name TEXT NOT NULL,
+	part TEXT NOT NULL,
+	model TEXT NOT NULL,
+	place TEXT NOT NULL,
 	requests INTEGER NOT NULL,
 	errors INTEGER NOT NULL,
-	prompt_tokens INTEGER NOT NULL,
-	completion_tokens INTEGER NOT NULL,
+	input_tokens INTEGER NOT NULL,
+	cached_tokens INTEGER NOT NULL,
+	output_tokens INTEGER NOT NULL,
 	images INTEGER NOT NULL,
-	millis INTEGER NOT NULL,
-	PRIMARY KEY (day, key_id)
-);
+	model_ms INTEGER NOT NULL,
+	cost_micros INTEGER NOT NULL,
+	cost_unknown INTEGER NOT NULL,
+	PRIMARY KEY (day, app, who, part, model, place)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS ai_usage_who ON ai_usage (who, day);
 `
 
 // Open opens or creates the store. The returned error says which kind of fault it was, through

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"io"
 	"log"
 	"net/http"
@@ -258,6 +259,8 @@ func (s *Server) caller(w http.ResponseWriter, r *http.Request) (*Principal, *st
 // strip takes the caller's credentials off a request, so no service sees them.
 func strip(r *http.Request) {
 	r.Header.Del("Authorization")
+	r.Header.Del(forHeader)
+	r.Header.Del(partHeader)
 	stripCookie(r, sessionCookie)
 }
 
@@ -286,7 +289,8 @@ func (s *Server) apis() http.Handler {
 			return
 		}
 		// Owners' keys reach models from services while the owner lets "ai-api" use them.
-		if s.toOutside(w, r, "ai-api", keyOf(p), limits) {
+		key := keyOf(p, v.titles[apiApp])
+		if s.toOutside(w, r, apiApp, key, limits) {
 			return
 		}
 		rt, endpoint, ok := find(v.routes, r.URL.Path)
@@ -298,7 +302,7 @@ func (s *Server) apis() http.Handler {
 			}
 			return
 		}
-		s.forward(w, r, v, rt, endpoint, keyOf(p), limits)
+		s.forward(w, r, v, rt, endpoint, key, limits)
 	})
 }
 
@@ -306,11 +310,13 @@ func (s *Server) apis() http.Handler {
 // logged, refused or not, by its route: a stored response's id isn't for the log. The model is the one the service runs,
 // not what the answer says: llama.cpp repeats the request's.
 func (s *Server) forward(w http.ResponseWriter, r *http.Request, v *view, rt route, endpoint string, key keyRef, limits *store.Limits) {
-	rec := &store.APIRequest{KeyID: key.id, Key: key.name, API: rt.api, Endpoint: endpoint}
-	if models := v.models[rt.model]; len(models) > 0 && rt.api != "images" {
+	start := time.Now()
+	rec := s.record(r, key, start)
+	rec.API, rec.Endpoint, rec.Place = rt.api, endpoint, store.PlaceNode
+	// Files and a code interpreter's containers are kept, not a model's work: they're in the log, not in the totals.
+	if models := v.models[rt.model]; len(models) > 0 && rt.api != "images" && !kept(endpoint) {
 		rec.Model = models[0]
 	}
-	start := time.Now()
 	sw := &statusWriter{ResponseWriter: w}
 	// Deferred, as ReverseProxy ends a stream whose client has gone with a panic, which net/http expects.
 	defer func() {
@@ -323,8 +329,11 @@ func (s *Server) forward(w http.ResponseWriter, r *http.Request, v *view, rt rou
 		if rec.Status == 0 {
 			rec.Status = http.StatusOK
 		}
-		rec.At = start.UTC().Format(time.RFC3339Nano)
 		rec.Millis = time.Since(start).Milliseconds()
+		// The model's own time, where it says: llama.cpp's reading and writing, without its wait for a slot.
+		if rec.ModelMillis == 0 {
+			rec.ModelMillis = rec.Millis
+		}
 		s.book.add(*rec)
 	}()
 	if len(limits.APIs) > 0 && !slices.Contains(limits.APIs, rt.api) {
@@ -357,8 +366,8 @@ func (s *Server) forward(w http.ResponseWriter, r *http.Request, v *view, rt rou
 	r.Body = sent
 	defer func() {
 		// A stream cut short has no usage: its tokens are counted from what was sent each way.
-		if rec.PromptTokens == 0 && rec.CompletionTokens == 0 && (sent.n > 0 || rec.Chunks > 0) {
-			rec.PromptTokens, rec.CompletionTokens = (sent.n+3)/4, rec.Chunks
+		if rec.InputTokens == 0 && rec.OutputTokens == 0 && (sent.n > 0 || rec.Chunks > 0) {
+			rec.InputTokens, rec.OutputTokens = (sent.n+3)/4, rec.Chunks
 		}
 	}()
 	s.proxy(rt.target).ServeHTTP(sw, r.WithContext(context.WithValue(r.Context(), meteredKey{}, metered{rec, sent})))
@@ -542,27 +551,41 @@ func (c *counted) Read(p []byte) (int, error) {
 
 type keyRef struct {
 	id   int64
-	name string
+	name string // what the log calls it: the key's name, the app's title, or the person's name
 	// caller is who the service is told the request is from (callerHeader): a key by its id, a person by name, or an
 	// app by its name.
 	caller string
+	// app is the app the request counts towards: the one whose key it came with, or the AI API's on 443.
+	app, appTitle string
+	// who is whose use it is in the totals (store.WhoPerson, WhoKey or WhoApp), and person the id the log keeps, for a
+	// person's own calls on 443.
+	who, whoName, person string
 }
 
 // callerHeader tells a service who a request is from, so what it keeps can be the caller's alone, as agentic-api keeps
 // a code interpreter's containers. The gateway sets it on every request it sends on, over whatever a client sent.
 const callerHeader = "X-Patai-Caller"
 
-// keyOf is how a request is logged: a key by its id and name, and a person by name, with no id.
-func keyOf(p *Principal) keyRef {
-	if p.Kind == "token" {
-		return keyRef{p.TokenID, strings.TrimPrefix(p.Name, "token:"), fmt.Sprintf("key:%d", p.TokenID)}
+// apiApp is the app a request on 443 counts towards: a person or a key using the node's API directly.
+const apiApp = "ai-api"
+
+// keyOf is how a request on 443 is logged: a key by its id and name, and a person by name, with no id.
+func keyOf(p *Principal, title string) keyRef {
+	if title == "" {
+		title = "AI API"
 	}
-	return keyRef{0, p.Name, "person:" + p.Name}
+	if p.Kind == "token" {
+		name := strings.TrimPrefix(p.Name, "token:")
+		return keyRef{id: p.TokenID, name: name, caller: fmt.Sprintf("key:%d", p.TokenID), app: apiApp, appTitle: title,
+			who: fmt.Sprintf("%s%d", store.WhoKey, p.TokenID), whoName: name}
+	}
+	return keyRef{name: p.Display, caller: "person:" + p.Name, app: apiApp, appTitle: title,
+		who: store.WhoPerson + p.UID, whoName: p.Display, person: p.UID}
 }
 
-// appRef is an app's own key, as the gateway for apps logs it.
+// appRef is an app's own key, as the gateway for apps logs it: its use is the app's own until it names a person.
 func appRef(app, title string) keyRef {
-	return keyRef{0, title, "app:" + app}
+	return keyRef{name: title, caller: "app:" + app, app: app, appTitle: title, who: store.WhoApp, whoName: title}
 }
 
 // admit holds a key to its limits: requests at once, the size of one, and what it may use in a day. A request can
@@ -580,7 +603,7 @@ func (s *Server) admit(w http.ResponseWriter, r *http.Request, key keyRef, limit
 		r.Body = http.MaxBytesReader(w, r.Body, limits.MaxBody)
 	}
 	if limits.TokensPerDay > 0 || limits.ImagesPerDay > 0 {
-		tokens, images, err := s.book.used(s.Store, key.id)
+		tokens, images, err := s.book.used(s.Store, key.id, store.Day(time.Now(), s.loc()))
 		if err != nil {
 			log.Printf("store: %v", err)
 			apiError(w, http.StatusServiceUnavailable, "server_error", "storage", "the node can't read this key's usage")
@@ -588,7 +611,7 @@ func (s *Server) admit(w http.ResponseWriter, r *http.Request, key keyRef, limit
 		}
 		if limits.TokensPerDay > 0 && api != "images" && tokens >= limits.TokensPerDay ||
 			limits.ImagesPerDay > 0 && api == "images" && images >= limits.ImagesPerDay {
-			w.Header().Set("Retry-After", strconv.Itoa(untilTomorrow()))
+			w.Header().Set("Retry-After", strconv.Itoa(untilTomorrow(s.loc())))
 			apiError(w, http.StatusTooManyRequests, "rate_limit_error", "daily_limit", "this key has used its day's limit")
 			return nil, false
 		}
@@ -613,9 +636,11 @@ func (s *Server) admit(w http.ResponseWriter, r *http.Request, key keyRef, limit
 	}, true
 }
 
-func untilTomorrow() int {
-	now := time.Now().UTC()
-	return int(now.Truncate(24*time.Hour).Add(24*time.Hour).Sub(now).Seconds()) + 1
+// untilTomorrow is the seconds until the node's next midnight, when a key's day's limits start again.
+func untilTomorrow(zone *time.Location) int {
+	now := time.Now().In(zone)
+	midnight := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, zone)
+	return int(midnight.Sub(now).Seconds()) + 1
 }
 
 type inflight struct {
@@ -817,6 +842,8 @@ type meter struct {
 	size    int64  // the answer's bytes
 	used    counts // from usage
 	timed   counts // from timings
+	cost    *float64 // what the service says it charged, in US dollars, as OpenRouter does
+	worked  *float64 // llama.cpp's milliseconds reading and writing
 	done    bool
 	pipe    *io.PipeWriter // to scan, which reads a JSON answer
 	scanned chan struct{}
@@ -879,7 +906,7 @@ func skip(dec *json.Decoder) error {
 	}
 }
 
-type counts struct{ prompt, completion *int64 }
+type counts struct{ prompt, cached, completion *int64 }
 
 const meterKeep = 16 << 20
 
@@ -934,21 +961,31 @@ func (m *meter) event() {
 	}
 }
 
-// usage is an answer's, in OpenAI's shapes or Anthropic's, whose input leaves out what it read from its cache.
+// usage is an answer's, in OpenAI's shapes or Anthropic's, whose input leaves out what it read from its cache. What
+// came from a cache is in OpenAI's details, or Anthropic's cache reads. OpenRouter adds what it charged, in dollars.
 type usage struct {
-	PromptTokens     *int64 `json:"prompt_tokens"`
-	CompletionTokens *int64 `json:"completion_tokens"`
-	InputTokens      *int64 `json:"input_tokens"`
-	OutputTokens     *int64 `json:"output_tokens"`
-	CacheRead        *int64 `json:"cache_read_input_tokens"`
-	CacheCreation    *int64 `json:"cache_creation_input_tokens"`
+	PromptTokens     *int64  `json:"prompt_tokens"`
+	CompletionTokens *int64  `json:"completion_tokens"`
+	InputTokens      *int64  `json:"input_tokens"`
+	OutputTokens     *int64  `json:"output_tokens"`
+	CacheRead        *int64  `json:"cache_read_input_tokens"`
+	CacheCreation    *int64  `json:"cache_creation_input_tokens"`
+	PromptDetails    *cached `json:"prompt_tokens_details"`
+	InputDetails     *cached `json:"input_tokens_details"`
+	Cost             *float64 `json:"cost"`
 }
 
-// llama.cpp's: the prompt tokens it read, less those it had cached.
+type cached struct {
+	CachedTokens *int64 `json:"cached_tokens"`
+}
+
+// llama.cpp's: the prompt tokens it read, less those it had cached, and how long it took to read and write.
 type timings struct {
-	CacheN     *int64 `json:"cache_n"`
-	PromptN    *int64 `json:"prompt_n"`
-	PredictedN *int64 `json:"predicted_n"`
+	CacheN      *int64   `json:"cache_n"`
+	PromptN     *int64   `json:"prompt_n"`
+	PredictedN  *int64   `json:"predicted_n"`
+	PromptMS    *float64 `json:"prompt_ms"`
+	PredictedMS *float64 `json:"predicted_ms"`
 }
 
 // answer is where usage can be in an answer or an event.
@@ -982,15 +1019,40 @@ func (m *meter) take(data []byte) {
 		} else if u.OutputTokens != nil {
 			m.used.completion = nonNegative(*u.OutputTokens)
 		}
+		switch {
+		case u.PromptDetails != nil && u.PromptDetails.CachedTokens != nil:
+			m.used.cached = nonNegative(*u.PromptDetails.CachedTokens)
+		case u.InputDetails != nil && u.InputDetails.CachedTokens != nil:
+			m.used.cached = nonNegative(*u.InputDetails.CachedTokens)
+		case u.CacheRead != nil:
+			m.used.cached = nonNegative(*u.CacheRead)
+		}
+		if u.Cost != nil && *u.Cost >= 0 && *u.Cost < 1e6 {
+			m.cost = u.Cost
+		}
 	}
 	if t := a.Timings; t != nil {
 		if t.CacheN != nil || t.PromptN != nil {
 			m.timed.prompt = nonNegative(value(t.CacheN) + value(t.PromptN))
 		}
+		if t.CacheN != nil {
+			m.timed.cached = nonNegative(*t.CacheN)
+		}
 		if t.PredictedN != nil {
 			m.timed.completion = nonNegative(*t.PredictedN)
 		}
+		if t.PromptMS != nil || t.PredictedMS != nil {
+			ms := max(fvalue(t.PromptMS), 0) + max(fvalue(t.PredictedMS), 0)
+			m.worked = &ms
+		}
 	}
+}
+
+func fvalue(n *float64) float64 {
+	if n == nil {
+		return 0
+	}
+	return *n
 }
 
 func responseUsage(a answer) *usage {
@@ -1019,21 +1081,36 @@ func nonNegative(n int64) *int64 {
 	return &n
 }
 
-// finish puts the counts in the log: usage's, timings' without it, or the sizes without either.
+// finish puts the counts in the log: usage's, timings' without it, or the sizes without either. What came from a
+// cache is usage's or llama.cpp's, and never more than the input. The model's time and the service's charge go in
+// where the answer gave them.
 func (m *meter) finish() {
 	switch {
 	case m.used.prompt != nil || m.used.completion != nil:
-		m.rec.PromptTokens, m.rec.CompletionTokens = value(m.used.prompt), value(m.used.completion)
+		m.rec.InputTokens, m.rec.OutputTokens = value(m.used.prompt), value(m.used.completion)
 	case m.timed.prompt != nil || m.timed.completion != nil:
-		m.rec.PromptTokens, m.rec.CompletionTokens = value(m.timed.prompt), value(m.timed.completion)
+		m.rec.InputTokens, m.rec.OutputTokens = value(m.timed.prompt), value(m.timed.completion)
 	default:
 		if m.sent != nil {
-			m.rec.PromptTokens = (m.sent.n + 3) / 4
+			m.rec.InputTokens = (m.sent.n + 3) / 4
 		}
-		m.rec.CompletionTokens = (m.size + 3) / 4
+		m.rec.OutputTokens = (m.size + 3) / 4
 		if m.stream {
-			m.rec.CompletionTokens = m.rec.Chunks
+			m.rec.OutputTokens = m.rec.Chunks
 		}
+	}
+	switch {
+	case m.used.cached != nil:
+		m.rec.CachedTokens = *m.used.cached
+	case m.timed.cached != nil:
+		m.rec.CachedTokens = *m.timed.cached
+	}
+	m.rec.CachedTokens = min(m.rec.CachedTokens, m.rec.InputTokens)
+	if m.worked != nil {
+		m.rec.ModelMillis = int64(math.Round(*m.worked))
+	}
+	if m.cost != nil {
+		m.rec.CostMicros, m.rec.Cost = int64(math.Round(*m.cost*1e6)), store.CostExact
 	}
 }
 
@@ -1074,12 +1151,14 @@ func (w *statusWriter) Write(p []byte) (int, error) {
 
 func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
-// book is the request log on its way to the store, and each key's use today, for its limits. Lines are written a
-// batch at a time, every few seconds: a power cut loses those seconds, and a request doesn't wait on the disk.
+// book is the request log on its way to the store, each key's use today, for its limits, and the parts each app has
+// named today. Lines are written a batch at a time, every few seconds: a power cut loses those seconds, and a request
+// doesn't wait on the disk. Its day is the node's, in the node's time zone.
 type book struct {
 	mu      sync.Mutex
 	day     string
 	byKey   map[int64]*dayUse
+	parts   map[string]map[string]bool
 	pending []store.APIRequest
 	once    sync.Once
 }
@@ -1089,30 +1168,33 @@ type dayUse struct{ tokens, images int64 }
 const (
 	bookEvery   = 2 * time.Second
 	bookPending = 10000 // what waits for the store at most, if it's failing
+	// The parts an app may name in a day (X-Patai-Part); any more count as "other".
+	partsADay = 16
 )
 
-func (b *book) today() {
-	if day := store.Day(time.Now()); day != b.day {
-		b.day, b.byKey = day, map[int64]*dayUse{}
+// today starts a new day's counts when the day has turned.
+func (b *book) today(day string) {
+	if day != b.day {
+		b.day, b.byKey, b.parts = day, map[int64]*dayUse{}, map[string]map[string]bool{}
 	}
 }
 
-// used is what the key has used today, from the store the first time it's asked, then counted here.
-func (b *book) used(st *store.Store, key int64) (int64, int64, error) {
+// used is what the key has used on the day, from the store the first time it's asked, then counted here.
+func (b *book) used(st *store.Store, key int64, day string) (int64, int64, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.today()
+	b.today(day)
 	if u, ok := b.byKey[key]; ok {
 		return u.tokens, u.images, nil
 	}
-	tokens, images, err := st.UsedOn(b.day, key)
+	tokens, images, err := st.UsedOn(day, key)
 	if err != nil {
 		return 0, 0, err
 	}
 	// What's still to be written counts as well.
 	for _, r := range b.pending {
-		if r.KeyID == key && strings.HasPrefix(r.At, b.day) {
-			tokens += r.PromptTokens + r.CompletionTokens
+		if r.KeyID == key && r.Day == day {
+			tokens += r.InputTokens + r.OutputTokens
 			images += r.Images
 		}
 	}
@@ -1120,12 +1202,60 @@ func (b *book) used(st *store.Store, key int64) (int64, int64, error) {
 	return tokens, images, nil
 }
 
+// part is the part of an app a request counts towards: the name it gave, if it's one, while the app has named fewer
+// than 16 today, and "other" after.
+func (b *book) part(st *store.Store, day, app, name string) string {
+	if name == "" {
+		return ""
+	}
+	if !partName.MatchString(name) {
+		return "other"
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.today(day)
+	seen, ok := b.parts[app]
+	if !ok {
+		seen = map[string]bool{}
+		known, err := st.PartsOn(day, app)
+		if err != nil {
+			log.Printf("store: %v", err)
+		}
+		for _, p := range known {
+			seen[p] = true
+		}
+		for _, r := range b.pending {
+			if r.App == app && r.Day == day {
+				seen[r.Part] = true
+			}
+		}
+		b.parts[app] = seen
+	}
+	if seen[name] {
+		return name
+	}
+	named := 0
+	for p := range seen {
+		if p != "" && p != "other" {
+			named++
+		}
+	}
+	if named >= partsADay {
+		return "other"
+	}
+	seen[name] = true
+	return name
+}
+
 func (b *book) add(r store.APIRequest) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.today()
-	if u, ok := b.byKey[r.KeyID]; ok && strings.HasPrefix(r.At, b.day) {
-		u.tokens += r.PromptTokens + r.CompletionTokens
+	// A request that began before midnight and ended after counts towards the day it began.
+	if r.Day > b.day {
+		b.today(r.Day)
+	}
+	if u, ok := b.byKey[r.KeyID]; ok && r.Day == b.day {
+		u.tokens += r.InputTokens + r.OutputTokens
 		u.images += r.Images
 	}
 	if len(b.pending) < bookPending {

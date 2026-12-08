@@ -286,8 +286,8 @@ func (s *Store) ResetPassword(uid, passwordHash string, a Audit) (Person, []stri
 	return p, ended, err
 }
 
-// RemovePerson takes someone off the node, with their sessions and recovery codes, and gives the sessions' hashes. Not
-// the last owner.
+// RemovePerson takes someone off the node, with their sessions and recovery codes, and their name off their AI use
+// (forgetUse), and gives the sessions' hashes. Not the last owner.
 func (s *Store) RemovePerson(uid string, a Audit) ([]string, error) {
 	var ended []string
 	err := s.tx(func(tx *sql.Tx) error {
@@ -314,6 +314,9 @@ func (s *Store) RemovePerson(uid string, a Audit) ([]string, error) {
 			return err
 		}
 		if _, err := tx.Exec(`DELETE FROM meta WHERE key = ?`, "codes:"+uid); err != nil {
+			return err
+		}
+		if err := forgetUse(tx, uid); err != nil {
 			return err
 		}
 		a.Person = uid

@@ -222,10 +222,26 @@ it. A model's name isn't routed on: each service runs one model.
 - **`/v1/audio/voices`** lists the voices of the text-to-speech API that's on whose models the node keeps, from the
   recipe: `id`, `name`, `locale` and `engine`, one for each language in each engine. OpenAI has no such path.
 
-- **Usage** is counted on the node, per key and per day, from each answer's `usage`, or from llama.cpp's `timings`
-  in a stream that didn't ask for it, and images by count. Never prompts or outputs.
-- **The request log** keeps a line per request: time, key, API, path, model, status, tokens, images and time taken.
-  Kept 30 days and 60,000 lines.
+- **Usage** is counted on the node, by day, app, who, part, model and where it ran (patai_docs `notes/usage.md`),
+  from each answer's `usage`, or from llama.cpp's `timings` in a stream that didn't ask for it, and images by count.
+  Never prompts or outputs.
+  - **The app** is the key's: the one whose key a request came with on 18000, and the AI API on 443.
+  - **Who** is the person signed in on 443, or the key. On 18000 it's the person the app names with `X-Patai-For: <the
+    node's id for them>`, if they have the app, and otherwise the app's own work. An app can move only its own use
+    between its own people. No service sees the header.
+  - **The part** is a label the app gives with `X-Patai-Part`, such as Chat's `answer`, `patbot` or `worker`: `a-z`,
+    digits and `-`, up to 24, the first 16 an app names in a day, and `other` after.
+  - **Counted:** requests, those that failed, input tokens and those of them read from a cache, output tokens, images,
+    the model's time (llama.cpp's own, or the gateway's for images, voice and embeddings), and for an outside model
+    its cost: what the service says it charged (OpenRouter's `usage.cost`), or worked out from the model's prices when
+    it was chosen, or unknown. Searches, files and code containers are in the log only.
+  - **The day** is the node's, in its time zone: the first owner's browser's at claim, then `PUT /api/v1/zone`.
+  - **Kept** 400 days, at most 60,000 rows, the oldest days first. A removed person's rows join one row of removed
+    people, with no name. Owners read them at `GET /api/v1/usage?days=&from=&to=&by=day,app,who,part,model,where&app=
+    &who=&where=node|outside|<service>`, and each person their own at `GET /_patai/api/usage`.
+- **The request log** keeps a line per request: time, app, key or app or the person on 443, part, where, API, path,
+  model, status, tokens, images, time taken, the model's time and cost. Not the person an app names. Kept 30 days
+  and 60,000 lines.
 - **GPU time is shared, not divided.** Chat goes first. Images go one at a time, with a short queue that answers 429
   when it's full, and a request whose client has gone is cancelled.
 
@@ -233,8 +249,8 @@ it. A model's name isn't routed on: each service runs one model.
 
 `patai_` keys, each limited to some of the app's APIs, with requests at once, request size, tokens a day, images a
 day and an expiry. Kept hashed: a key is a token with the `key` scope, and its limits a row of `key_limits`. The
-gateway strips a key before passing a request on. A day is UTC, and what a request uses is known only once it's
-answered, so one request can take a key past its limit, and the next is refused.
+gateway strips a key before passing a request on. A day is the node's, in its time zone, and what a request uses is
+known only once it's answered, so one request can take a key past its limit, and the next is refused.
 
 ### Images
 

@@ -45,6 +45,8 @@ type outsideModel struct {
 	// US dollars a million tokens, when known.
 	PriceIn  *float64 `json:"price_in,omitempty"`
 	PriceOut *float64 `json:"price_out,omitempty"`
+	// What reading input from the service's cache costs, a million tokens, when known.
+	PriceCached *float64 `json:"price_cached,omitempty"`
 	// Artificial Analysis's Intelligence Index, 0 to 100, as OpenRouter publishes it, when it has one.
 	Intelligence *float64 `json:"intelligence,omitempty"`
 	Created      int64    `json:"created,omitempty"`
@@ -108,6 +110,7 @@ type openRouterModel struct {
 	Pricing struct {
 		Prompt     string `json:"prompt"`
 		Completion string `json:"completion"`
+		CacheRead  string `json:"input_cache_read"`
 	} `json:"pricing"`
 	TopProvider struct {
 		MaxCompletionTokens int `json:"max_completion_tokens"`
@@ -156,7 +159,7 @@ func fromOpenRouter(m openRouterModel) outsideModel {
 	out := outsideModel{ID: m.ID, Name: m.Name, Created: m.Created, Context: m.ContextLength,
 		MaxOutput: m.TopProvider.MaxCompletionTokens, Input: m.Architecture.InputModalities,
 		Output: m.Architecture.OutputModalities, PriceIn: perMillion(m.Pricing.Prompt), PriceOut: perMillion(m.Pricing.Completion),
-		Intelligence: m.Benchmarks.ArtificialAnalysis.IntelligenceIndex}
+		PriceCached: perMillion(m.Pricing.CacheRead), Intelligence: m.Benchmarks.ArtificialAnalysis.IntelligenceIndex}
 	if maker, _, ok := strings.Cut(strings.TrimPrefix(m.ID, "~"), "/"); ok {
 		out.Maker = maker
 	}
@@ -217,8 +220,9 @@ type devModel struct {
 		Output  int `json:"output"`
 	} `json:"limit"`
 	Cost *struct {
-		Input  float64 `json:"input"`
-		Output float64 `json:"output"`
+		Input     float64  `json:"input"`
+		Output    float64  `json:"output"`
+		CacheRead *float64 `json:"cache_read"`
 	} `json:"cost"`
 }
 
@@ -257,6 +261,9 @@ func fromDev(id, maker string, created int64, d devModel) outsideModel {
 	}
 	if d.Cost != nil {
 		out.PriceIn, out.PriceOut = round(d.Cost.Input), round(d.Cost.Output)
+		if d.Cost.CacheRead != nil {
+			out.PriceCached = round(*d.Cost.CacheRead)
+		}
 	}
 	if out.Created == 0 {
 		if t, err := time.Parse("2006-01-02", d.ReleaseDate); err == nil {
@@ -361,6 +368,9 @@ func fromAnthropic(m anthropicModel, dev *devList) (outsideModel, bool) {
 	if d, ok := dev.models["anthropic"][m.ID]; ok {
 		if d.Cost != nil {
 			out.PriceIn, out.PriceOut = round(d.Cost.Input), round(d.Cost.Output)
+			if d.Cost.CacheRead != nil {
+				out.PriceCached = round(*d.Cost.CacheRead)
+			}
 		}
 		out.Intelligence = dev.intelligence(d.CanonicalModelID)
 	}

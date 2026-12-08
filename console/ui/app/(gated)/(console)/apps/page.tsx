@@ -52,7 +52,7 @@ export default function AppsPage() {
               </div>
               <AppControls app={app} apps={apps} />
               {app.on && <Reach app={app} />}
-              {app.on && app.apis.length > 0 && <TodayLine />}
+              {app.on && app.apis.length > 0 && <TodayLine app={app.name} />}
               <div className="flex gap-4 text-sm text-muted-foreground">
                 <Link href={details} prefetch={false} className="underline underline-offset-4">
                   Details

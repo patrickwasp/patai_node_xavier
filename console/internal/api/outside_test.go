@@ -149,7 +149,7 @@ func TestAnAppReachesOnlyTheOutsideModelsAnOwnerChoseForIt(t *testing.T) {
 	logged := r.logged()
 	found := false
 	for _, line := range logged {
-		if line.API == "outside" && line.Model == "lan/m1" && line.PromptTokens == 11 && line.CompletionTokens == 2 && line.Key == "Chat" {
+		if line.API == "outside" && line.Model == "lan/m1" && line.InputTokens == 11 && line.OutputTokens == 2 && line.Key == "Chat" {
 			found = true
 		}
 	}

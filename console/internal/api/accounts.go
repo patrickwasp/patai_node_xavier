@@ -54,7 +54,8 @@ func newRecoveryCodes() (plain, hashes []string) {
 // up by the same step that creates the owner: the store's transaction decides who won, and the file
 // goes after, so a crash in between leaves a claimed unit with a stale file, which is ignored.
 func (s *Server) claim(w http.ResponseWriter, r *http.Request) {
-	var body struct{ Code, Name, Password string }
+	// Zone is the browser's time zone, which the node's days turn at until an owner changes it.
+	var body struct{ Code, Name, Password, Zone string }
 	if !readJSON(w, r, &body) {
 		return
 	}
@@ -94,6 +95,11 @@ func (s *Server) claim(w http.ResponseWriter, r *http.Request) {
 	}
 	os.Remove(s.ClaimPath)
 	s.throttle.Reset("claim")
+	if body.Zone != "" {
+		if zone, err := s.Store.SetZone(body.Zone, s.audit(r, "", "zone", body.Zone, "ok")); err == nil {
+			s.zone.Store(zone)
+		}
+	}
 	p, err := s.Store.PersonByUsername(name)
 	if err != nil {
 		s.failStore(w, err)

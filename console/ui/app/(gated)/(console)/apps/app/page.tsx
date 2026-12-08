@@ -153,7 +153,7 @@ export default function AppPage() {
           <TabsPanel value="usage" className="grid gap-4">
             <Settled at="usage">
               <Panel title="Usage">
-                <UsageTable />
+                <UsageTable app={app.name} />
               </Panel>
               <Panel title="Requests">
                 <RequestLog app={app} />

@@ -314,8 +314,9 @@ func (s *Server) toOutside(w http.ResponseWriter, r *http.Request, app string, k
 		r.Body, r.ContentLength = io.NopCloser(bytes.NewReader(data)), int64(len(data))
 		return false
 	}
-	rec := &store.APIRequest{KeyID: key.id, Key: key.name, API: outsideAPI, Endpoint: r.URL.Path, Model: head.Model}
 	start := time.Now()
+	rec := s.record(r, key, start)
+	rec.API, rec.Endpoint, rec.Model, rec.Place = outsideAPI, r.URL.Path, head.Model, p.ID
 	sw := &statusWriter{ResponseWriter: w}
 	defer func() {
 		if rec.Status == 0 {
@@ -327,8 +328,10 @@ func (s *Server) toOutside(w http.ResponseWriter, r *http.Request, app string, k
 		if rec.Status == 0 {
 			rec.Status = http.StatusOK
 		}
-		rec.At = start.UTC().Format(time.RFC3339Nano)
 		rec.Millis = time.Since(start).Milliseconds()
+		// An outside model's time is only waiting, and what it cost is the service's word, or its prices'.
+		rec.ModelMillis = 0
+		priced(rec, chosen)
 		s.book.add(*rec)
 	}()
 	if len(limits.APIs) > 0 && !slices.Contains(limits.APIs, outsideAPI) {
@@ -362,8 +365,8 @@ func (s *Server) toOutside(w http.ResponseWriter, r *http.Request, app string, k
 	r.Body, r.ContentLength = sent, int64(len(out))
 	r.Header.Set("Content-Length", strconv.Itoa(len(out)))
 	defer func() {
-		if rec.PromptTokens == 0 && rec.CompletionTokens == 0 && (sent.n > 0 || rec.Chunks > 0) {
-			rec.PromptTokens, rec.CompletionTokens = (sent.n+3)/4, rec.Chunks
+		if rec.InputTokens == 0 && rec.OutputTokens == 0 && (sent.n > 0 || rec.Chunks > 0) {
+			rec.InputTokens, rec.OutputTokens = (sent.n+3)/4, rec.Chunks
 		}
 	}()
 	outsideProxy(p, api).ServeHTTP(sw, r.WithContext(context.WithValue(r.Context(), meteredKey{}, metered{rec, sent})))
