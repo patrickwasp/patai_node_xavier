@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"patai/console/internal/store"
+	"patai/console/internal/workloads"
 )
 
 // AI use by app and by person (patai_docs notes/usage.md). The gateway counts every model call on the node: the app is
@@ -91,12 +92,19 @@ type whoView struct {
 	Name    string `json:"name"`
 	MadeBy  string `json:"made_by,omitempty"` // a key's
 	Deleted bool   `json:"deleted,omitempty"` // a key that's gone
+	Ref     string `json:"ref"`               // what a query's who= takes for it
 }
 
+// usageRow is a group's totals as the API answers them: who named as they are now, and an outside service's and its
+// model's names and prices, when the row is one.
 type usageRow struct {
 	store.UsageRow
-	Who     *whoView `json:"who,omitempty"`
-	WhoName string   `json:"who_name,omitempty"`
+	Who       *whoView `json:"who,omitempty"`
+	WhoName   string   `json:"who_name,omitempty"`
+	WhereName string   `json:"where_name,omitempty"`
+	ModelName string   `json:"model_name,omitempty"`
+	PriceIn   *float64 `json:"price_in,omitempty"`
+	PriceOut  *float64 `json:"price_out,omitempty"`
 }
 
 type usageAnswer struct {
@@ -105,13 +113,26 @@ type usageAnswer struct {
 	To    string     `json:"to"`
 	Rows  []usageRow `json:"rows"`
 	Total usageRow   `json:"total"`
+	// Whether an owner has added an outside service, so a page can offer local and outside use apart.
+	Outside bool `json:"outside"`
 }
 
-// usageQuery reads a query's days and groups: from and to, or the last days, today by default; by, app, who and where.
+// usageQuery reads a query's days and groups: from and to, or the last days or whole months, today by default; by, app,
+// who, model and where.
 func (s *Server) usageQuery(r *http.Request) (store.UsageQuery, error) {
 	q := r.URL.Query()
 	today := store.Day(time.Now(), s.loc())
-	out := store.UsageQuery{From: q.Get("from"), To: q.Get("to"), App: q.Get("app"), Who: q.Get("who"), Place: q.Get("where")}
+	out := store.UsageQuery{From: q.Get("from"), To: q.Get("to"), App: q.Get("app"), Who: q.Get("who"), Model: q.Get("model"),
+		Place: q.Get("where")}
+	if m := q.Get("months"); out.From == "" && m != "" {
+		// Whole months, this one so far and the ones before it.
+		n, err := strconv.Atoi(m)
+		if err != nil || n < 1 || n > 13 {
+			return out, errors.New("months is 1 to 13")
+		}
+		at, _ := time.ParseInLocation("2006-01-02", today, s.loc())
+		out.From = time.Date(at.Year(), at.Month()-time.Month(n-1), 1, 0, 0, 0, 0, s.loc()).Format("2006-01-02")
+	}
 	if out.From == "" {
 		days := 1
 		if d := q.Get("days"); d != "" {
@@ -155,15 +176,55 @@ func (s *Server) answerUsage(w http.ResponseWriter, q store.UsageQuery) {
 		return
 	}
 	_, zone := s.Store.Zone()
-	out := usageAnswer{Zone: zone, From: q.From, To: q.To, Rows: []usageRow{}, Total: usageRow{UsageRow: total}}
+	cfg, local := s.outsideNow(), s.localModels()
+	out := usageAnswer{Zone: zone, From: q.From, To: q.To, Rows: []usageRow{}, Total: usageRow{UsageRow: total},
+		Outside: len(cfg.Providers) > 0}
 	for _, row := range rows {
 		view := usageRow{UsageRow: row}
 		if row.Who != "" {
 			view.Who = names.of(row.Who, row.WhoName)
+			view.Who.Ref = row.Who
 		}
+		view.named(cfg, local)
 		out.Rows = append(out.Rows, view)
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// localModels is each model the node's services can run, by the name it answers as, and what it's called.
+func (s *Server) localModels() map[string]string {
+	out := map[string]string{}
+	for _, service := range workloads.ServiceNames(s.RecipesPath) {
+		if m, err := workloads.ReadManifest(s.RecipesPath, service); err == nil {
+			for _, pin := range m.Models {
+				if pin.Title != "" {
+					out[pin.Name] = pin.Title
+				}
+			}
+		}
+	}
+	return out
+}
+
+// named names a row's model as its recipe does, for a local one, or an outside service and model as the owner set
+// them, with the model's price.
+func (v *usageRow) named(cfg outsideConfig, local map[string]string) {
+	if title, ok := local[v.Model]; ok && (v.Place == "" || v.Place == store.PlaceNode) {
+		v.ModelName = title
+	}
+	if v.Place == store.PlaceNode {
+		return
+	}
+	if v.Model != "" {
+		if p, m, ok := cfg.find(v.Model); ok && (v.Place == "" || v.Place == p.ID) {
+			v.ModelName, v.PriceIn, v.PriceOut = m.Name, m.PriceIn, m.PriceOut
+		}
+	}
+	for _, p := range cfg.Providers {
+		if v.Place != "" && p.ID == v.Place {
+			v.WhereName = p.Title
+		}
+	}
 }
 
 // names is who people and keys are now: a row keeps the name they had, for one that's gone.

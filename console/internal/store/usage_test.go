@@ -66,6 +66,11 @@ func TestUsageGroupsByAppWhoModelAndDay(t *testing.T) {
 	if len(rows) != 3 || rows[0].AppTitle == "" {
 		t.Fatalf("by day and app %+v", rows)
 	}
+	// By month: both days are December's. And one model alone.
+	rows, _, _ = s.Usage(UsageQuery{From: d1, To: d2, By: []string{"month", "who"}, Model: "gemma"})
+	if len(rows) != 4 || rows[0].Month != "2026-12" || rows[0].Day != "" || rows[0].Who != "person:ada" {
+		t.Fatalf("by month %+v", rows)
+	}
 	if _, _, err := s.Usage(UsageQuery{From: d1, To: d2, By: []string{"content"}}); err != ErrBadQuery {
 		t.Fatalf("grouped by %v", err)
 	}

@@ -311,11 +311,15 @@ export type UsageWho = {
   name: string
   made_by?: string
   deleted?: boolean
+  /** What a query's who= takes for it. */
+  ref: string
 }
 
 /** A group's AI use (GET /api/v1/usage): only the fields it was grouped by are there. */
 export type UsageRow = {
   day?: string
+  /** YYYY-MM */
+  month?: string
   app?: string
   app_title?: string
   who?: UsageWho
@@ -331,9 +335,22 @@ export type UsageRow = {
   model_ms: number
   cost_usd: number
   cost_unknown: number
+  /** An outside service's and its model's names as the owner set them, and its price, US$ a million tokens. */
+  where_name?: string
+  model_name?: string
+  price_in?: number
+  price_out?: number
 }
 
-export type UsageAnswer = { zone: string; from: string; to: string; rows: UsageRow[]; total: UsageRow }
+export type UsageAnswer = {
+  zone: string
+  from: string
+  to: string
+  rows: UsageRow[]
+  total: UsageRow
+  /** Whether an owner has added an outside service. */
+  outside: boolean
+}
 
 export type APIKey = Token & { limits: KeyLimits; today: UsageRow | null }
 

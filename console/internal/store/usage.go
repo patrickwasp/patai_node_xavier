@@ -181,18 +181,20 @@ func (s *Store) APIRequests(limit int, before int64, app string) ([]APIRequest, 
 }
 
 // UsageQuery asks for totals between two days, both included, grouped by any of day, app, who, part, model and where,
-// for one app, who or place if named. Place "outside" is every outside service.
+// for one app, who, model or place if named. Place "outside" is every outside service.
 type UsageQuery struct {
 	From, To string
 	By       []string
 	App      string
 	Who      string
+	Model    string
 	Place    string
 }
 
 // UsageRow is a group's totals. The fields it isn't grouped by are empty.
 type UsageRow struct {
 	Day          string  `json:"day,omitempty"`
+	Month        string  `json:"month,omitempty"` // YYYY-MM
 	App          string  `json:"app,omitempty"`
 	AppTitle     string  `json:"app_title,omitempty"`
 	Who          string  `json:"who,omitempty"`
@@ -212,11 +214,12 @@ type UsageRow struct {
 	CostUnknown  int64   `json:"cost_unknown"`
 }
 
-// The columns a query can group by, as the API names them.
-var usageGroups = map[string]string{"day": "day", "app": "app", "who": "who", "part": "part", "model": "model", "where": "place"}
+// The columns a query can group by, as the API names them. A month is its days.
+var usageGroups = map[string]string{"day": "day", "month": "substr(day, 1, 7)", "app": "app", "who": "who", "part": "part",
+	"model": "model", "where": "place"}
 
 // ErrBadQuery is a query grouping by something there isn't.
-var ErrBadQuery = errors.New("usage can be grouped by day, app, who, part, model and where")
+var ErrBadQuery = errors.New("usage can be grouped by day, month, app, who, part, model and where")
 
 // Usage answers a query: a row for each group, busiest first, and the total.
 func (s *Store) Usage(q UsageQuery) ([]UsageRow, UsageRow, error) {
@@ -237,6 +240,9 @@ func (s *Store) Usage(q UsageQuery) ([]UsageRow, UsageRow, error) {
 	}
 	if q.Who != "" {
 		where, args = append(where, "who = ?"), append(args, q.Who)
+	}
+	if q.Model != "" {
+		where, args = append(where, "model = ?"), append(args, q.Model)
 	}
 	switch q.Place {
 	case "":
@@ -275,6 +281,8 @@ func (s *Store) Usage(q UsageQuery) ([]UsageRow, UsageRow, error) {
 			switch g {
 			case "day":
 				dest = append(dest, &u.Day)
+			case usageGroups["month"]:
+				dest = append(dest, &u.Month)
 			case "app":
 				dest = append(dest, &u.App, &u.AppTitle)
 			case "who":

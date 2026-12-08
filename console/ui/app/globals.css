@@ -82,6 +82,9 @@
   --rule: #cfcfcf;
   --ink: #1c1c1c;
   --ink-secondary: #5e5e5e;
+  --ink-tertiary: #8a8a8a;
+  /* A chart's second series, after ink: charts are greys, then hatches. */
+  --series-2: #7a7a7a;
   --on-accent: #ffffff;
 
   --background: var(--canvas);
@@ -117,6 +120,8 @@
     --rule: #3d3d3d;
     --ink: #f0f0f0;
     --ink-secondary: #a8a8a8;
+    --ink-tertiary: #757575;
+    --series-2: #8f8f8f;
     --on-accent: #0f0f0f;
 
     --good: oklch(0.792 0.209 151.711);

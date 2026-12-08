@@ -237,8 +237,13 @@ it. A model's name isn't routed on: each service runs one model.
     it was chosen, or unknown. Searches, files and code containers are in the log only.
   - **The day** is the node's, in its time zone: the first owner's browser's at claim, then `PUT /api/v1/zone`.
   - **Kept** 400 days, at most 60,000 rows, the oldest days first. A removed person's rows join one row of removed
-    people, with no name. Owners read them at `GET /api/v1/usage?days=&from=&to=&by=day,app,who,part,model,where&app=
-    &who=&where=node|outside|<service>`, and each person their own at `GET /_patai/api/usage`.
+    people, with no name. Owners read them at `GET /api/v1/usage?days=|months=|from=&to=&by=day,month,app,who,part,
+    model,where&app=&who=&model=&where=node|outside|<service>`, and each person their own at `GET /_patai/api/usage`.
+    Rows name people and keys as they are now, local models as their recipe does, and outside ones and their service
+    as the owner chose them, with the model's price.
+  - **Seen** on the console's Usage page (patai_docs `design/node-ui`, usage layout 1): totals, tokens by day or month
+    by app or by person, and the busiest apps, people and models, each opening a page of its own; each app's Today on
+    Apps; and each person's own on Account.
 - **The request log** keeps a line per request: time, app, key or app or the person on 443, part, where, API, path,
   model, status, tokens, images, time taken, the model's time and cost. Not the person an app names. Kept 30 days
   and 60,000 lines.

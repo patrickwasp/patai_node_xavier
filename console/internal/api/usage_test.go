@@ -83,6 +83,14 @@ func TestAnAppSaysWhoACallIsForAndWhichPart(t *testing.T) {
 	if out.Total.Requests != 6 || out.Total.CachedTokens != 24 || out.Total.ModelMillis != 6*43 {
 		t.Fatalf("total %+v", out.Total)
 	}
+	// A local model is named as its recipe names it.
+	recipe := filepath.Join(r.s.RecipesPath, "llm", "manifest.json")
+	data, _ := os.ReadFile(recipe)
+	os.WriteFile(recipe, []byte(strings.Replace(string(data), `"name": "llm",`, `"name": "llm", "models": [{"name": "a.gguf", "title": "Model A"}],`, 1)), 0o644)
+	models := usageOf(t, r, owner, "by=model,where")
+	if len(models.Rows) != 1 || models.Rows[0].Model != "a.gguf" || models.Rows[0].ModelName != "Model A" || models.Rows[0].Place != store.PlaceNode {
+		t.Fatalf("%+v", models.Rows)
+	}
 	rows := map[string]int64{}
 	for _, row := range out.Rows {
 		rows[row.Who.Kind+":"+row.Who.Name+":"+*row.Part] += row.Requests
@@ -187,11 +195,29 @@ func TestOutsideModelsCostWhatTheServiceSaysOrTheirPrices(t *testing.T) {
 		t.Fatalf("unknown %+v", unknown)
 	}
 	out := usageOf(t, r, owner, "by=model&where=outside")
-	if len(out.Rows) != 2 || out.Total.CostUSD != 0.0147 || out.Total.CostUnknown != 1 {
+	if len(out.Rows) != 2 || out.Total.CostUSD != 0.0147 || out.Total.CostUnknown != 1 || !out.Outside {
 		t.Fatalf("%+v", out)
 	}
 	if local := usageOf(t, r, owner, "where=node"); local.Total.Requests != 0 {
 		t.Fatalf("%+v", local.Total)
+	}
+	// Rows name the service and model as the owner set them, with its price, and one model can be asked for.
+	named := usageOf(t, r, owner, "by=model,where,who&model=lan/m1")
+	if len(named.Rows) != 1 || named.Total.Requests != 2 {
+		t.Fatalf("%+v", named)
+	}
+	row := named.Rows[0]
+	if row.WhereName != "LAN" || row.ModelName != "Model One" || row.PriceIn == nil || *row.PriceIn != 2 || *row.PriceOut != 10 {
+		t.Fatalf("%+v", row)
+	}
+	if row.Who == nil || row.Who.Kind != "app" || row.Who.Ref != store.WhoApp {
+		t.Fatalf("%+v", row.Who)
+	}
+	if again := usageOf(t, r, owner, "model=lan/m1&who="+row.Who.Ref); again.Total.Requests != 2 {
+		t.Fatalf("%+v", again.Total)
+	}
+	if none := usageOf(t, r, owner, "by=model&where=node"); len(none.Rows) != 0 {
+		t.Fatalf("%+v", none)
 	}
 }
 
@@ -219,6 +245,14 @@ func TestTheNodesDayIsInItsTimeZone(t *testing.T) {
 	if out := usageOf(t, r, owner, "days=7"); out.Zone != "America/Toronto" {
 		t.Fatalf("%+v", out)
 	}
+	// Twelve months: this one so far and the eleven whole ones before it.
+	toronto, _ := time.LoadLocation("America/Toronto")
+	now := time.Now().In(toronto)
+	first := time.Date(now.Year(), now.Month()-11, 1, 0, 0, 0, 0, toronto).Format("2006-01-02")
+	if out := usageOf(t, r, owner, "months=12"); out.From != first || out.To != store.Day(time.Now(), toronto) {
+		t.Fatalf("%+v", out)
+	}
+	want(t, r.do("GET", "/api/v1/usage?months=14", nil, opts{cookie: owner}), 400)
 }
 
 func TestEmbeddingsWriteNoTokens(t *testing.T) {
