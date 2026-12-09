@@ -117,6 +117,8 @@ type signInBody struct {
 	Username string `json:"username"`
 	Name     string `json:"name"` // what the console's API called it before
 	Password string `json:"password"`
+	// Code is an authenticator's, for the console's own sign-in, which scripts use, in the same request.
+	Code string `json:"code"`
 }
 
 // signIn checks a username and password, with the throttle, and writes a refusal to the trail. A name that isn't
@@ -169,7 +171,19 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request, body signInBody,
 // they wait for the owner's first sign-in in a browser. setup says a set-up code signed the phone in, so its app asks
 // for a password with no current one.
 func (s *Server) signedIn(w http.ResponseWriter, p store.Person, token string, setup bool) {
+	s.signedInWith(w, p, token, setup, nil)
+}
+
+// signedInWith is signedIn with more to say: how many wrong codes came since the person last signed in. Where owners
+// require two-step sign-in of them and they haven't it, it says so, and a browser sets it up before anything else.
+func (s *Server) signedInWith(w http.ResponseWriter, p store.Person, token string, setup bool, more map[string]any) {
 	out := map[string]any{"person": p, "must_change_password": p.MustChange}
+	for k, v := range more {
+		out[k] = v
+	}
+	if s.setupNeeded(p) {
+		out["two_step_setup"] = true
+	}
 	if setup {
 		out["setup"] = true
 	}
@@ -197,6 +211,21 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if s.hasCodes(p) {
+		if body.Code == "" {
+			fail(w, http.StatusUnauthorized, "second-step", "send the code from your authenticator too")
+			return
+		}
+		if s.waiting(w, p) {
+			return
+		}
+		if right, _ := s.checkCode(r.Context(), p, nil, body.Code, ""); !right {
+			s.wrongCode(w, r, p, "code")
+			return
+		}
+		s.finishSignIn(w, r, p, kindBrowser, "password and code")
+		return
+	}
 	if _, err := s.startSession(w, r, p, kindBrowser, "password", false); err != nil {
 		s.failStore(w, err)
 		return
@@ -206,7 +235,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) whoami(w http.ResponseWriter, r *http.Request, p *Principal) {
 	writeJSON(w, http.StatusOK, map[string]any{"name": p.Name, "username": p.Name, "id": p.UID, "display_name": p.Display,
-		"role": p.Role, "kind": p.Kind, "must_change_password": p.MustChange})
+		"role": p.Role, "kind": p.Kind, "must_change_password": p.MustChange, "two_step_setup": p.TwoStepSetup})
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request, p *Principal) {

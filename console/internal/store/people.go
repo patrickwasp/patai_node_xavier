@@ -352,29 +352,33 @@ func (s *Store) MarkRecoveryCodes(uid string) error { return s.SetMeta("codes:"+
 // Session is a sign-in: a browser at one of the node's names, or a phone (patai_docs notes/people.md, 3). Only its
 // token's hash is kept.
 type Session struct {
-	ID        int64    `json:"id"`
-	Hash      string   `json:"-"`
-	UserID    int64    `json:"-"`
-	Kind      string   `json:"kind"` // browser or phone
-	Device    string   `json:"device"`
-	Address   string   `json:"address"`
-	Way       string   `json:"way"`
-	Apps      []string `json:"apps"`
-	Setup     bool     `json:"-"` // made by a set-up code: its person chooses a password without the old one
-	CreatedAt string   `json:"created_at"`
-	UsedAt    string   `json:"used_at"`
+	ID      int64    `json:"id"`
+	Hash    string   `json:"-"`
+	UserID  int64    `json:"-"`
+	Kind    string   `json:"kind"` // browser or phone
+	Device  string   `json:"device"`
+	Address string   `json:"address"`
+	Way     string   `json:"way"`
+	Apps    []string `json:"apps"`
+	Setup   bool     `json:"-"` // made by a set-up code: its person chooses a password without the old one
+	// How it was signed in: password, password and code, password and recovery code, passkey, claim, recovery, code.
+	How       string `json:"how"`
+	CreatedAt string `json:"created_at"`
+	UsedAt    string `json:"used_at"`
 }
 
 // SessionLife is how long a session lasts unused.
 const SessionLife = 30 * 24 * time.Hour
 
-const sessionColumns = `id, token_hash, user_id, kind, device, address, way, apps, setup, created_at, used_at`
+const sessionColumns = `id, token_hash, user_id, kind, device, address, way, apps, setup, created_at, used_at,
+	COALESCE((SELECT how FROM session_steps WHERE session_id = sessions.id), '')`
 
 func scanSession(row interface{ Scan(...any) error }) (Session, error) {
 	var se Session
 	var apps string
 	var setup int
-	err := row.Scan(&se.ID, &se.Hash, &se.UserID, &se.Kind, &se.Device, &se.Address, &se.Way, &apps, &setup, &se.CreatedAt, &se.UsedAt)
+	err := row.Scan(&se.ID, &se.Hash, &se.UserID, &se.Kind, &se.Device, &se.Address, &se.Way, &apps, &setup, &se.CreatedAt,
+		&se.UsedAt, &se.How)
 	if errors.Is(err, sql.ErrNoRows) {
 		return se, ErrNotFound
 	}
@@ -401,6 +405,11 @@ func (s *Store) CreateSession(se Session, a Audit) (Session, error) {
 		se.CreatedAt, se.UsedAt = at, at
 		if err != nil {
 			return err
+		}
+		if se.How != "" {
+			if _, err := tx.Exec(`INSERT INTO session_steps (session_id, how) VALUES (?, ?)`, se.ID, se.How); err != nil {
+				return err
+			}
 		}
 		return addAudit(tx, a)
 	})

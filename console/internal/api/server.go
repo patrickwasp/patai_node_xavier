@@ -37,7 +37,7 @@ const (
 var features = []string{"claim", "login", "recovery-codes", "people", "sessions", "tokens", "audit", "trail", "jobs",
 	"status", "workloads", "reboot", "gateway", "disk", "factory-reset", "ssh-keys", "updates",
 	"workload-fetch", "network", "clock", "power-mode", "rename", "shutdown", "certificate", "logs", "support-bundle", "resources", "models",
-	"apps", "keys", "usage", "zone", "tailscale", "backups", "domain"}
+	"apps", "keys", "usage", "zone", "tailscale", "backups", "domain", "two-step", "passkeys"}
 
 type Config struct {
 	Hostname    string
@@ -121,6 +121,10 @@ type Server struct {
 	domain   domainWatch
 	backups  backupState
 	zone     atomic.Pointer[time.Location] // the node's time zone (usage.go)
+
+	// Two-step sign-in's (twostep.go): the node's own key for sealing, and second steps under way.
+	sealing sealer
+	steps   secondSteps
 }
 
 func New(c Config) *Server {
@@ -141,8 +145,10 @@ type Principal struct {
 	SessionKind string // browser or phone
 	Device      string
 	MustChange  bool // chooses a password before anything else
-	Setup       bool // signed in by a set-up code: chooses a password without the old one
-	apps        []string
+	// TwoStepSetup is a browser's person who must set up two-step sign-in before anything else, as owners require it.
+	TwoStepSetup bool
+	Setup        bool // signed in by a set-up code: chooses a password without the old one
+	apps         []string
 }
 
 // Scopes and roles, by what they reach. A member reaches only their own account and apps; an audit token what a viewer
@@ -282,6 +288,10 @@ func (s *Server) need(role string, next authed) http.HandlerFunc {
 		}
 		if p.MustChange && !beforePassword(r) {
 			fail(w, http.StatusForbidden, "choose-password", "choose a password first")
+			return
+		}
+		if p.TwoStepSetup && !beforeTwoStep(r) {
+			fail(w, http.StatusForbidden, "set-up-two-step", "set up two-step sign-in first")
 			return
 		}
 		if !p.has(role) || p.isKey() {
@@ -474,6 +484,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/people", s.need("owner", s.addPerson))
 	mux.HandleFunc("PATCH /api/v1/people/{id}", s.need("owner", s.changePerson))
 	mux.HandleFunc("DELETE /api/v1/people/{id}", s.need("owner", s.removePerson))
+	mux.HandleFunc("DELETE /api/v1/people/{id}/two-step", s.need("owner", s.resetTwoStep))
+	mux.HandleFunc("GET /api/v1/two-step", s.need("owner", s.twoStepRequired))
+	mux.HandleFunc("PUT /api/v1/two-step", s.need("owner", s.requireTwoStep))
 	mux.HandleFunc("POST /api/v1/people/{id}/password", s.need("owner", s.resetPassword))
 	mux.HandleFunc("POST /api/v1/people/{id}/setup-code", s.need("owner", s.setupCode))
 	mux.HandleFunc("GET /api/v1/people/{id}/devices", s.needTrail(s.personDevices))

@@ -10,6 +10,7 @@ test("Status is the console's first page", () => {
 test("the grid and Account are everyone's; the rest is the console", () => {
   assert.equal(inConsole("/"), false)
   assert.equal(inConsole("/account"), false)
+  assert.equal(inConsole("/account/two-step"), false)
   for (const path of ["/status", "/console", "/apps/app", "/audit", "/backups"]) assert.equal(inConsole(path), true)
 })
 

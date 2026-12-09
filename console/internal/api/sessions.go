@@ -233,7 +233,7 @@ func (s *Server) sessionPrincipal(token string) *Principal {
 	}
 	return &Principal{Name: p.Username, UID: p.UID, Display: p.Name, Role: p.Role, UserID: p.ID, Session: hash,
 		Kind: "session", SessionKind: se.Kind, Device: se.Device, SessionID: se.ID,
-		MustChange: p.MustChange, Setup: se.Setup,
+		MustChange: p.MustChange, Setup: se.Setup, TwoStepSetup: se.Kind == kindBrowser && s.setupNeeded(p),
 		apps: p.Apps}
 }
 
@@ -250,7 +250,7 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, p store.Pe
 	a.Actor, a.Person, a.Action, a.Target, a.Device, a.Session, a.Result = "person:"+p.UID, p.UID, "sign-in", how, device,
 		store.ShortID(hash), "ok"
 	if _, err := s.Store.CreateSession(store.Session{Hash: hash, UserID: p.ID, Kind: kind, Device: device,
-		Address: addressOf(r), Way: wayOf(r, s), Setup: setup}, a); err != nil {
+		Address: addressOf(r), Way: wayOf(r, s), Setup: setup, How: how}, a); err != nil {
 		return "", err
 	}
 	if kind == kindBrowser {

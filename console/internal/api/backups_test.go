@@ -494,13 +494,13 @@ func TestDestinationSecretIsSealed(t *testing.T) {
 	if info, err := os.Stat(filepath.Join(r.dir, "sealing-key")); err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("the sealing key: %v", err)
 	}
-	r.s.backups = backupState{}
+	r.s.backups, r.s.sealing.key = backupState{}, nil
 	if d := r.s.backupNow().Destination; d == nil || d.Secret != "s" {
 		t.Fatalf("after a restart: %+v", d)
 	}
 	// Another unit's key opens nothing: as if never set.
 	os.Remove(filepath.Join(r.dir, "sealing-key"))
-	r.s.backups = backupState{}
+	r.s.backups, r.s.sealing.key = backupState{}, nil
 	if d := r.s.backupNow().Destination; d != nil {
 		t.Fatal("a secret sealed with another key was taken")
 	}

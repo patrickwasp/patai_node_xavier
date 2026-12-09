@@ -192,6 +192,22 @@ const ACCOUNT_ACTIONS: Record<string, string> = {
   "password-reset": "Reset the password of",
   "password-change": "Changed their password",
   "key-use": "Used a key",
+  "two-step": "Two-step sign-in",
+}
+
+const HOWS: Record<string, string> = {
+  password: "Password",
+  "password and code": "Password and code",
+  "password and recovery code": "Password and recovery code",
+  passkey: "Passkey",
+  claim: "Claiming the node",
+  "connect code": "Connect phone code",
+  "set-up code": "Set-up code",
+}
+
+/** How a session signed in, in a few words. */
+export function howLabel(how: string | undefined): string {
+  return how ? (HOWS[how] ?? how) : ""
 }
 
 export function auditAction(action: string, refused: boolean): string {

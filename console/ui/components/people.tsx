@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react"
 import QRCode from "qrcode"
-import { KeyRound, LogOut, MonitorSmartphone, Plus, QrCode, ShieldCheck, Trash2, UserRound, Boxes } from "lucide-react"
+import { KeyRound, LogOut, MonitorSmartphone, Plus, QrCode, ShieldCheck, ShieldOff, Trash2, UserRound, Boxes } from "lucide-react"
 
 import { Choice } from "@/components/choice"
 import { CopyButton, ErrorNote, Field, Muted, Panel, Spinner } from "@/components/common"
@@ -10,6 +10,7 @@ import { ActionsHeader, columnsOf, DataTable, RowActions } from "@/components/da
 import { CurrentPassword, FormDialog } from "@/components/form-dialog"
 import { useSession } from "@/components/session"
 import { OwnUsage } from "@/components/usage"
+import { RequireTwoStep, TwoStepRow, twoStepWords } from "@/components/two-step"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -18,8 +19,8 @@ import { Label } from "@/components/ui/label"
 import { api, FormError, plainError } from "@/lib/api"
 import { when } from "@/lib/format"
 import { field, useLoad } from "@/lib/hooks"
-import { auditAction, roleLabel, ROLES, wayLabel } from "@/lib/labels"
-import type { AppRef, AuditEntry, Code, Device, Me, Person } from "@/lib/types"
+import { auditAction, howLabel, roleLabel, ROLES, wayLabel } from "@/lib/labels"
+import type { AppRef, AuditEntry, Code, Device, Me, Person, Required } from "@/lib/types"
 
 // People on the node (patai_docs notes/people.md): each person's own Account, and an owner's People page. Words are
 // short; how it works is in the docs.
@@ -83,6 +84,7 @@ function deviceColumns(onSignOut: (device: Device) => void, current?: number) {
       ),
     }),
     devices.accessor((d) => d.apps.join(", "), { id: "apps", header: "Apps" }),
+    devices.accessor((d) => howLabel(d.how), { id: "how", header: "Signed in with", meta: { facet: {} } }),
     devices.accessor((d) => `${d.address} · ${wayLabel(d.way)}`, {
       id: "address",
       header: "From",
@@ -158,6 +160,8 @@ export function Account() {
           </Button>
         </div>
       </Panel>
+
+      <TwoStepRow />
 
       <OwnUsage />
 
@@ -317,7 +321,12 @@ type Shown = { title: string; password?: string; code?: Code }
 /** The People page: an owner's. */
 export function PeoplePanel() {
   const session = useSession()
-  const list = useLoad<{ people: Person[]; apps: AppRef[] }>("/api/v1/people")
+  const list = useLoad<{
+    people: Person[]
+    apps: AppRef[]
+    two_step: Record<string, { authenticator: boolean; passkeys: number }>
+    required: Required
+  }>("/api/v1/people")
   const [adding, setAdding] = useState(false)
   // Owners have every app, so the form asks which only for a member.
   const [addingOwner, setAddingOwner] = useState(false)
@@ -328,7 +337,9 @@ export function PeoplePanel() {
   const [resetting, setResetting] = useState<{ person: Person; setup: boolean } | null>(null)
   const [devicesOf, setDevicesOf] = useState<Person | null>(null)
   const [removing, setRemoving] = useState<Person | null>(null)
+  const [resetTwo, setResetTwo] = useState<Person | null>(null)
   const apps = list.data?.apps ?? []
+  const twoStep = list.data?.two_step ?? {}
   const title = (name: string) => apps.find((app) => app.name === name)?.title ?? name
 
   const columns = useMemo(
@@ -350,6 +361,7 @@ export function PeoplePanel() {
           id: "apps",
           header: "Apps",
         }),
+        people.accessor((p) => twoStepWords(twoStep[p.id]), { id: "two_step", header: "Two-step", meta: { facet: {} } }),
         people.accessor((p) => (p.must_change_password ? "Not yet" : when(p.last_seen) ?? "Not yet"), {
           id: "last_seen",
           header: "Last here",
@@ -385,6 +397,12 @@ export function PeoplePanel() {
                     <QrCode aria-hidden />
                     Set-up code
                   </DropdownMenuItem>
+                  {twoStepWords(twoStep[p.id]) !== "Off" && (
+                    <DropdownMenuItem onClick={() => setResetTwo(p)}>
+                      <ShieldOff aria-hidden />
+                      Reset two-step sign-in
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuItem variant="destructive" onClick={() => setRemoving(p)}>
                     <Trash2 aria-hidden />
                     Remove
@@ -396,7 +414,7 @@ export function PeoplePanel() {
         }),
       ]),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [session.id, apps]
+    [session.id, apps, twoStep]
   )
 
   const appBoxes = (chosen: string[]) => (
@@ -413,6 +431,14 @@ export function PeoplePanel() {
   const chosenApps = (form: FormData) => apps.map((app) => app.name).filter((name) => form.get(`app-${name}`) === "on")
 
   return (
+    <>
+    {list.data && (
+      <RequireTwoStep
+        required={list.data.required}
+        mine={twoStep[session.id]?.authenticator ?? false}
+        onChanged={list.reload}
+      />
+    )}
     <Panel
       title="People"
       action={
@@ -584,6 +610,27 @@ export function PeoplePanel() {
 
       {devicesOf && <PersonDevices person={devicesOf} onClose={() => setDevicesOf(null)} />}
 
+      {resetTwo && (
+        <FormDialog
+          open
+          onOpenChange={() => setResetTwo(null)}
+          title={`Reset ${resetTwo.name}'s two-step sign-in?`}
+          description="Turns off their authenticator, removes their passkeys and recovery codes, and signs them out everywhere."
+          submit="Reset"
+          destructive
+          action={async (form) => {
+            await api(`/api/v1/people/${resetTwo.id}/two-step`, {
+              method: "DELETE",
+              body: { current_password: field(form, "current_password") },
+            })
+            setResetTwo(null)
+            await list.reload()
+          }}
+        >
+          <CurrentPassword />
+        </FormDialog>
+      )}
+
       {shown && (
         <Dialog open onOpenChange={() => setShown(null)}>
           <DialogContent>
@@ -605,6 +652,7 @@ export function PeoplePanel() {
         </Dialog>
       )}
     </Panel>
+    </>
   )
 }
 

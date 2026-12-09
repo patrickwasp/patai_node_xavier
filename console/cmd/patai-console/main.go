@@ -1,6 +1,7 @@
 // patai-console is for someone with root on the unit, over SSH or on the serial console.
 //
-//	patai-console reset-owner <name>     a temporary password, for an owner with no recovery codes left
+//	patai-console reset-owner <name>     a temporary password, and two-step sign-in off, for an owner with no recovery
+//	                                     codes left
 //	patai-console new-claim              a claim code, for a unit with no owner
 //	patai-console factory-reset <unit-name> [--keep-data]
 //	                                      erase this unit for its next owner, and restart it
@@ -77,6 +78,13 @@ func main() {
 			a := audit("password-reset", "reset-owner")
 			a.Kind, a.Person = store.KindAccount, p.UID
 			if _, _, err := s.ResetPassword(p.UID, auth.HashPassword(password), a); err != nil {
+				die("%v", err)
+			}
+			// And their two-step sign-in, as an owner's reset of anyone's: with the phone and codes lost, this is the way
+			// back. Where it's required, they set it up again after signing in.
+			two := audit("two-step", "reset-owner")
+			two.Kind, two.Person = store.KindAccount, p.UID
+			if _, err := s.ResetTwoStep(p.ID, p.UID, two); err != nil {
 				die("%v", err)
 			}
 			fmt.Printf("Temporary password for %s: %s\nChoose a new one after signing in.\n", p.Username, password)

@@ -30,7 +30,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setError(null)
     try {
       const next = await api<Session>("/api/v1/session")
-      if (next.must_change_password) {
+      if (next.must_change_password || next.two_step_setup) {
         window.location.assign(signInPage())
         return
       }

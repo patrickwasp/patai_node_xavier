@@ -95,7 +95,18 @@ func (s *Server) listPeople(w http.ResponseWriter, r *http.Request, p *Principal
 		s.failStore(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"people": people, "apps": s.appsWithPeople()})
+	// Each one's two-step sign-in, for owners: whether their authenticator is on, and how many passkeys they have.
+	two := map[string]map[string]any{}
+	for _, person := range people {
+		keys, err := s.Store.PasskeysOf(person.ID)
+		if err != nil {
+			s.failStore(w, err)
+			return
+		}
+		two[person.UID] = map[string]any{"authenticator": s.hasCodes(person), "passkeys": len(keys)}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"people": people, "apps": s.appsWithPeople(), "two_step": two,
+		"required": s.Store.TwoStepRequired()})
 }
 
 // personFor is the person a path names, or a 404.

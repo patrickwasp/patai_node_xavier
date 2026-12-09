@@ -44,7 +44,7 @@ export const CONSOLE_PAGES = CONSOLE_GROUPS.flat()
 export const CONSOLE_HOME = "/console/"
 
 /** Addresses outside the console: the grid and Account, which are everyone's. */
-const EVERYONES = new Set(["/", "/account"])
+const EVERYONES = new Set(["/", "/account", "/account/two-step"])
 
 /** Whether a path, without its trailing slash, is one of the console's (everything but the grid and Account). */
 export function inConsole(path: string): boolean {

@@ -70,7 +70,6 @@ type keptTarget struct {
 type backupState struct {
 	mu       sync.Mutex
 	read     bool
-	sealing  *sealing.Key
 	cfg      backupConfig
 	pending  *pendingKey
 	secrets  map[int64]jobSecret
@@ -152,14 +151,8 @@ func (s *Server) targetPath() string { return filepath.Join(filepath.Dir(s.Backu
 
 // sealingKey is the unit's own, made the first time something is sealed. Called with the lock held.
 func (s *Server) sealingKey() (*sealing.Key, error) {
-	if s.backups.sealing == nil {
-		key, err := sealing.Open(filepath.Join(filepath.Dir(s.BackupPath), sealing.Name))
-		if err != nil {
-			return nil, err
-		}
-		s.backups.sealing = key
-	}
-	return s.backups.sealing, nil
+	// One key for the node, made once: two-step sign-in seals with it too (twostep.go).
+	return s.sealer()
 }
 
 // readTarget takes where backups go, and the unit's SFTP key, from targetFile, unsealed. One sealed with a key the
