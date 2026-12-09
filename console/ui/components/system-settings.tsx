@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { ErrorNote, Field, Muted, Notice, Panel, Row, Spinner } from "@/components/common"
 import { CurrentPassword, FormDialog } from "@/components/form-dialog"
@@ -20,6 +20,8 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { api, plainError, signInPage, startJob } from "@/lib/api"
 import { duration } from "@/lib/format"
@@ -113,6 +115,7 @@ export function ClockPanel() {
               <span className="tabular-nums">{fullTime(now + offset)}</span>
             </Row>
             <Row label="Set by">{source}</Row>
+            <TimeZone />
           </dl>
           <Muted>{difference(offset)}</Muted>
           {!clock.synced && clock.rtc_lost && (
@@ -157,6 +160,119 @@ export function ClockPanel() {
         <CurrentPassword />
       </FormDialog>
     </Panel>
+  )
+}
+
+/** The node's time zone: its days turn at midnight there, for usage and keys' daily limits. Any owner changes it,
+ * with no password: it hands nothing out and is undone the same way. */
+function TimeZone() {
+  const [zone, setZone] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    api<{ zone: string }>("/api/v1/zone").then(
+      (answer) => setZone(answer.zone),
+      (failure) => setError(plainError(failure))
+    )
+  }, [])
+  return (
+    <>
+      <Row label="Time zone">
+        <span className="inline-flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+          {error ?? zone}
+          {zone && (
+            <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
+              Change
+            </Button>
+          )}
+        </span>
+      </Row>
+      {zone && (
+        <Dialog open={open} onOpenChange={setOpen}>
+          <DialogContent>
+            <ZoneChoice
+              zone={zone}
+              onSaved={(saved) => {
+                setZone(saved)
+                setOpen(false)
+              }}
+            />
+          </DialogContent>
+        </Dialog>
+      )}
+    </>
+  )
+}
+
+/** Every time zone this browser knows, found by typing. */
+function ZoneChoice({ zone, onSaved }: { zone: string; onSaved: (zone: string) => void }) {
+  const zones = useMemo(() => {
+    const known = (Intl as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf?.("timeZone") ?? []
+    return [...new Set([...known, "UTC", zone])].sort()
+  }, [zone])
+  const [chosen, setChosen] = useState(zone)
+  const [find, setFind] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const list = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    list.current?.querySelector("input:checked")?.scrollIntoView({ block: "center" })
+  }, [])
+  const wanted = find.trim().toLowerCase().replace(/\s+/g, "_")
+  const shown = wanted ? zones.filter((z) => z.toLowerCase().includes(wanted)) : zones
+  async function save() {
+    setBusy(true)
+    setError(null)
+    try {
+      const answer = await api<{ zone: string }>("/api/v1/zone", { method: "PUT", body: { zone: chosen } })
+      onSaved(answer.zone)
+    } catch (failure) {
+      setError(plainError(failure))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="grid gap-4">
+      <DialogHeader>
+        <DialogTitle>Time zone</DialogTitle>
+        <DialogDescription>Usage days and keys&apos; daily limits turn at midnight here.</DialogDescription>
+      </DialogHeader>
+      <Input
+        type="search"
+        value={find}
+        onChange={(event) => setFind(event.target.value)}
+        placeholder="Find a time zone"
+        aria-label="Find a time zone"
+        autoComplete="off"
+      />
+      <div ref={list} role="radiogroup" aria-label="Time zones" className="max-h-56 overflow-auto rounded-lg border">
+        {shown.length === 0 && <p className="px-3 py-3 text-sm text-muted-foreground">No match.</p>}
+        {shown.map((z) => (
+          <label
+            key={z}
+            className="flex min-h-11 cursor-pointer items-center gap-2.5 border-t px-3 text-sm first:border-t-0 hover:bg-muted"
+          >
+            <input
+              type="radio"
+              name="zone"
+              value={z}
+              checked={z === chosen}
+              onChange={() => setChosen(z)}
+              className="accent-[var(--ink)]"
+            />
+            {z.replace(/_/g, " ")}
+          </label>
+        ))}
+      </div>
+      <ErrorNote>{error}</ErrorNote>
+      <DialogFooter>
+        <DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
+        <Button type="button" disabled={busy || chosen === zone} onClick={save}>
+          {busy ? "Working…" : "Save"}
+        </Button>
+      </DialogFooter>
+    </div>
   )
 }
 

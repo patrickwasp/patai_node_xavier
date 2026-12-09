@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import Link from "next/link"
 
 import { AddModel, AppControls, APIs, appState, JobResult, Models, partState, Reach, serviceTitle, Services, stacksOf, useApps } from "@/components/apps"
 import { ErrorNote, Muted, PageTitle, Panel, Row, Spinner, tones } from "@/components/common"
@@ -8,7 +9,7 @@ import { Keys } from "@/components/keys"
 import { Secrets, Settings } from "@/components/settings"
 import { Settled } from "@/components/settled"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
-import { RequestLog, UsageTable } from "@/components/usage"
+import { RequestLog } from "@/components/usage"
 import { bytes } from "@/lib/format"
 import type { App, WorkloadStatus } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -42,8 +43,8 @@ function keepTab(tab: string) {
   window.history.replaceState(null, "", `?${query}`)
 }
 
-/** One app, in tabs: its state, how to reach it, its APIs and services; its models; its APIs' keys; their use; and
- * its services' settings. It's /apps/app/?name=<app>&tab=<tab>. */
+/** One app, in tabs: its state, how to reach it, its APIs and services; its models; its APIs' keys; their requests; and
+ * its services' settings. It's /apps/app/?name=<app>&tab=<tab>. Its use is on Usage. */
 export default function AppPage() {
   const apps = useApps()
   const { info, infoError, error, job, busy, start, reload } = apps
@@ -65,7 +66,7 @@ export default function AppPage() {
         { value: "overview", title: "Overview" },
         ...(withModels.length > 0 ? [{ value: "models", title: "Models" }] : []),
         ...(app.apis.length > 0 && !app.key ? [{ value: "keys", title: "Keys" }] : []),
-        ...(app.apis.length > 0 ? [{ value: "usage", title: "Usage" }] : []),
+        ...(app.apis.length > 0 || app.key ? [{ value: "requests", title: "Requests" }] : []),
         ...(withSettings.length > 0 ? [{ value: "settings", title: "Settings" }] : []),
       ]
     : []
@@ -150,14 +151,22 @@ export default function AppPage() {
               </Panel>
             </Settled>
           </TabsPanel>
-          <TabsPanel value="usage" className="grid gap-4">
-            <Settled at="usage">
-              <Panel title="Usage">
-                <UsageTable />
-              </Panel>
+          <TabsPanel value="requests" className="grid gap-4">
+            <Settled at="requests">
               <Panel title="Requests">
                 <RequestLog app={app} />
               </Panel>
+              <Muted>
+                Its use by day, person and model is on{" "}
+                <Link
+                  href={`/usage/view/?app=${encodeURIComponent(app.name)}`}
+                  prefetch={false}
+                  className="underline underline-offset-4"
+                >
+                  Usage
+                </Link>
+                .
+              </Muted>
             </Settled>
           </TabsPanel>
           <TabsPanel value="settings" className="grid items-start gap-4 md:grid-cols-2">

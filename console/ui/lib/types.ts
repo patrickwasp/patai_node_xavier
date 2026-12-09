@@ -304,33 +304,78 @@ export type KeyLimits = {
   images_per_day: number
 }
 
-export type Usage = {
-  day: string
-  key_id: number
-  key: string
-  requests: number
-  errors: number
-  prompt_tokens: number
-  completion_tokens: number
-  images: number
-  millis: number
+/** Whose AI use a row is: a person, a key, the app's own work, or people who were removed. */
+export type UsageWho = {
+  kind: "person" | "key" | "app" | "removed"
+  id?: string
+  name: string
+  made_by?: string
+  deleted?: boolean
+  /** What a query's who= takes for it. */
+  ref: string
 }
 
-export type APIKey = Token & { limits: KeyLimits; today: Usage | null }
+/** A group's AI use (GET /api/v1/usage): only the fields it was grouped by are there. */
+export type UsageRow = {
+  day?: string
+  /** YYYY-MM */
+  month?: string
+  app?: string
+  app_title?: string
+  who?: UsageWho
+  part?: string
+  model?: string
+  where?: string
+  requests: number
+  errors: number
+  input_tokens: number
+  cached_tokens: number
+  output_tokens: number
+  images: number
+  model_ms: number
+  cost_usd: number
+  cost_unknown: number
+  /** An outside service's and its model's names as the owner set them, and its price, US$ a million tokens. */
+  where_name?: string
+  model_name?: string
+  price_in?: number
+  price_out?: number
+}
+
+export type UsageAnswer = {
+  zone: string
+  from: string
+  to: string
+  rows: UsageRow[]
+  total: UsageRow
+  /** Whether an owner has added an outside service. */
+  outside: boolean
+}
+
+export type APIKey = Token & { limits: KeyLimits; today: UsageRow | null }
 
 export type APIRequest = {
   id: number
   at: string
+  day: string
+  app: string
   key_id: number
   key: string
+  person?: string
+  part: string
+  where: string
   api: string
   endpoint: string
   model: string
   status: number
-  prompt_tokens: number
-  completion_tokens: number
+  input_tokens: number
+  cached_tokens: number
+  output_tokens: number
   images: number
   millis: number
+  model_ms: number
+  cost_micros: number
+  cost: "none" | "exact" | "estimate" | "unknown"
 }
 
 export type LogEntry = {

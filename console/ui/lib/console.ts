@@ -15,7 +15,13 @@ export const CONSOLE_GROUPS: ConsolePage[][] = [
   [{ href: "/status/", label: "Status", words: "health load memory temperature storage disk release" }],
   [
     { href: "/people/", label: "People", words: "owners members passwords roles devices sign out recovery codes" },
-    { href: "/apps/", label: "Apps", words: "chat models services usage api keys", also: ["/apps/app"] },
+    { href: "/apps/", label: "Apps", words: "chat models services api keys", also: ["/apps/app"] },
+    {
+      href: "/usage/",
+      label: "Usage",
+      words: "ai tokens requests images cost outside models people apps time zone",
+      also: ["/usage/view"],
+    },
     { href: "/access/", label: "Access", words: "tokens api keys ssh keys" },
   ],
   [

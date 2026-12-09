@@ -75,7 +75,7 @@ func (r *rig) key(cookie, name string, limits store.Limits) (string, int64) {
 func (r *rig) logged() []store.APIRequest {
 	r.t.Helper()
 	r.s.book.flush(r.s.Store)
-	list, err := r.s.Store.APIRequests(100, 0)
+	list, err := r.s.Store.APIRequests(100, 0, "")
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -274,27 +274,63 @@ func TestGatewayMetersAndLogs(t *testing.T) {
 	}
 	person, stream, plain := list[0], list[1], list[2]
 	if plain.KeyID != id || plain.Key != "meter" || plain.API != "chat" || plain.Endpoint != "/v1/chat/completions" ||
-		plain.Model != "b.gguf" || plain.Status != 200 || plain.PromptTokens != 12 || plain.CompletionTokens != 30 {
+		plain.Model != "b.gguf" || plain.Status != 200 || plain.InputTokens != 12 || plain.OutputTokens != 30 {
 		t.Fatalf("%+v", plain)
 	}
-	if stream.PromptTokens != 7 || stream.CompletionTokens != 3 {
+	if stream.InputTokens != 7 || stream.OutputTokens != 3 {
 		t.Fatalf("the stream's timings weren't counted: %+v", stream)
 	}
 	if person.KeyID != 0 || person.Key != "ada" {
 		t.Fatalf("%+v", person)
 	}
-	w = r.do("GET", "/api/v1/api-usage?days=7", nil, opts{cookie: owner})
+	if person.App != "ai-api" || person.Person == "" || plain.App != "ai-api" || plain.Place != "node" || plain.Day == "" {
+		t.Fatalf("not counted towards the AI API: %+v %+v", person, plain)
+	}
+	// The totals, by who: the key's two requests, and the owner's own one.
+	w = r.do("GET", "/api/v1/usage?days=7&by=who", nil, opts{cookie: owner})
 	want(t, w, 200)
-	var usage []store.Usage
+	var usage struct {
+		Zone string
+		Rows []struct {
+			Who struct {
+				Kind, ID, Name string
+				MadeBy         string `json:"made_by"`
+			}
+			Requests    int64
+			InputTokens int64 `json:"input_tokens"`
+		}
+		Total struct{ Requests int64 }
+	}
 	json.Unmarshal(w.Body.Bytes(), &usage)
-	if len(usage) != 2 || usage[1].KeyID != id || usage[1].Requests != 2 || usage[1].PromptTokens != 19 {
-		t.Fatalf("%+v", usage)
+	if usage.Zone != "UTC" || len(usage.Rows) != 2 || usage.Total.Requests != 3 {
+		t.Fatalf("%s", w.Body.String())
+	}
+	for _, row := range usage.Rows {
+		switch row.Who.Kind {
+		case "key":
+			if row.Who.ID != fmt.Sprint(id) || row.Who.Name != "meter" || row.Who.MadeBy == "" || row.Requests != 2 || row.InputTokens != 19 {
+				t.Fatalf("the key's: %+v", row)
+			}
+		case "person":
+			if row.Who.Name != "ada" || row.Requests != 1 {
+				t.Fatalf("the owner's: %+v", row)
+			}
+		default:
+			t.Fatalf("%+v", row)
+		}
 	}
 	w = r.do("GET", "/api/v1/keys", nil, opts{cookie: owner})
 	want(t, w, 200)
-	if !strings.Contains(w.Body.String(), `"completion_tokens":33`) {
+	if !strings.Contains(w.Body.String(), `"output_tokens":33`) {
 		t.Fatalf("today's use isn't on the key: %s", w.Body.String())
 	}
+	// A person's own, on their Account.
+	w = r.do("GET", "/_patai/api/usage?by=app", nil, opts{cookie: owner})
+	want(t, w, 200)
+	if !strings.Contains(w.Body.String(), `"requests":1`) || strings.Contains(w.Body.String(), `"requests":2`) {
+		t.Fatalf("not their own: %s", w.Body.String())
+	}
+	want(t, r.do("GET", "/_patai/api/usage?by=who", nil, opts{cookie: owner}), 400)
 }
 
 func TestGatewayHoldsKeysToTheirLimits(t *testing.T) {
@@ -804,7 +840,7 @@ func TestAppsGatewayTakesOnlyAnAppsKeyForItsOwnAPIs(t *testing.T) {
 		if rec.Key != "Chat" || rec.KeyID != 0 {
 			t.Fatalf("%+v", rec)
 		}
-		if rec.API == "chat" && (rec.PromptTokens != 7 || rec.Model != "a.gguf") || rec.API == "search" && (rec.PromptTokens != 0 || rec.CompletionTokens != 0 || rec.Model != "") {
+		if rec.API == "chat" && (rec.InputTokens != 7 || rec.Model != "a.gguf") || rec.API == "search" && (rec.InputTokens != 0 || rec.OutputTokens != 0 || rec.Model != "") {
 			t.Fatalf("%+v", rec)
 		}
 	}
@@ -882,7 +918,7 @@ func TestVoice(t *testing.T) {
 		t.Fatal(seen)
 	}
 	logged := r.logged()
-	if len(logged) != 3 || logged[0].API != "speech" || logged[0].PromptTokens != 0 || logged[0].CompletionTokens != 0 ||
+	if len(logged) != 3 || logged[0].API != "speech" || logged[0].InputTokens != 0 || logged[0].OutputTokens != 0 ||
 		logged[0].Model != "a.onnx" {
 		t.Fatalf("%+v", logged)
 	}
@@ -995,7 +1031,7 @@ func TestGatewayMetersAClientThatGoes(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	if len(list) != 1 || list[0].KeyID != id || list[0].Status != 499 || list[0].CompletionTokens != 5 || list[0].PromptTokens == 0 {
+	if len(list) != 1 || list[0].KeyID != id || list[0].Status != 499 || list[0].OutputTokens != 5 || list[0].InputTokens == 0 {
 		t.Fatalf("%+v", list)
 	}
 	r.platform(t, chatAnswer(new(*http.Request)), nil, nil, "chat")
@@ -1012,11 +1048,11 @@ func metered_(body string, stream bool, sent int64) store.APIRequest {
 
 func TestMeterReadsAnyAnswer(t *testing.T) {
 	big := metered_(`{"data":[`+strings.Repeat("0.5,", 10_000_000)+`0.5],"usage":{"prompt_tokens":77,"total_tokens":77}}`, false, 0)
-	if big.PromptTokens != 77 {
+	if big.InputTokens != 77 {
 		t.Fatalf("%+v", big)
 	}
 	event := "data: {\"choices\":[],\"model\":\"" + strings.Repeat("m", 3<<20) + "\",\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":4}}\n\ndata: [DONE]\n\n"
-	if stream := metered_(event, true, 0); stream.PromptTokens != 3 || stream.CompletionTokens != 4 || stream.Chunks != 1 {
+	if stream := metered_(event, true, 0); stream.InputTokens != 3 || stream.OutputTokens != 4 || stream.Chunks != 1 {
 		t.Fatalf("%+v", stream)
 	}
 }
@@ -1025,19 +1061,19 @@ func TestMeterReadsAnyAnswer(t *testing.T) {
 func TestMeterReadsUsageOnlyWhereAnAnswerPutsIt(t *testing.T) {
 	echo := `"tools":[{"type":"function","name":"f","parameters":{"usage":{"input_tokens":-100000000}}}],"metadata":{"usage":{}}`
 	answer := `{"id":"resp_1","output":[],"usage":{"input_tokens":120,"output_tokens":30},` + echo + `}`
-	if rec := metered_(answer, false, 400); rec.PromptTokens != 120 || rec.CompletionTokens != 30 {
+	if rec := metered_(answer, false, 400); rec.InputTokens != 120 || rec.OutputTokens != 30 {
 		t.Fatalf("%+v", rec)
 	}
 	stream := "data: {\"type\":\"response.created\",\"response\":{\"usage\":null," + echo + "}}\n\n" +
 		"data: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":120,\"output_tokens\":30}," + echo + "}}\n\n"
-	if rec := metered_(stream, true, 400); rec.PromptTokens != 120 || rec.CompletionTokens != 30 {
+	if rec := metered_(stream, true, 400); rec.InputTokens != 120 || rec.OutputTokens != 30 {
 		t.Fatalf("%+v", rec)
 	}
-	if rec := metered_(`{"usage":{"prompt_tokens":-5,"completion_tokens":-9}}`, false, 0); rec.PromptTokens != 0 || rec.CompletionTokens != 0 {
+	if rec := metered_(`{"usage":{"prompt_tokens":-5,"completion_tokens":-9}}`, false, 0); rec.InputTokens != 0 || rec.OutputTokens != 0 {
 		t.Fatalf("%+v", rec)
 	}
 	// An answer that doesn't say is counted from its size each way.
-	if rec := metered_(`{"answer":"`+strings.Repeat("x", 396)+`"}`, false, 800); rec.PromptTokens != 200 || rec.CompletionTokens != 103 {
+	if rec := metered_(`{"answer":"`+strings.Repeat("x", 396)+`"}`, false, 800); rec.InputTokens != 200 || rec.OutputTokens != 103 {
 		t.Fatalf("%+v", rec)
 	}
 }
@@ -1048,7 +1084,7 @@ func TestMeterReadsAnthropicsStream(t *testing.T) {
 	stream := "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":5000,\"cache_read_input_tokens\":2000,\"output_tokens\":1}}}\n\n" +
 		"event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"delta\":{\"text\":\"hi\"}}\n\n" +
 		"event: message_delta\ndata: {\"type\":\"message_delta\",\"usage\":{\"output_tokens\":42}}\n\n"
-	if rec := metered_(stream, true, 9000); rec.PromptTokens != 7000 || rec.CompletionTokens != 42 || rec.Chunks != 3 {
+	if rec := metered_(stream, true, 9000); rec.InputTokens != 7000 || rec.OutputTokens != 42 || rec.Chunks != 3 {
 		t.Fatalf("%+v", rec)
 	}
 }
@@ -1092,7 +1128,7 @@ func TestAgenticTakesResponsesWhileItsOn(t *testing.T) {
 		// Logged by its route, not the id under it, with chat's model, and the agentic API's usage.
 		got := r.logged()[0]
 		used := map[bool]int64{true: 10, false: 2}[strings.HasPrefix(ask.from, "agent")]
-		if got.Endpoint != ask.endpoint || got.Model != "b.gguf" || got.PromptTokens+got.CompletionTokens != used {
+		if got.Endpoint != ask.endpoint || got.Model != "b.gguf" || got.InputTokens+got.OutputTokens != used {
 			t.Fatalf("%s: %+v", ask.path, got)
 		}
 	}
@@ -1102,7 +1138,7 @@ func TestAgenticTakesResponsesWhileItsOn(t *testing.T) {
 		if w.Code != 200 || !strings.Contains(w.Body.String(), "agent "+path) {
 			t.Fatalf("%s: %d %s", path, w.Code, w.Body.String())
 		}
-		if got := r.logged()[0]; got.PromptTokens+got.CompletionTokens != 0 {
+		if got := r.logged()[0]; got.InputTokens+got.OutputTokens != 0 {
 			t.Fatalf("%s counted tokens: %+v", path, got)
 		}
 	}

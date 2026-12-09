@@ -9,6 +9,7 @@ import { CopyButton, ErrorNote, Field, Muted, Panel, Spinner } from "@/component
 import { ActionsHeader, columnsOf, DataTable, RowActions } from "@/components/data-table"
 import { CurrentPassword, FormDialog } from "@/components/form-dialog"
 import { useSession } from "@/components/session"
+import { OwnUsage } from "@/components/usage"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -157,6 +158,8 @@ export function Account() {
           </Button>
         </div>
       </Panel>
+
+      <OwnUsage />
 
       <Panel
         title="Connect phone"

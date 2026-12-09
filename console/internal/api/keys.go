@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
@@ -60,10 +61,10 @@ func (s *Server) checkLimits(l *store.Limits) string {
 	return ""
 }
 
-// keyView is a key, with what it has used today.
+// keyView is a key, with what it has used today, in the node's day.
 type keyView struct {
 	store.Key
-	Today *store.Usage `json:"today"`
+	Today *store.UsageRow `json:"today"`
 }
 
 func (s *Server) listKeys(w http.ResponseWriter, r *http.Request, p *Principal) {
@@ -72,7 +73,8 @@ func (s *Server) listKeys(w http.ResponseWriter, r *http.Request, p *Principal) 
 		s.failStore(w, err)
 		return
 	}
-	usage, err := s.Store.UsageSince(store.Day(time.Now()))
+	today := store.Day(time.Now(), s.loc())
+	usage, _, err := s.Store.Usage(store.UsageQuery{From: today, To: today, By: []string{"who"}, App: apiApp})
 	if err != nil {
 		s.failStore(w, err)
 		return
@@ -81,7 +83,7 @@ func (s *Server) listKeys(w http.ResponseWriter, r *http.Request, p *Principal) 
 	for _, k := range keys {
 		view := keyView{Key: k}
 		for i := range usage {
-			if usage[i].KeyID == k.ID {
+			if usage[i].Who == fmt.Sprintf("%s%d", store.WhoKey, k.ID) {
 				view.Today = &usage[i]
 			}
 		}
@@ -171,28 +173,14 @@ func limitWords(l store.Limits) string {
 	return strings.Join(words, ", ")
 }
 
-// apiUsage is each key's use by day, for up to 30 days.
-func (s *Server) apiUsage(w http.ResponseWriter, r *http.Request, p *Principal) {
-	days, _ := strconv.Atoi(r.URL.Query().Get("days"))
-	if days <= 0 || days > store.RequestDays {
-		days = 7
-	}
-	usage, err := s.Store.UsageSince(store.Day(time.Now().AddDate(0, 0, 1-days)))
-	if err != nil {
-		s.failStore(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, usage)
-}
-
-// apiRequests is the request log, newest first, a page at a time.
+// apiRequests is the request log, newest first, a page at a time, for one app if one is named.
 func (s *Server) apiRequests(w http.ResponseWriter, r *http.Request, p *Principal) {
 	before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 	if limit <= 0 || limit > 500 {
 		limit = 100
 	}
-	list, err := s.Store.APIRequests(limit, before)
+	list, err := s.Store.APIRequests(limit, before, r.URL.Query().Get("app"))
 	if err != nil {
 		s.failStore(w, err)
 		return

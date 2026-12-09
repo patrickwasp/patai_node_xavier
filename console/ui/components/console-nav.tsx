@@ -7,6 +7,7 @@ import {
   Activity,
   ArrowDownToLine,
   Boxes,
+  ChartColumn,
   ChevronLeft,
   ChevronRight,
   DatabaseBackup,
@@ -31,6 +32,7 @@ const ICONS: Record<string, LucideIcon> = {
   "/status/": Activity,
   "/people/": Users,
   "/apps/": Boxes,
+  "/usage/": ChartColumn,
   "/access/": KeyRound,
   "/updates/": ArrowDownToLine,
   "/backups/": DatabaseBackup,
@@ -155,12 +157,17 @@ function SideList() {
 export function ConsoleFrame({ children }: { children: ReactNode }) {
   const path = usePath()
   const fromApp = path === "/apps/app"
+  // A usage row's own page goes back to Usage, on a desktop too: the list beside it marks only Usage.
+  const fromUsage = path === "/usage/view"
   return (
     <div className="grid gap-x-10 md:grid-cols-[14rem_minmax(0,1fr)]">
       <SideList />
       <div className="grid max-w-3xl min-w-0 content-start gap-4">
-        <BackLink href={fromApp ? "/apps/" : CONSOLE_HOME} className="-mb-3 md:hidden">
-          {fromApp ? "Apps" : "Console"}
+        <BackLink
+          href={fromUsage ? "/usage/" : fromApp ? "/apps/" : CONSOLE_HOME}
+          className={cn("-mb-3", !fromUsage && "md:hidden")}
+        >
+          {fromUsage ? "Usage" : fromApp ? "Apps" : "Console"}
         </BackLink>
         {children}
       </div>

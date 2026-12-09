@@ -28,6 +28,9 @@ import (
 	"patai/console/internal/updates"
 	"patai/console/internal/web"
 	"patai/console/internal/workloads"
+
+	// The node's time zone (usage) is from the IANA database whatever the image has.
+	_ "time/tzdata"
 )
 
 // restoreMarker is left by patai-rootd for patai-restore, which takes it away once the restore is in place.

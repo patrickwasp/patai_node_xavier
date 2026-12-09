@@ -40,6 +40,7 @@ func (s *Server) personal(node bool, app *workloads.AppManifest) http.Handler {
 	mux.HandleFunc("DELETE /_patai/api/devices/{id}", own(s.signOutOwnDevice))
 	mux.HandleFunc("POST /_patai/api/connect", own(s.connectPhone))
 	mux.HandleFunc("GET /_patai/api/activity", own(s.ownActivity))
+	mux.HandleFunc("GET /_patai/api/usage", own(s.ownUsage))
 	if node {
 		mux.HandleFunc("GET /_patai/sign-in", s.signInPage)
 		mux.HandleFunc("GET /_patai/sign-in/", s.signInPage)

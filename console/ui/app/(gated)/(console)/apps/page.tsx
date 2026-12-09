@@ -5,12 +5,15 @@ import Link from "next/link"
 import { AppControls, appState, Reach, useApps } from "@/components/apps"
 import { ErrorNote, Muted, Notice, PageTitle, Panel, Spinner, tones } from "@/components/common"
 import { OutsideModels } from "@/components/outside"
-import { TodayLine } from "@/components/usage"
+import { TodayLine, useAnswer } from "@/components/usage"
+import type { UsageAnswer } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 export default function AppsPage() {
   const apps = useApps()
   const { info, infoError, error } = apps
+  // Every app's use today, in one answer.
+  const today = useAnswer<UsageAnswer>("/api/v1/usage?by=app")
   return (
     <>
       <PageTitle hint="An app starts the services it needs. Two apps can share one.">Apps</PageTitle>
@@ -52,7 +55,9 @@ export default function AppsPage() {
               </div>
               <AppControls app={app} apps={apps} />
               {app.on && <Reach app={app} />}
-              {app.on && app.apis.length > 0 && <TodayLine />}
+              {app.on && (app.apis.length > 0 || app.key) && today.data && (
+                <TodayLine row={today.data.rows.find((row) => row.app === app.name)} />
+              )}
               <div className="flex gap-4 text-sm text-muted-foreground">
                 <Link href={details} prefetch={false} className="underline underline-offset-4">
                   Details
@@ -62,8 +67,12 @@ export default function AppsPage() {
                     Keys
                   </Link>
                 )}
-                {app.apis.length > 0 && !app.key && (
-                  <Link href={`${details}&tab=usage`} prefetch={false} className="underline underline-offset-4">
+                {(app.apis.length > 0 || app.key) && (
+                  <Link
+                    href={`/usage/view/?app=${encodeURIComponent(app.name)}`}
+                    prefetch={false}
+                    className="underline underline-offset-4"
+                  >
                     Usage
                   </Link>
                 )}

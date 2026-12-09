@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"patai/console/internal/acme"
@@ -36,7 +37,7 @@ const (
 var features = []string{"claim", "login", "recovery-codes", "people", "sessions", "tokens", "audit", "trail", "jobs",
 	"status", "workloads", "reboot", "gateway", "disk", "factory-reset", "ssh-keys", "updates",
 	"workload-fetch", "network", "clock", "power-mode", "rename", "shutdown", "certificate", "logs", "support-bundle", "resources", "models",
-	"apps", "keys", "api-usage", "tailscale", "backups", "domain"}
+	"apps", "keys", "usage", "zone", "tailscale", "backups", "domain"}
 
 type Config struct {
 	Hostname    string
@@ -119,6 +120,7 @@ type Server struct {
 	tailnet  tailnetWatch
 	domain   domainWatch
 	backups  backupState
+	zone     atomic.Pointer[time.Location] // the node's time zone (usage.go)
 }
 
 func New(c Config) *Server {
@@ -444,7 +446,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/apps/{app}/fetch/cancel", s.need("operator", s.appJob("workload-fetch-cancel")))
 	mux.HandleFunc("POST /api/v1/apps/{app}/apis/{api}/on", s.need("operator", s.apiJob("app-api-on")))
 	mux.HandleFunc("POST /api/v1/apps/{app}/apis/{api}/off", s.need("operator", s.apiJob("app-api-off")))
-	mux.HandleFunc("GET /api/v1/api-usage", s.need("operator", s.apiUsage))
+	mux.HandleFunc("GET /api/v1/usage", s.need("operator", s.usage))
+	mux.HandleFunc("GET /api/v1/zone", s.need("operator", s.zoneOf))
+	mux.HandleFunc("PUT /api/v1/zone", s.need("owner", s.setZone))
 	mux.HandleFunc("GET /api/v1/api-requests", s.need("operator", s.apiRequests))
 	mux.HandleFunc("POST /api/v1/workloads/{stack}/models/{model}/use", s.need("operator", s.modelJob("model-use")))
 	mux.HandleFunc("POST /api/v1/workloads/{stack}/models/{model}/fetch", s.need("operator", s.modelJob("model-fetch")))

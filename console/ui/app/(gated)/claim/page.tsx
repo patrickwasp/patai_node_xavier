@@ -45,7 +45,8 @@ export default function ClaimPage() {
       const result = await api<{ recovery_codes: string[] }>("/api/v1/claim", {
         method: "POST",
         anonymous: true,
-        body: { code: field(form, "code"), name: field(form, "name"), password },
+        // The node's days turn at midnight here until an owner changes its time zone.
+        body: { code: field(form, "code"), name: field(form, "name"), password, zone: browserZone() },
       })
       chosenPassword.current = password
       setCodes(result.recovery_codes)
@@ -195,4 +196,13 @@ function RecoveryCodes({ codes, name, onDone }: { codes: string[]; name: string;
       <SavedThem onDone={onDone} />
     </SoloPage>
   )
+}
+
+/** The browser's time zone, if it says. */
+function browserZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone ?? ""
+  } catch {
+    return ""
+  }
 }

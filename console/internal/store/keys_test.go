@@ -1,6 +1,7 @@
 package store
 
 import (
+	"fmt"
 	"testing"
 	"time"
 )
@@ -26,7 +27,8 @@ func TestKeysScopeAndIDs(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 	// A new key never takes a deleted one's id, and with it its usage.
-	s.AddAPIRequests([]APIRequest{{At: time.Now().UTC().Format(time.RFC3339Nano), KeyID: held.ID, Key: "held", PromptTokens: 9}})
+	s.AddAPIRequests([]APIRequest{{At: time.Now().UTC().Format(time.RFC3339Nano), Day: Day(time.Now(), time.UTC),
+		KeyID: held.ID, Key: "held", Who: fmt.Sprintf("%s%d", WhoKey, held.ID), Model: "m", InputTokens: 9}})
 	if err := s.DeleteToken(held.ID, Audit{}); err != nil {
 		t.Fatal(err)
 	}
@@ -34,7 +36,7 @@ func TestKeysScopeAndIDs(t *testing.T) {
 	if err != nil || next.ID <= held.ID {
 		t.Fatalf("%+v %v", next, err)
 	}
-	if tokens, _, _ := s.UsedOn(Day(time.Now()), next.ID); tokens != 0 {
+	if tokens, _, _ := s.UsedOn(Day(time.Now(), time.UTC), next.ID); tokens != 0 {
 		t.Fatalf("inherited %d tokens", tokens)
 	}
 	keys, _ := s.Keys()
@@ -49,19 +51,23 @@ func TestDailyTotalsOutliveTheLog(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	at := time.Now().UTC().Format(time.RFC3339Nano)
-	s.AddAPIRequests([]APIRequest{{At: at, KeyID: 7, Key: "k", PromptTokens: 10, CompletionTokens: 5, Status: 200},
-		{At: at, KeyID: 7, Key: "k", Status: 429}, {At: at, KeyID: 7, Key: "k", Images: 2, Status: 200}})
+	at, day := time.Now().UTC().Format(time.RFC3339Nano), Day(time.Now(), time.UTC)
+	line := APIRequest{At: at, Day: day, App: "ai-api", KeyID: 7, Key: "k", Who: "key:7", Model: "m", Place: PlaceNode}
+	ok, refused, images := line, line, line
+	ok.InputTokens, ok.OutputTokens, ok.Status = 10, 5, 200
+	refused.Status = 429
+	images.Images, images.Status = 2, 200
+	s.AddAPIRequests([]APIRequest{ok, refused, images})
 	// A flood of other lines pushes these out of the log.
-	if _, err := s.db.Exec(`DELETE FROM api_requests`); err != nil {
+	if _, err := s.db.Exec(`DELETE FROM ai_requests`); err != nil {
 		t.Fatal(err)
 	}
-	tokens, images, err := s.UsedOn(Day(time.Now()), 7)
-	if err != nil || tokens != 15 || images != 2 {
-		t.Fatalf("%d %d %v", tokens, images, err)
+	tokens, n, err := s.UsedOn(day, 7)
+	if err != nil || tokens != 15 || n != 2 {
+		t.Fatalf("%d %d %v", tokens, n, err)
 	}
-	usage, _ := s.UsageSince(Day(time.Now()))
-	if len(usage) != 1 || usage[0].Requests != 3 || usage[0].Errors != 1 {
-		t.Fatalf("%+v", usage)
+	usage, total, _ := s.Usage(UsageQuery{From: day, To: day, By: []string{"who"}})
+	if len(usage) != 1 || usage[0].Requests != 3 || usage[0].Errors != 1 || total.Requests != 3 {
+		t.Fatalf("%+v %+v", usage, total)
 	}
 }

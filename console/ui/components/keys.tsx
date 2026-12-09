@@ -122,7 +122,7 @@ export function Keys({ app }: { app: App }) {
         meta: { numeric: true },
         cell: (cell) => cell.getValue().toLocaleString(),
       }),
-      keyColumns.accessor((key) => (key.today ? key.today.prompt_tokens + key.today.completion_tokens : 0), {
+      keyColumns.accessor((key) => (key.today ? key.today.input_tokens + key.today.output_tokens : 0), {
         id: "tokens",
         header: "Tokens today",
         meta: { numeric: true },
