@@ -184,11 +184,14 @@ are patai_docs `notes/people.md` (agreed 2026-11-30).
   `setup=1` and the pair answer `"setup": true`. The pair body's `device_name` is ignored: Devices names a device by its
   User-Agent. `DELETE /_patai/api/devices?others=true` signs out every device but the one asking.
 - **Recovery codes** are made at an owner's first sign-in in a browser, which the sign-in page shows once; a phone's
-  sign-in makes none. Anyone else gets theirs when they turn on two-step sign-in.
+  sign-in makes none. Anyone else gets theirs when they turn on two-step sign-in, and they go when they turn it off.
 - **Two-step sign-in** (patai_docs `notes/two-step.md`, agreed 2026-12-08), on Account at `/_patai/api/two-step`:
   - **An authenticator app's codes**, TOTP (RFC 6238: SHA-1, 6 digits, 30 s, a step either side, each code once). The
     secret is sealed with the node's own key (`internal/sealing`), so a backup alone doesn't hold it, and a restore onto
-    other hardware turns codes off. It's on once its first code is typed.
+    other hardware turns codes off. A key that's there and can't be read turns nothing off: nobody with an
+    authenticator signs in by password until it can be (503). Setting one up takes the password, except right after
+    the sign-in that asked for it, so a signed-in browser alone can't put its own in. It's on once its first code is
+    typed.
   - **With one, a password is no sign-in alone:** `POST /_patai/api/sign-in` answers `second_step` and a ticket, good
     for 5 minutes and once, and `POST /_patai/api/sign-in/code` takes the code, or a recovery code in its place. The
     console's `POST /api/v1/session`, for scripts, takes the code in the same body.
@@ -220,8 +223,10 @@ are patai_docs `notes/people.md` (agreed 2026-11-30).
   one. A refusal repeated within a minute, or an hour for an unknown token, is one entry with a count; refusals are
   capped at 10,000 and account events at 50,000. Never a password, code, token or a name typed that isn't anyone's. `GET /api/v1/audit` with `kind`, `action`, `person`, `result`, `address`, `since`
   and `before`, and `/api/v1/audit/follow` as server-sent events.
-- **A forgotten password.** A member asks an owner. An owner's recovery codes, eight, are made at claim or their first
-  sign-in as owner in a browser, on the node's page. Failing those, `patai-console reset-owner <username>` over SSH with a provisioned key or on the P4
+- **A forgotten password.** A recovery code and a new password on the node's page (`POST /_patai/api/recover`), which
+  signs the browser in; where the person's authenticator is on, its code too, or a second recovery code for a lost
+  phone. An owner's recovery codes, eight, are made at claim or their first sign-in as owner in a browser; a member
+  has codes while their authenticator is on, and otherwise asks an owner. Failing those, `patai-console reset-owner <username>` over SSH with a provisioned key or on the P4
   serial console, which signs them out, turns two-step sign-in off and has them choose a password. Failing those, a reflash. After claim the
   screen never shows a secret. There's no master password, so nobody else can get into an owner's node.
 

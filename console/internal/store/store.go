@@ -565,12 +565,13 @@ func (s *Store) Snapshot(path string, job int64) error {
 		return err
 	}
 	// Sign-ins never go in a backup, so a device signed out since can't come back with a restore (patai_docs
-	// notes/people.md, 7), nor apps' refresh tokens, which are the sessions' (notes/app-sign-in.md, Security).
-	if _, err := copied.Exec(`DELETE FROM oidc_refresh`); err != nil {
-		return err
-	}
-	if _, err := copied.Exec(`DELETE FROM sessions`); err != nil {
-		return err
+	// notes/people.md, 7), nor apps' refresh tokens, which are the sessions' (notes/app-sign-in.md, Security). The
+	// copy's connection has no foreign keys, so how each signed in goes by hand: left, it would meet a new session's id
+	// after a restore.
+	for _, q := range []string{`DELETE FROM oidc_refresh`, `DELETE FROM session_steps`, `DELETE FROM sessions`} {
+		if _, err := copied.Exec(q); err != nil {
+			return err
+		}
 	}
 	_, err = copied.Exec(`UPDATE jobs SET state = 'failed', result = 'open when a backup was made' WHERE state IN ('queued', 'running')`)
 	return err

@@ -237,10 +237,11 @@ func (s *Server) sessionPrincipal(token string) *Principal {
 	if err != nil {
 		return nil
 	}
+	signedIn, _ := time.Parse(time.RFC3339, se.CreatedAt)
 	return &Principal{Name: p.Username, UID: p.UID, Display: p.Name, Role: p.Role, UserID: p.ID, Session: hash,
 		Kind: "session", SessionKind: se.Kind, Device: se.Device, SessionID: se.ID,
 		MustChange: p.MustChange, Setup: se.Setup, TwoStepSetup: se.Kind == kindBrowser && s.setupNeeded(p),
-		apps: p.Apps}
+		SignedInAt: signedIn, apps: p.Apps}
 }
 
 // startSession signs someone in: a session on disk, its entry in the trail, and for a browser its cookie. It gives the

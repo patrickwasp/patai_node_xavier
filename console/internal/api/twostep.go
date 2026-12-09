@@ -58,7 +58,7 @@ func totpAt(secret []byte, step int64) string {
 
 func stepAt(t time.Time) int64 { return t.Unix() / totpPeriod }
 
-// clock is the time codes are checked at: a test holds it still.
+// clock is the time codes are checked at, and a set-up's sign-in is timed by: a test holds it still.
 var clock = time.Now
 
 // typedCode is a code as typed: its digits, if it's 6 of them.
@@ -102,29 +102,56 @@ type sealer struct {
 	key *sealing.Key
 }
 
+// errNoKey is the node's own key failing to open: its file unreadable or damaged. Codes sealed with it can't be checked
+// then, so whoever has an authenticator can't sign in with a password until it opens again (fails closed).
+var errNoKey = errors.New("the node's sealing key can't be read")
+
 // secretOf opens a person's authenticator secret. One sealed with another node's key, after a restore onto other
-// hardware, doesn't open: their codes are off until they set them up again.
-func (s *Server) secretOf(uid, sealed string) ([]byte, bool) {
+// hardware, is sealing.ErrOpen: their codes are off until they set them up again. Any other failure is errNoKey.
+func (s *Server) secretOf(uid, sealed string) ([]byte, error) {
 	key, err := s.sealer()
 	if err != nil {
-		return nil, false
+		return nil, fmt.Errorf("%w: %v", errNoKey, err)
 	}
 	text, err := key.Unseal("authenticator:"+uid, sealed)
 	if err != nil {
-		return nil, false
+		return nil, err
 	}
 	secret, err := base32NoPad.DecodeString(text)
-	return secret, err == nil
+	if err != nil {
+		return nil, sealing.ErrOpen
+	}
+	return secret, nil
 }
 
-// hasCodes is whether a person's authenticator is on and its secret opens here.
-func (s *Server) hasCodes(p store.Person) bool {
+// codesOf is whether a person's authenticator is on and its secret opens here. Where the store or the node's key
+// can't be read it fails rather than say off.
+func (s *Server) codesOf(p store.Person) (bool, error) {
 	a, err := s.Store.AuthenticatorOf(p.ID)
-	if err != nil || !a.On() {
-		return false
+	if errors.Is(err, store.ErrNotFound) {
+		return false, nil
 	}
-	_, ok := s.secretOf(p.UID, a.Secret)
-	return ok
+	if err != nil || !a.On() {
+		return false, err
+	}
+	if _, err := s.secretOf(p.UID, a.Secret); err != nil {
+		if errors.Is(err, sealing.ErrOpen) {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
+}
+
+// hasCodes is codesOf for what only shows it or asks for it: one that can't be read counts as on.
+func (s *Server) hasCodes(p store.Person) bool {
+	on, err := s.codesOf(p)
+	return on || err != nil
+}
+
+// noKey answers a sign-in that needs a code the node can't check now.
+func noKey(w http.ResponseWriter) {
+	fail(w, http.StatusServiceUnavailable, "no-key", "two-step sign-in can't be checked now")
 }
 
 // setupNeeded is whether owners require an authenticator of someone who hasn't one.
@@ -181,7 +208,12 @@ func (s *Server) stepFor(ticket, purpose string) (*secondStep, func(), bool) {
 // askSecondStep answers a password sign-in of someone with an authenticator: a ticket for the code, not a session. A
 // phone of someone who must set one up is refused: that's done in a browser. It says whether it answered.
 func (s *Server) askSecondStep(w http.ResponseWriter, p store.Person, kind string) bool {
-	if s.hasCodes(p) {
+	on, err := s.codesOf(p)
+	if err != nil {
+		noKey(w)
+		return true
+	}
+	if on {
 		ticket := s.openStep(&secondStep{purpose: "code", uid: p.UID, kind: kind})
 		out := map[string]any{"second_step": "code", "ticket": ticket}
 		// Wrong codes since they last signed in, said where they type theirs: someone else may have their password.
@@ -202,14 +234,21 @@ func (s *Server) askSecondStep(w http.ResponseWriter, p store.Person, kind strin
 // (a unit with no battery and no internet), a code a step either side of the person's last offset works; one that
 // doesn't is looked for up to 30 days away, and where it's found the next code at the same offset is asked for
 // (RFC 6238, resynchronisation): two codes in a row by chance is about 2 in 10 million.
-func (s *Server) checkCode(ctx context.Context, p store.Person, st *secondStep, typed, next string) (bool, []resync) {
+// It fails where the store or the node's key can't be read.
+func (s *Server) checkCode(ctx context.Context, p store.Person, st *secondStep, typed, next string) (bool, []resync, error) {
 	a, err := s.Store.AuthenticatorOf(p.ID)
-	if err != nil || !a.On() {
-		return false, nil
+	if errors.Is(err, store.ErrNotFound) {
+		return false, nil, nil
 	}
-	secret, ok := s.secretOf(p.UID, a.Secret)
-	if !ok {
-		return false, nil
+	if err != nil || !a.On() {
+		return false, nil, err
+	}
+	secret, err := s.secretOf(p.UID, a.Secret)
+	if errors.Is(err, sealing.ErrOpen) {
+		return false, nil, nil
+	}
+	if err != nil {
+		return false, nil, err
 	}
 	synced := s.clockTrustedCtx(ctx)
 	offset := int64(0)
@@ -220,31 +259,31 @@ func (s *Server) checkCode(ctx context.Context, p store.Person, st *secondStep, 
 	if next != "" && st != nil && len(st.candidates) > 0 {
 		code, valid := typedCode(next)
 		if !valid {
-			return false, nil
+			return false, nil, nil
 		}
 		for _, c := range st.candidates {
 			for step := c.step + 1; step <= now+c.offset+1; step++ {
 				if step > a.LastStep && hmac.Equal([]byte(totpAt(secret, step)), []byte(code)) {
 					used, _ := s.Store.UseStep(p.ID, step, c.offset)
-					return used, nil
+					return used, nil, nil
 				}
 			}
 		}
-		return false, nil
+		return false, nil, nil
 	}
 	code, valid := typedCode(typed)
 	if !valid {
-		return false, nil
+		return false, nil, nil
 	}
 	for d := int64(-1); d <= 1; d++ {
 		step := now + offset + d
 		if step > a.LastStep && hmac.Equal([]byte(totpAt(secret, step)), []byte(code)) {
 			used, _ := s.Store.UseStep(p.ID, step, offset)
-			return used, nil
+			return used, nil, nil
 		}
 	}
 	if synced {
-		return false, nil
+		return false, nil, nil
 	}
 	var found []resync
 	for off := int64(-resyncSteps); off <= resyncSteps && len(found) < 16; off++ {
@@ -253,7 +292,7 @@ func (s *Server) checkCode(ctx context.Context, p store.Person, st *secondStep, 
 			found = append(found, resync{offset: off, step: step})
 		}
 	}
-	return false, found
+	return false, found, nil
 }
 
 // wrongCode counts a wrong code against the person, and writes it to the trail once an hour for each person.
@@ -336,7 +375,11 @@ func (s *Server) signInCode(w http.ResponseWriter, r *http.Request) {
 		}
 		how = "password and recovery code"
 	} else {
-		right, found := s.checkCode(r.Context(), p, st, body.Code, body.NextCode)
+		right, found, err := s.checkCode(r.Context(), p, st, body.Code, body.NextCode)
+		if err != nil {
+			noKey(w)
+			return
+		}
 		if len(found) > 0 {
 			st.candidates = found
 			writeJSON(w, http.StatusOK, map[string]any{"second_step": "next_code", "ticket": body.Ticket})
@@ -398,8 +441,27 @@ func (s *Server) twoStepOf(w http.ResponseWriter, r *http.Request, p *Principal)
 }
 
 // startAuthenticator makes a new secret for a person's authenticator, which works once its first code is typed. The
-// app reads it from the QR of the uri, the uri as a link on the phone itself, or the key as text.
+// app reads it from the QR of the uri, the uri as a link on the phone itself, or the key as text. It takes the
+// password, as turning it off does: a signed-in browser alone could otherwise put its own authenticator in, and with
+// its recovery codes set a new password. The set-up owners require, right after the sign-in that asked for it, needs
+// nothing more.
 func (s *Server) startAuthenticator(w http.ResponseWriter, r *http.Request, p *Principal) {
+	var body struct {
+		CurrentPassword string `json:"current_password"`
+	}
+	if !readJSON(w, r, &body) {
+		return
+	}
+	if !justSignedIn(p) {
+		// The sign-in page asks again, rather than count a password nobody typed as a wrong one.
+		if body.CurrentPassword == "" {
+			fail(w, http.StatusForbidden, "password-needed", "give your password")
+			return
+		}
+		if !s.confirmPassword(w, p, body.CurrentPassword) {
+			return
+		}
+	}
 	raw := make([]byte, 20)
 	rand.Read(raw)
 	secret := base32NoPad.EncodeToString(raw)
@@ -416,6 +478,11 @@ func (s *Server) startAuthenticator(w http.ResponseWriter, r *http.Request, p *P
 	uri := "otpauth://totp/" + label + "?" + url.Values{"secret": {secret}, "issuer": {"patai"}, "algorithm": {"SHA1"},
 		"digits": {strconv.Itoa(totpDigits)}, "period": {strconv.Itoa(totpPeriod)}}.Encode()
 	writeJSON(w, http.StatusOK, map[string]string{"secret": secret, "uri": uri})
+}
+
+// justSignedIn is a browser that must set up two-step sign-in, within a few minutes of the sign-in that said so.
+func justSignedIn(p *Principal) bool {
+	return p.TwoStepSetup && !p.SignedInAt.IsZero() && clock().Sub(p.SignedInAt) < stepLife
 }
 
 // confirmAuthenticator turns a new authenticator on with its first code. Someone who has never had recovery codes gets
@@ -492,7 +559,7 @@ func (s *Server) stopAuthenticator(w http.ResponseWriter, r *http.Request, p *Pr
 	entry := s.accountEntry(r)
 	entry.Actor, entry.Person, entry.Action, entry.Target, entry.Device, entry.Result = p.Actor(), p.UID, "two-step",
 		"authenticator off", p.Device, "ok"
-	if err := s.Store.TurnOffAuthenticator(p.UserID, entry); err != nil {
+	if err := s.Store.TurnOffAuthenticator(store.Person{ID: p.UserID, UID: p.UID, Role: p.Role}, entry); err != nil {
 		s.failStore(w, err)
 		return
 	}

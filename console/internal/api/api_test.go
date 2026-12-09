@@ -415,7 +415,7 @@ func TestRecoveryCodeWorksOnceAndEndsSessions(t *testing.T) {
 	cookie, codes := r.claim()
 	newPassword := "another fine password"
 	want(t, r.do("POST", "/api/v1/recover", map[string]string{"name": "ada", "code": "AAAAA-AAAAA-AAAAA-AAAAA", "password": newPassword}, opts{}), 403)
-	want(t, r.do("POST", "/api/v1/recover", map[string]string{"name": "ada", "code": codes[0], "password": newPassword}, opts{}), 204)
+	want(t, r.do("POST", "/api/v1/recover", map[string]string{"name": "ada", "code": codes[0], "password": newPassword}, opts{}), 200)
 	want(t, r.do("GET", "/api/v1/status", nil, opts{cookie: cookie}), 401)
 	want(t, r.do("POST", "/api/v1/recover", map[string]string{"name": "ada", "code": codes[0], "password": password}, opts{}), 403)
 	want(t, r.do("POST", "/api/v1/session", map[string]string{"name": "ada", "password": newPassword}, opts{}), 200)

@@ -62,7 +62,7 @@ func (s *Server) personal(node bool, app *workloads.AppManifest) http.Handler {
 		mux.HandleFunc("POST /_patai/api/passkey", s.openLogin(s.signInPasskey))
 		mux.HandleFunc("POST /_patai/api/pair", s.openLogin(s.pair))
 		// A new password takes the current one, unless a set-up code signed a phone in, which only a phone's token does.
-		// A recovery code is an owner's sign-in.
+		// A recovery code sets a new password, with the authenticator's code where it's on.
 		mux.HandleFunc("POST /_patai/api/password", s.need(store.RoleMember, s.ownPassword))
 		mux.HandleFunc("POST /_patai/api/recover", s.open(s.recover))
 	} else {

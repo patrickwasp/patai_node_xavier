@@ -1,6 +1,6 @@
 "use client"
 
-import { type ReactNode, useEffect, useMemo, useState } from "react"
+import { type ReactNode, useMemo, useState } from "react"
 import Link from "next/link"
 import QRCode from "qrcode"
 import { ChevronRight, CircleAlert, CircleCheck, Copy, KeyRound, ShieldCheck, Smartphone, X } from "lucide-react"
@@ -193,16 +193,19 @@ function CodesShown({ title, codes, onDone }: { title: string; codes: string[]; 
   )
 }
 
-/** Setting up the authenticator from Account: a new key each time it's opened, turned on with its first code. */
+/** Setting up the authenticator from Account: the password, then a new key, turned on with its first code. */
 function SetUp({ onClose, onCodes }: { onClose: () => void; onCodes: (codes: string[] | null) => void }) {
   const [started, setStarted] = useState<Started | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  useEffect(() => {
-    api<Started>("/_patai/api/two-step/authenticator", { method: "POST", body: {} }).then(setStarted, (failure) =>
-      setError(plainError(failure))
-    )
-  }, [])
-  const { busy, error: failed, onSubmit } = useSubmit(async (form) => {
+  const { busy, error, onSubmit } = useSubmit(async (form) => {
+    if (!started) {
+      setStarted(
+        await api<Started>("/_patai/api/two-step/authenticator", {
+          method: "POST",
+          body: { current_password: field(form, "current_password") },
+        })
+      )
+      return
+    }
     const out = await api<{ recovery_codes?: string[] }>("/_patai/api/two-step/authenticator/confirm", {
       method: "POST",
       body: { code: field(form, "code") },
@@ -212,17 +215,16 @@ function SetUp({ onClose, onCodes }: { onClose: () => void; onCodes: (codes: str
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
-        <form onSubmit={onSubmit} className="grid gap-4">
+        <form key={started ? "steps" : "password"} onSubmit={onSubmit} className="grid gap-4">
           <DialogHeader>
             <DialogTitle>Set up your authenticator</DialogTitle>
           </DialogHeader>
+          {started ? <AuthenticatorSteps started={started} /> : <CurrentPassword />}
           <ErrorNote>{error}</ErrorNote>
-          {started && <AuthenticatorSteps started={started} />}
-          <ErrorNote>{failed}</ErrorNote>
           <DialogFooter>
             <DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
-            <Button type="submit" disabled={busy || !started}>
-              {busy ? "Working…" : "Turn on"}
+            <Button type="submit" disabled={busy}>
+              {busy ? "Working…" : started ? "Turn on" : "Continue"}
             </Button>
           </DialogFooter>
         </form>
