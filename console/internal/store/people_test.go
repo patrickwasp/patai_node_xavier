@@ -166,7 +166,7 @@ func TestABackupHasNoSessions(t *testing.T) {
 	defer s.Close()
 	s.Claim("ada", "h", nil, Audit{})
 	ada, _ := s.PersonByUsername("ada")
-	s.CreateSession(Session{Hash: "a", UserID: ada.ID, Kind: "phone"}, Audit{})
+	s.CreateSession(Session{Hash: "a", UserID: ada.ID, Kind: "phone", How: "password"}, Audit{})
 	job, _, _ := s.CreateJob(Job{Kind: "backup", Target: "now", Actor: "ada", BootID: "b"}, "k", Audit{})
 	path := filepath.Join(dir, "copy.db")
 	if err := s.Snapshot(path, job.ID); err != nil {
@@ -182,6 +182,15 @@ func TestABackupHasNoSessions(t *testing.T) {
 	defer r.Close()
 	if _, err := r.SessionByHash("a"); !errors.Is(err, ErrNotFound) {
 		t.Fatal("a session came back with a restore")
+	}
+	var steps int
+	r.db.QueryRow(`SELECT count(*) FROM session_steps`).Scan(&steps)
+	if steps != 0 {
+		t.Fatal("how a session signed in came back with a restore")
+	}
+	// A new session takes the first id again, and signs in.
+	if _, err := r.CreateSession(Session{Hash: "b", UserID: ada.ID, Kind: "browser", How: "passkey"}, Audit{}); err != nil {
+		t.Fatal(err)
 	}
 	if _, err := r.PersonByUsername("ada"); err != nil {
 		t.Fatal(err)

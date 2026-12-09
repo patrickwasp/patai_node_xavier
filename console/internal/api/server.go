@@ -145,7 +145,8 @@ type Principal struct {
 	MustChange  bool // chooses a password before anything else
 	// TwoStepSetup is a browser's person who must set up two-step sign-in before anything else, as owners require it.
 	TwoStepSetup bool
-	Setup        bool // signed in by a set-up code: chooses a password without the old one
+	SignedInAt   time.Time // when the session signed in
+	Setup        bool      // signed in by a set-up code: chooses a password without the old one
 	apps         []string
 }
 

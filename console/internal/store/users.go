@@ -95,8 +95,17 @@ func (s *Store) SetPassword(id int64, passwordHash string, a Audit) error {
 	})
 }
 
-// Recover uses up one recovery code and sets a new password, or changes nothing.
-func (s *Store) Recover(name, codeHash, passwordHash string, a Audit) (User, error) {
+// HasRecoveryCode says whether a code is one of a person's, without spending it.
+func (s *Store) HasRecoveryCode(userID int64, codeHash string) (bool, error) {
+	var n int
+	err := s.db.QueryRow(`SELECT count(*) FROM recovery_codes WHERE user_id = ? AND code_hash = ?`, userID, codeHash).Scan(&n)
+	return n > 0, err
+}
+
+// Recover uses up a person's recovery codes, one, or two for someone whose authenticator is on and out of reach, and
+// sets a new password, or changes nothing. Two mark the authenticator, as a recovery code in a code's place does, so
+// Account asks them to set it up again.
+func (s *Store) Recover(name string, codeHashes []string, passwordHash string, a Audit) (User, error) {
 	var u User
 	err := s.tx(func(tx *sql.Tx) error {
 		var err error
@@ -104,12 +113,19 @@ func (s *Store) Recover(name, codeHash, passwordHash string, a Audit) (User, err
 		if err != nil {
 			return err
 		}
-		res, err := tx.Exec(`DELETE FROM recovery_codes WHERE user_id = ? AND code_hash = ?`, u.ID, codeHash)
-		if err != nil {
-			return err
+		for _, codeHash := range codeHashes {
+			res, err := tx.Exec(`DELETE FROM recovery_codes WHERE user_id = ? AND code_hash = ?`, u.ID, codeHash)
+			if err != nil {
+				return err
+			}
+			if n, _ := res.RowsAffected(); n == 0 {
+				return ErrNotFound
+			}
 		}
-		if n, _ := res.RowsAffected(); n == 0 {
-			return ErrNotFound
+		if len(codeHashes) > 1 {
+			if _, err := tx.Exec(`UPDATE authenticators SET recovered = 1 WHERE user_id = ?`, u.ID); err != nil {
+				return err
+			}
 		}
 		if _, err := tx.Exec(`UPDATE users SET password_hash = ? WHERE id = ?`, passwordHash, u.ID); err != nil {
 			return err

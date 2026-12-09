@@ -22,9 +22,24 @@ import { cancelled, passkeysHere, signWithPasskey } from "@/lib/webauthn"
 //
 // Two-step sign-in (patai_docs notes/two-step.md, layout 1 of the mocks): after the password, the authenticator's code
 // or a recovery code in its place; where owners require it, setting it up before anything else; and at a name passkeys
-// work at (never .local), "Sign in with a passkey" under the password.
+// work at (never .local), "Sign in with a passkey" under the password. A forgotten password: a recovery code and a new
+// one, then, where the authenticator is on, its code or a second recovery code.
 
-type Step = "loading" | "sign-in" | "recover" | "choose" | "codes" | "code" | "code-recovery" | "setup" | "setup-codes"
+type Step =
+  | "loading"
+  | "sign-in"
+  | "recover"
+  | "recover-code"
+  | "recover-second"
+  | "choose"
+  | "codes"
+  | "code"
+  | "code-recovery"
+  | "setup"
+  | "setup-codes"
+
+/** What a recovery is waiting on a second code for. */
+type Recovering = { username: string; code: string; password: string }
 
 class Refused extends Error {
   constructor(
@@ -71,7 +86,7 @@ const minutes = (seconds: number) => (seconds < 60 ? `${Math.max(1, seconds)}\u0
 
 function words(failure: unknown, step: Step): string {
   if (!(failure instanceof Refused)) return cancelled(failure) ? "" : "Not possible now."
-  const code = step === "code" || step === "code-recovery" || step === "setup"
+  const code = ["code", "code-recovery", "setup", "recover-code", "recover-second"].includes(step)
   switch (failure.code) {
     case "bad-login":
       return "Wrong name or password."
@@ -118,6 +133,7 @@ export default function SignInPage() {
   const [waitUntil, setWaitUntil] = useState(0)
   const [started, setStarted] = useState<Started | null>(null)
   const [passkeys, setPasskeys] = useState(false)
+  const [recovering, setRecovering] = useState<Recovering | null>(null)
 
   useEffect(() => {
     setPasskeys(passkeysHere())
@@ -146,7 +162,7 @@ export default function SignInPage() {
           return
         }
         if (me.two_step_setup) {
-          await startSetup()
+          await startSetup("")
           return
         }
         window.location.replace(target.next)
@@ -169,15 +185,24 @@ export default function SignInPage() {
 
   const leave = () => window.location.replace(next)
 
-  /** Setting up an authenticator, as owners require: a new key, shown with the page. */
-  async function startSetup() {
-    setStarted(await call<Started>("two-step/authenticator", "POST", {}))
-    setStep("setup")
+  /**
+   * Setting up an authenticator, as owners require: a new key, shown with the page. Right after the sign-in that asked
+   * for it the node needs nothing more; later it takes the password, and without one the person signs in again.
+   */
+  async function startSetup(password: string) {
+    try {
+      setStarted(await call<Started>("two-step/authenticator", "POST", password ? { current_password: password } : {}))
+      setStep("setup")
+    } catch (failure) {
+      if (!(failure instanceof Refused && failure.code === "password-needed")) throw failure
+      await call("sign-out", "POST", {}).catch(() => {})
+      setStep("sign-in")
+    }
   }
 
-  const go = async (where: "choose" | "setup" | "leave") => {
+  const go = async (where: "choose" | "setup" | "leave", password: string) => {
     if (where === "choose") setStep("choose")
-    else if (where === "setup") await startSetup()
+    else if (where === "setup") await startSetup(password)
     else leave()
   }
 
@@ -191,7 +216,21 @@ export default function SignInPage() {
       setStep("codes")
       return
     }
-    await go(where)
+    await go(where, password)
+  }
+
+  /** A recovery: a new password and a session, or the authenticator's code (or a second recovery code) first. */
+  const recover = async (asked: Recovering, second?: { authenticator_code: string } | { second_code: string }) => {
+    try {
+      const result = await call<SignedIn>("recover", "POST", { ...asked, ...second })
+      setRecovering(null)
+      setWrong(0)
+      await after(result, asked.password)
+    } catch (failure) {
+      if (!(failure instanceof Refused && failure.code === "second-step")) throw failure
+      setRecovering(asked)
+      setStep("recover-code")
+    }
   }
 
   /** A password's answer: a session, or the code's step. */
@@ -249,6 +288,8 @@ export default function SignInPage() {
     loading: `Sign in to ${node || "this node"}`,
     "sign-in": `Sign in to ${node || "this node"}`,
     recover: "Use a recovery code",
+    "recover-code": "Enter your code",
+    "recover-second": "Use another recovery code",
     choose: "Choose a password",
     codes: "Save your recovery codes",
     code: nextCode ? "Type the next code" : "Enter your code",
@@ -258,6 +299,8 @@ export default function SignInPage() {
   }
   const subs: Partial<Record<Step, string>> = {
     code: nextCode ? "The node is setting its clock. Type the code your app shows next." : "From your authenticator app.",
+    "recover-code": "From your authenticator app.",
+    "recover-second": "Without your authenticator, a second code.",
     "code-recovery": "Each code works once.",
     setup: `Owners require it on ${node || "this node"}.`,
     "setup-codes": "Shown once. Each one stands in for your password or a code, once.",
@@ -322,7 +365,7 @@ export default function SignInPage() {
                     </Button>
                   </>
                 )}
-                <Muted>Forgot your password? Ask an owner.</Muted>
+                <Muted>Forgot your password? Use a recovery code, or ask an owner.</Muted>
               </form>
             )}
 
@@ -411,16 +454,7 @@ export default function SignInPage() {
                 className="grid gap-5"
                 onSubmit={submit(async (form) => {
                   if (value(form, "password") !== value(form, "again")) throw new Refused(400, "mismatch")
-                  await call("recover", "POST", {
-                    username: value(form, "username"),
-                    code: value(form, "code"),
-                    password: value(form, "password"),
-                  })
-                  const result = await call<SignedIn | SecondStep>("sign-in", "POST", {
-                    username: value(form, "username"),
-                    password: value(form, "password"),
-                  })
-                  await answered(result, value(form, "password"))
+                  await recover({ username: value(form, "username"), code: value(form, "code"), password: value(form, "password") })
                 })}
               >
                 <Field label="Username" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required />
@@ -437,6 +471,44 @@ export default function SignInPage() {
               </form>
             )}
 
+            {step === "recover-code" && recovering && (
+              <form
+                className="grid gap-5"
+                onSubmit={submit(async (form) => {
+                  await recover(recovering, { authenticator_code: value(form, "code") })
+                })}
+              >
+                <CodeField invalid={error !== null} />
+                <ErrorNote>{error}</ErrorNote>
+                <Button type="submit" size="lg" disabled={busy || waiting} className="rounded-full">
+                  {busy ? "Checking…" : "Set password and sign in"}
+                </Button>
+              </form>
+            )}
+
+            {step === "recover-second" && recovering && (
+              <form
+                className="grid gap-5"
+                onSubmit={submit(async (form) => {
+                  await recover(recovering, { second_code: value(form, "second_code") })
+                })}
+              >
+                <Field
+                  label="Another recovery code"
+                  name="second_code"
+                  autoComplete="one-time-code"
+                  autoCapitalize="characters"
+                  spellCheck={false}
+                  className="font-mono"
+                  required
+                />
+                <ErrorNote>{error}</ErrorNote>
+                <Button type="submit" size="lg" disabled={busy || waiting} className="rounded-full">
+                  {busy ? "Checking…" : "Set password and sign in"}
+                </Button>
+              </form>
+            )}
+
             {step === "choose" && (
               <form
                 className="grid gap-5"
@@ -445,7 +517,7 @@ export default function SignInPage() {
                   await call("password", "POST", { current: typed || value(form, "current"), password: value(form, "password") })
                   const me = await call<SignedIn>("me")
                   if (me.must_change_password) throw new Refused(400, "unknown")
-                  await go(me.two_step_setup ? "setup" : "leave")
+                  await go(me.two_step_setup ? "setup" : "leave", value(form, "password"))
                 })}
               >
                 {!typed && <Field label="Password you were given" name="current" type="password" autoComplete="current-password" required />}
@@ -462,7 +534,7 @@ export default function SignInPage() {
               <div className="grid gap-5">
                 <Muted>Shown once. Each one stands in for your password or a code, once.</Muted>
                 <CodeList codes={codes} name={node || "node"} />
-                <SavedThem onDone={() => go(then)} className="rounded-full" />
+                <SavedThem onDone={() => go(then, typed)} className="rounded-full" />
               </div>
             )}
 
@@ -491,6 +563,16 @@ export default function SignInPage() {
           )}
           {step === "code-recovery" && (
             <button type="button" className={link} onClick={switchTo("code")}>
+              Use your authenticator
+            </button>
+          )}
+          {step === "recover-code" && (
+            <button type="button" className={link} onClick={switchTo("recover-second")}>
+              Use another recovery code
+            </button>
+          )}
+          {step === "recover-second" && (
+            <button type="button" className={link} onClick={switchTo("recover-code")}>
               Use your authenticator
             </button>
           )}

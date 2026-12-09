@@ -32,7 +32,7 @@ func TestCodesAreRFC6238s(t *testing.T) {
 // authenticator sets up someone's authenticator from their session, and gives its secret and any recovery codes.
 func authenticator(t *testing.T, r *rig, cookie string) ([]byte, []string) {
 	t.Helper()
-	w := r.do("POST", "/_patai/api/two-step/authenticator", map[string]any{}, opts{cookie: cookie})
+	w := r.do("POST", "/_patai/api/two-step/authenticator", map[string]any{"current_password": password}, opts{cookie: cookie})
 	want(t, w, 200)
 	var started struct{ Secret, URI string }
 	json.Unmarshal(w.Body.Bytes(), &started)
@@ -156,6 +156,120 @@ func TestAnAuthenticatorIsTheSecondStep(t *testing.T) {
 	if r.s.hasCodes(person) {
 		t.Fatal("still on")
 	}
+	// A member's recovery codes went with it, and turning it on again gives new ones.
+	if left, _ := r.s.Store.RecoveryCodesLeft(person.ID); left != 0 || r.s.Store.HadRecoveryCodes(person.UID) {
+		t.Fatalf("%d codes left", left)
+	}
+	if unseen, _ := r.s.Store.UnseenWrongCodes(person.ID); unseen != 0 {
+		t.Fatalf("%d wrong codes kept", unseen)
+	}
+	want(t, r.do("POST", "/_patai/api/recover", map[string]string{"username": "ben", "code": codes[1], "password": "another fine password"}, opts{}), 403)
+	if _, again := authenticator(t, r, r.signIn("ben")); len(again) != recoveryCodes {
+		t.Fatalf("no new codes: %v", again)
+	}
+}
+
+func TestSettingUpAnAuthenticatorTakesThePassword(t *testing.T) {
+	r := newRig(t)
+	still(t)
+	clockSays(r, `{"synced":true}`)
+	owner, _ := r.claim()
+	r.person(owner, "ben", store.RoleMember)
+	ben := r.signIn("ben")
+	// A signed-in browser alone can't put its own authenticator in (and get recovery codes to set a password with).
+	want(t, r.do("POST", "/_patai/api/two-step/authenticator", map[string]any{}, opts{cookie: ben}), 403)
+	want(t, r.do("POST", "/_patai/api/two-step/authenticator", map[string]any{"current_password": "wrong one"}, opts{cookie: ben}), 403)
+	want(t, r.do("POST", "/_patai/api/two-step/authenticator/confirm", map[string]string{"code": "123456"}, opts{cookie: ben}), 409)
+
+	// Required of everyone: right after the sign-in that asks for it, set-up takes nothing more.
+	authenticator(t, r, owner)
+	want(t, r.do("PUT", "/api/v1/two-step", map[string]string{"required": "everyone", "current_password": password}, opts{cookie: owner}), 200)
+	fresh := r.signIn("ben")
+	want(t, r.do("POST", "/_patai/api/two-step/authenticator", map[string]any{}, opts{cookie: fresh}), 200)
+	// A browser signed in before it was required, or minutes ago, gives the password.
+	later := clock().Add(stepLife + time.Minute)
+	clock = func() time.Time { return later }
+	want(t, r.do("POST", "/_patai/api/two-step/authenticator", map[string]any{}, opts{cookie: fresh}), 403)
+	want(t, r.do("POST", "/_patai/api/two-step/authenticator", map[string]any{}, opts{cookie: ben}), 403)
+	want(t, r.do("POST", "/_patai/api/two-step/authenticator", map[string]any{"current_password": password}, opts{cookie: fresh}), 200)
+}
+
+func TestARecoveryCodeTakesTheAuthenticatorToo(t *testing.T) {
+	r := newRig(t)
+	still(t)
+	clockSays(r, `{"synced":true}`)
+	owner, codes := r.claim()
+	// The new password is the rig's again, which setting the authenticator up takes.
+	recoverWith := func(body map[string]string) *httpRecorder {
+		body["username"], body["password"] = "ada", password
+		return r.do("POST", "/_patai/api/recover", body, opts{})
+	}
+	// Without an authenticator, an owner's code alone sets a password, and signs the browser in.
+	w := recoverWith(map[string]string{"code": codes[0]})
+	want(t, w, 200)
+	cookie := cookieOf(t, w)
+	want(t, r.do("GET", "/api/v1/status", nil, opts{cookie: owner}), 401)
+	devices := r.do("GET", "/_patai/api/devices", nil, opts{cookie: cookie})
+	if !strings.Contains(devices.Body.String(), `"how":"recovery code"`) {
+		t.Fatalf("%s", devices.Body.String())
+	}
+
+	// With one, a code is no way in alone: the authenticator's code, or a second recovery code for a lost phone.
+	secret, _ := authenticator(t, r, cookie)
+	ada, _ := r.s.Store.PersonByUsername("ada")
+	w = recoverWith(map[string]string{"code": codes[1]})
+	want(t, w, 401)
+	if !strings.Contains(w.Body.String(), "second-step") {
+		t.Fatalf("%s", w.Body.String())
+	}
+	if left, _ := r.s.Store.RecoveryCodesLeft(ada.ID); left != 7 {
+		t.Fatalf("asking spent a code: %d left", left)
+	}
+	want(t, recoverWith(map[string]string{"code": "AAAAA-AAAAA-AAAAA-AAAAA", "authenticator_code": totpAt(secret, stepAt(clock())+1)}), 403)
+	want(t, recoverWith(map[string]string{"code": codes[1], "authenticator_code": "000000"}), 401)
+	want(t, recoverWith(map[string]string{"code": codes[1], "second_code": codes[1]}), 401)
+	w = recoverWith(map[string]string{"code": codes[1], "authenticator_code": totpAt(secret, stepAt(clock())+1)})
+	want(t, w, 200)
+	devices = r.do("GET", "/_patai/api/devices", nil, opts{cookie: cookieOf(t, w)})
+	if !strings.Contains(devices.Body.String(), `"how":"recovery code and code"`) {
+		t.Fatalf("%s", devices.Body.String())
+	}
+	w = recoverWith(map[string]string{"code": codes[2], "second_code": codes[3]})
+	want(t, w, 200)
+	status := r.do("GET", "/_patai/api/two-step", nil, opts{cookie: cookieOf(t, w)})
+	if !strings.Contains(status.Body.String(), `"set_up_again":true`) || !strings.Contains(status.Body.String(), `"recovery_codes_left":4`) {
+		t.Fatalf("%s", status.Body.String())
+	}
+	want(t, recoverWith(map[string]string{"code": codes[2], "second_code": codes[4]}), 403)
+}
+
+func TestCodesStayOnWhenTheNodesKeyCantBeRead(t *testing.T) {
+	r := newRig(t)
+	still(t)
+	clockSays(r, `{"synced":true}`)
+	owner, _ := r.claim()
+	r.person(owner, "ben", store.RoleMember)
+	secret, codes := authenticator(t, r, r.signIn("ben"))
+	// The key's file damaged: nobody with an authenticator signs in by password alone, or by password and code.
+	key := filepath.Join(r.s.Store.Dir(), sealing.Name)
+	if err := os.WriteFile(key, []byte("damaged"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r.s.sealing.key = nil
+	want(t, r.do("POST", "/_patai/api/sign-in", map[string]string{"username": "ben", "password": password}, opts{}), 503)
+	want(t, r.do("POST", "/api/v1/session", map[string]string{"name": "ben", "password": password,
+		"code": totpAt(secret, stepAt(clock())+1)}, opts{}), 503)
+	recover := map[string]string{"username": "ben", "code": codes[0], "password": "another fine password"}
+	want(t, r.do("POST", "/_patai/api/recover", recover, opts{}), 401)
+	recover["authenticator_code"] = totpAt(secret, stepAt(clock())+1)
+	want(t, r.do("POST", "/_patai/api/recover", recover, opts{}), 503)
+	// Owners still see it on, and someone without one signs in as before.
+	list := r.do("GET", "/api/v1/people", nil, opts{cookie: owner})
+	person, _ := r.s.Store.PersonByUsername("ben")
+	if !strings.Contains(list.Body.String(), `"`+person.UID+`":{"authenticator":true`) {
+		t.Fatalf("%s", list.Body.String())
+	}
+	want(t, r.do("POST", "/_patai/api/sign-in", map[string]string{"username": "ada", "password": password}, opts{}), 200)
 }
 
 func TestWrongCodesWaitForEachPerson(t *testing.T) {

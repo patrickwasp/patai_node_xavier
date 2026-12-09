@@ -94,11 +94,23 @@ func (s *Store) UseStep(userID, step, offset int64) (bool, error) {
 	return n == 1, nil
 }
 
-// TurnOffAuthenticator takes a person's authenticator away, with its entry.
-func (s *Store) TurnOffAuthenticator(userID int64, a Audit) error {
+// TurnOffAuthenticator takes a person's authenticator away, with its entry. A member's recovery codes go with it, and
+// their wrong codes: those came with the authenticator, and turning it on again gives new ones. An owner's stay, as
+// their way back in.
+func (s *Store) TurnOffAuthenticator(p Person, a Audit) error {
 	return s.tx(func(tx *sql.Tx) error {
-		if _, err := tx.Exec(`DELETE FROM authenticators WHERE user_id = ?`, userID); err != nil {
+		if _, err := tx.Exec(`DELETE FROM authenticators WHERE user_id = ?`, p.ID); err != nil {
 			return err
+		}
+		if p.Role != RoleOwner {
+			for _, q := range []string{`DELETE FROM recovery_codes WHERE user_id = ?`, `DELETE FROM wrong_codes WHERE user_id = ?`} {
+				if _, err := tx.Exec(q, p.ID); err != nil {
+					return err
+				}
+			}
+			if _, err := tx.Exec(`DELETE FROM meta WHERE key = ?`, "codes:"+p.UID); err != nil {
+				return err
+			}
 		}
 		return addAudit(tx, a)
 	})

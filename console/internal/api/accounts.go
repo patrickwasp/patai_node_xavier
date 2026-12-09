@@ -205,7 +205,12 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if s.hasCodes(p) {
+	on, err := s.codesOf(p)
+	if err != nil {
+		noKey(w)
+		return
+	}
+	if on {
 		if body.Code == "" {
 			fail(w, http.StatusUnauthorized, "second-step", "send the code from your authenticator too")
 			return
@@ -213,7 +218,12 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		if s.waiting(w, p) {
 			return
 		}
-		if right, _ := s.checkCode(r.Context(), p, nil, body.Code, ""); !right {
+		right, _, err := s.checkCode(r.Context(), p, nil, body.Code, "")
+		if err != nil {
+			noKey(w)
+			return
+		}
+		if !right {
 			s.wrongCode(w, r, p, "code")
 			return
 		}
@@ -249,14 +259,18 @@ func (s *Server) signOut(w http.ResponseWriter, r *http.Request, p *Principal) {
 	clearSession(w)
 }
 
-// recover uses an owner's recovery code to set a new password. It ends that person's sessions, because whoever was
-// signed in may be why they're here.
+// recover sets a new password with a recovery code and signs the browser in. Where the person's authenticator is on it
+// takes the authenticator's code too, or a second recovery code for a lost phone (patai_docs notes/two-step.md, 2): a
+// code alone would let whoever had one take the account. It ends the person's sessions, because whoever was signed in
+// may be why they're here.
 func (s *Server) recover(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Name     string
-		Username string
-		Code     string
-		Password string
+		Name              string
+		Username          string
+		Code              string
+		Password          string
+		AuthenticatorCode string `json:"authenticator_code"`
+		SecondCode        string `json:"second_code"`
 	}
 	if !readJSON(w, r, &body) {
 		return
@@ -276,15 +290,68 @@ func (s *Server) recover(w http.ResponseWriter, r *http.Request) {
 	if person.UID != "" {
 		a.Actor, a.Person = "person:"+person.UID, person.UID
 	}
-	hash := auth.HashSecret(auth.NormalizeCode(body.Code))
-	before, _ := s.Store.SessionsOf(person.ID)
-	a.Result = "ok"
-	_, err := s.Store.Recover(name, hash, auth.HashPassword(body.Password), a)
-	if errors.Is(err, store.ErrNotFound) {
+	refuse := func() {
 		s.throttle.Fail("recover")
 		a.Result = "wrong code"
 		s.Store.AddAudit(a)
 		fail(w, http.StatusForbidden, "bad-code", "that name or code isn't right")
+	}
+	hash := auth.HashSecret(auth.NormalizeCode(body.Code))
+	if person.UID == "" {
+		refuse()
+		return
+	}
+	if has, err := s.Store.HasRecoveryCode(person.ID, hash); err != nil {
+		s.failStore(w, err)
+		return
+	} else if !has {
+		refuse()
+		return
+	}
+	hashes, how := []string{hash}, "recovery code"
+	if on, err := s.codesOf(person); on || err != nil {
+		switch {
+		case body.SecondCode != "":
+			if s.waiting(w, person) {
+				return
+			}
+			second := auth.HashSecret(auth.NormalizeCode(body.SecondCode))
+			if second == hash {
+				s.wrongCode(w, r, person, "recovery code")
+				return
+			}
+			hashes, how = append(hashes, second), "recovery codes"
+			a.Target = "recovery codes"
+		case body.AuthenticatorCode != "":
+			if err != nil {
+				noKey(w)
+				return
+			}
+			if s.waiting(w, person) {
+				return
+			}
+			right, _, err := s.checkCode(r.Context(), person, nil, body.AuthenticatorCode, "")
+			if err != nil {
+				noKey(w)
+				return
+			}
+			if !right {
+				s.wrongCode(w, r, person, "code")
+				return
+			}
+			how = "recovery code and code"
+			a.Target = "recovery code and code"
+		default:
+			fail(w, http.StatusUnauthorized, "second-step", "send the code from your authenticator too, or a second recovery code")
+			return
+		}
+	}
+	before, _ := s.Store.SessionsOf(person.ID)
+	a.Result = "ok"
+	_, err := s.Store.Recover(name, hashes, auth.HashPassword(body.Password), a)
+	if errors.Is(err, store.ErrNotFound) {
+		// The first code was there a moment ago: the second isn't theirs.
+		s.wrongCode(w, r, person, "recovery code")
 		return
 	}
 	if err != nil {
@@ -294,7 +361,12 @@ func (s *Server) recover(w http.ResponseWriter, r *http.Request) {
 	for _, se := range before {
 		s.signins.ended(se.Hash)
 	}
-	w.WriteHeader(http.StatusNoContent)
+	p, err := s.Store.PersonByUID(person.UID)
+	if err != nil {
+		s.failStore(w, err)
+		return
+	}
+	s.finishSignIn(w, r, p, kindBrowser, how)
 }
 
 // confirmPassword is the fresh password a sensitive action asks for. A token has none, and can't reach

@@ -358,7 +358,8 @@ type Session struct {
 	Way     string   `json:"way"`
 	Apps    []string `json:"apps"`
 	Setup   bool     `json:"-"` // made by a set-up code: its person chooses a password without the old one
-	// How it was signed in: password, password and code, password and recovery code, passkey, claim, recovery, code.
+	// How it was signed in: password, password and code, password and recovery code, passkey, recovery code, recovery
+	// code and code, recovery codes, claim, connect code or set-up code.
 	How       string `json:"how"`
 	CreatedAt string `json:"created_at"`
 	UsedAt    string `json:"used_at"`
