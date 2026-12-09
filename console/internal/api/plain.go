@@ -42,7 +42,7 @@ unit's screen or card:</p>
 			for _, name := range owner.Names {
 				fmt.Fprintf(w, `<li><a href="https://%[1]s/">https://%[1]s/</a></li>`, html.EscapeString(name))
 			}
-			fmt.Fprint(w, "</ul>\n<p>This page can't prove it's the unit's, so check the address you end up at.</p>\n")
+			fmt.Fprint(w, "</ul>\n<p>This page can't prove it's the node's, so check the address you end up at.</p>\n")
 		}
 	})
 }

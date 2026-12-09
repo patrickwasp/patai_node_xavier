@@ -55,13 +55,13 @@ func (r *Runner) cameBack(j store.Job) (string, string) {
 	switch j.Kind {
 	case "rename":
 		if r.Name != j.Target {
-			return store.JobFailed, "the unit restarted as " + r.Name
+			return store.JobFailed, "the node restarted as " + r.Name
 		}
-		return store.JobSucceeded, "unit restarted as " + j.Target
+		return store.JobSucceeded, "node restarted as " + j.Target
 	case "shutdown":
-		return store.JobSucceeded, "unit stopped, and has started again"
+		return store.JobSucceeded, "node stopped, and has started again"
 	}
-	return store.JobSucceeded, "unit restarted"
+	return store.JobSucceeded, "node restarted"
 }
 
 func (r *Runner) Wake() {
@@ -90,7 +90,7 @@ func (r *Runner) Reconcile() error {
 			state, result := r.cameBack(j)
 			r.finish(j, state, result)
 		} else {
-			r.finish(j, store.JobFailed, "interrupted by a restart of the unit")
+			r.finish(j, store.JobFailed, "interrupted by a restart of the node")
 		}
 	}
 	return nil
@@ -164,7 +164,7 @@ func (r *Runner) run(ctx context.Context, j store.Job) {
 	switch {
 	case errors.As(err, &refused):
 		log.Printf("job %d: %v", j.ID, err)
-		r.finish(j, store.JobFailed, "the unit's root helper isn't answering")
+		r.finish(j, store.JobFailed, "the node's root helper isn't answering")
 	case err != nil:
 		r.finish(j, store.JobFailed, err.Error())
 	case downs(j.Kind):
@@ -217,9 +217,9 @@ func (r *Runner) waitForReboot(ctx context.Context, j store.Job) {
 	case <-ctx.Done():
 	case <-time.After(rebootGrace):
 		if j.Kind == "shutdown" {
-			r.finish(j, store.JobFailed, "the unit didn't stop")
+			r.finish(j, store.JobFailed, "the node didn't stop")
 		} else {
-			r.finish(j, store.JobFailed, "the unit didn't restart")
+			r.finish(j, store.JobFailed, "the node didn't restart")
 		}
 	}
 }

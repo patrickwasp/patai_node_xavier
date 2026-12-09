@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils"
 
 export default function AppsPage() {
   const apps = useApps()
-  const { info, infoError, error, operate, owner } = apps
+  const { info, infoError, error } = apps
   return (
     <>
       <PageTitle hint="An app starts the services it needs. Two apps can share one.">Apps</PageTitle>
@@ -31,7 +31,7 @@ export default function AppsPage() {
           <span className="sr-only">Loading</span>
         </div>
       )}
-      {info?.apps.length === 0 && <Muted>This unit has no apps.</Muted>}
+      {info?.apps.length === 0 && <Muted>This node has no apps.</Muted>}
       <div className="grid items-start gap-4 md:grid-cols-2">
         {info?.apps.map((app) => {
           const state = appState(app, info)
@@ -52,17 +52,17 @@ export default function AppsPage() {
               </div>
               <AppControls app={app} apps={apps} />
               {app.on && <Reach app={app} />}
-              {app.on && app.apis.length > 0 && operate && <TodayLine />}
+              {app.on && app.apis.length > 0 && <TodayLine />}
               <div className="flex gap-4 text-sm text-muted-foreground">
                 <Link href={details} prefetch={false} className="underline underline-offset-4">
                   Details
                 </Link>
-                {app.apis.length > 0 && !app.key && owner && (
+                {app.apis.length > 0 && !app.key && (
                   <Link href={`${details}&tab=keys`} prefetch={false} className="underline underline-offset-4">
                     Keys
                   </Link>
                 )}
-                {app.apis.length > 0 && !app.key && operate && (
+                {app.apis.length > 0 && !app.key && (
                   <Link href={`${details}&tab=usage`} prefetch={false} className="underline underline-offset-4">
                     Usage
                   </Link>
@@ -72,8 +72,7 @@ export default function AppsPage() {
           )
         })}
       </div>
-      {owner && info && <OutsideModels apps={info.apps} />}
-      {!operate && <Muted>Your role can look at apps but not turn them on or off.</Muted>}
+      {info && <OutsideModels apps={info.apps} />}
     </>
   )
 }

@@ -161,11 +161,11 @@ func (s *Server) openPerson(ctx context.Context, service string, c computer) (ta
 		}
 		var started struct{ Address, Key string }
 		if err := json.Unmarshal([]byte(resp.Output), &started); err != nil {
-			return nil, "", nil, errors.New("the unit couldn't say where it is")
+			return nil, "", nil, errors.New("the node couldn't say where it is")
 		}
 		target, err = url.Parse(started.Address)
 		if err != nil || target.Scheme != "http" || target.Hostname() != "127.0.0.1" || started.Key == "" {
-			return nil, "", nil, errors.New("the unit couldn't say where it is")
+			return nil, "", nil, errors.New("the node couldn't say where it is")
 		}
 		key = started.Key
 	}

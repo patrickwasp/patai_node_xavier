@@ -2,7 +2,7 @@
 
 import { LogsView } from "@/components/logs"
 
-/** The audit log is a view of the Logs page now. This address still opens it. */
+/** The audit trail: a view of the Logs page, at an address of its own. */
 export default function AuditPage() {
-  return <LogsView initial="audit" />
+  return <LogsView view="audit" />
 }

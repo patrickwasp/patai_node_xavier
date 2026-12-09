@@ -65,7 +65,7 @@ export default function ClaimPage() {
   if (settled) {
     return (
       <SoloPage name={identity.name} title="Start from a backup?">
-        <Muted>A backup of a unit brings back its people, settings, apps and their data.</Muted>
+        <Muted>A backup of a node brings back its people, settings, apps and their data.</Muted>
         <Button size="lg" onClick={() => router.replace("/backups/#restore")}>
           Restore a backup
         </Button>
@@ -113,14 +113,14 @@ export default function ClaimPage() {
   }
 
   return (
-    <SoloPage name={identity.name} title="Claim this unit">
+    <SoloPage name={identity.name} title="Claim this node">
       <Muted>You&apos;ll become its owner, and only you will be able to manage it.</Muted>
 
       {identity.fingerprint && (
         <Notice level="warn" title="First, check this fingerprint">
           <p>
-            It must match the one on the unit&apos;s screen or card. If it doesn&apos;t, stop here: this may not be your
-            unit.
+            It must match the one on the node&apos;s screen or card. If it doesn&apos;t, stop here: this may not be your
+            node.
           </p>
           <code className="mt-2 block font-mono text-sm select-all">
             {fingerprintLines(identity.fingerprint).map((line) => (
@@ -139,7 +139,7 @@ export default function ClaimPage() {
               label="Claim code"
               name="code"
               defaultValue={prefilled}
-              hint={prefilled ? "Filled in from the QR code." : "It's on the unit's screen or card."}
+              hint={prefilled ? "Filled in from the QR code." : "It's on the node's screen or card."}
               autoComplete="off"
               autoCapitalize="characters"
               spellCheck={false}
@@ -149,10 +149,12 @@ export default function ClaimPage() {
             <Field
               label="Your name"
               name="name"
-              hint="Letters, numbers and . _ @ - only. You'll log in with this."
+              hint="Lower case letters, numbers and . _ - only. You'll sign in with this."
               autoComplete="username"
               autoCapitalize="none"
               spellCheck={false}
+              pattern="[a-z0-9][a-z0-9._\-]{0,63}"
+              maxLength={64}
               required
             />
             <Field
@@ -161,12 +163,13 @@ export default function ClaimPage() {
               type="password"
               autoComplete="new-password"
               hint="At least 10 characters."
+              minLength={10}
               required
             />
             <Field label="Password again" name="confirm" type="password" autoComplete="new-password" required />
             <ErrorNote>{error}</ErrorNote>
             <Button type="submit" size="lg" disabled={busy}>
-              {busy ? "Claiming…" : "Claim this unit"}
+              {busy ? "Claiming…" : "Claim this node"}
             </Button>
           </form>
         </CardContent>
@@ -180,7 +183,7 @@ function RecoveryCodes({ codes, name, onDone }: { codes: string[]; name: string;
     <SoloPage name={name} title="Save your recovery codes">
       <Notice level="warn" title="You will never see these again">
         If you forget your password, one of these codes is how you get back in. Each one works once. Without them, a
-        forgotten password can mean reflashing the unit.
+        forgotten password can mean reflashing the node.
       </Notice>
 
       <Card>

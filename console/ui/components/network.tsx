@@ -1,26 +1,23 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
 
 import { Choice } from "@/components/choice"
 import { ErrorNote, Field, Muted, Notice, Panel, Row } from "@/components/common"
-import { CurrentPassword, FormDialog } from "@/components/form-dialog"
+import { FormDialog } from "@/components/form-dialog"
 import { useIdentity } from "@/components/gate"
-import { isOwner, useSession } from "@/components/session"
 import { Button } from "@/components/ui/button"
 import { api, ApiError, plainError } from "@/lib/api"
 import { field, usePoll } from "@/lib/hooks"
 import { networkSummary } from "@/lib/labels"
 import type { NetworkLast, NetworkPort, NetworkStatus, NetworkTrial } from "@/lib/types"
 
-/** Sent when this page starts a change, so the banner looks at once. */
-const NETWORK_EVENT = "patai:network"
 const PORTS_EVERY_MS = 15_000
 const TRIAL_EVERY_MS = 3_000
 const RESTING_MS = 30_000
 
 const MODES = [
-  { value: "dhcp", label: "DHCP", hint: "The network gives the address. This is how a new unit starts." },
+  { value: "dhcp", label: "DHCP", hint: "The network gives the address. This is how a new node starts." },
   { value: "static", label: "Static", hint: "An address you choose, for a network with no DHCP or a fixed address." },
 ]
 
@@ -45,23 +42,100 @@ function reachedThrough(port: NetworkPort, via: string): boolean {
   return port.addresses.some((address) => address.split("/")[0] === via) || port.link_local === via
 }
 
-export function NetworkPorts() {
-  const session = useSession()
+type Network = {
+  status: NetworkStatus | null
+  /** What went wrong the last time the node was asked, if it did. */
+  error: string | null
+  trial: NetworkTrial | null
+  /** When the change being tried goes back by itself, by this browser's clock. */
+  deadline: number
+  /** The page lost the node while a change was tried: expected when its address changed. */
+  lost: boolean
+  ended: NetworkLast | null
+  dismiss: () => void
+  load: () => Promise<void>
+  /** This page started a change: the banner follows it at once. */
+  started: (trial: NetworkTrial) => void
+  /** Asks more often while a part of the page shows the ports. Returns the undo. */
+  watch: () => () => void
+}
+
+const NetworkContext = createContext<Network | null>(null)
+
+function useNetwork(): Network {
+  const network = useContext(NetworkContext)
+  if (network === null) throw new Error("useNetwork outside NetworkWatch")
+  return network
+}
+
+/**
+ * The node's network, asked for once for the whole page: the banner and System's ports both read it. It follows a
+ * change being tried when the page loses the node, and keeps how it ended.
+ */
+export function NetworkWatch({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<NetworkStatus | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [trial, setTrial] = useState<NetworkTrial | null>(null)
+  const [deadline, setDeadline] = useState(0)
+  const [lost, setLost] = useState(false)
+  const [ended, setEnded] = useState<NetworkLast | null>(null)
+  const [watchers, setWatchers] = useState(0)
+  const seen = useRef<string | null>(null)
+  // Goes up when this page starts a trial, so an answer to a question asked before then is ignored.
+  const turn = useRef(0)
+
   const load = useCallback(async () => {
+    const asked = turn.current
     try {
-      setStatus(await api<NetworkStatus>("/api/v1/network"))
+      const next = await api<NetworkStatus>("/api/v1/network", { timeoutMs: 8_000 })
+      if (asked !== turn.current) return
+      setStatus(next)
       setError(null)
+      setLost(false)
+      setTrial(next.trial)
+      if (next.trial) {
+        seen.current = next.trial.id
+        setDeadline(Date.now() + next.trial.left_s * 1000)
+      } else if (seen.current) {
+        if (next.last?.id === seen.current) setEnded(next.last)
+        seen.current = null
+      }
     } catch (failure) {
+      if (asked !== turn.current) return
       setError(plainError(failure))
+      if (seen.current && failure instanceof ApiError && failure.status === 0) setLost(true)
     }
   }, [])
-  usePoll(load, PORTS_EVERY_MS)
-  useEffect(() => {
-    window.addEventListener(NETWORK_EVENT, load)
-    return () => window.removeEventListener(NETWORK_EVENT, load)
-  }, [load])
+  usePoll(load, trial || lost ? TRIAL_EVERY_MS : watchers > 0 ? PORTS_EVERY_MS : RESTING_MS)
+
+  const started = useCallback(
+    (next: NetworkTrial) => {
+      // The trial comes with it: a look could lose the race with the switch, and leave this page without the new
+      // address to send its owner to.
+      turn.current += 1
+      seen.current = next.id
+      setTrial(next)
+      setDeadline(Date.now() + next.left_s * 1000)
+      void load()
+    },
+    [load]
+  )
+  const watch = useCallback(() => {
+    setWatchers((count) => count + 1)
+    return () => setWatchers((count) => count - 1)
+  }, [])
+  const dismiss = useCallback(() => setEnded(null), [])
+
+  const value = useMemo(
+    () => ({ status, error, trial, deadline, lost, ended, dismiss, load, started, watch }),
+    [status, error, trial, deadline, lost, ended, dismiss, load, started, watch]
+  )
+  return <NetworkContext.Provider value={value}>{children}</NetworkContext.Provider>
+}
+
+export function NetworkPorts() {
+  const { status, error, watch } = useNetwork()
+  useEffect(watch, [watch])
 
   if (!status) {
     return (
@@ -78,7 +152,7 @@ export function NetworkPorts() {
         </Notice>
       )}
       {status.ports.map((port, index) => (
-        <PortPanel key={port.id} port={port} status={status} owner={isOwner(session)} first={index === 0} />
+        <PortPanel key={port.id} port={port} status={status} first={index === 0} />
       ))}
     </>
   )
@@ -88,12 +162,10 @@ export function NetworkPorts() {
 function PortPanel({
   port,
   status,
-  owner,
   first,
 }: {
   port: NetworkPort
   status: NetworkStatus
-  owner: boolean
   first: boolean
 }) {
   const [editing, setEditing] = useState(false)
@@ -108,7 +180,6 @@ function PortPanel({
         </>
       }
       action={
-        owner &&
         port.interface && (
           <Button variant="outline" size="sm" onClick={() => setEditing(true)} disabled={status.trial !== null}>
             Change
@@ -117,7 +188,7 @@ function PortPanel({
       }
     >
       {!port.interface ? (
-        <Muted>This unit doesn&apos;t have this port.</Muted>
+        <Muted>This node doesn&apos;t have this port.</Muted>
       ) : (
         <dl className="grid gap-1.5">
           <Row label="Cable">{cable(port)}</Row>
@@ -146,7 +217,7 @@ function PortPanel({
           </Row>
         </dl>
       )}
-      {here && <Muted>You&apos;re connected to the unit through this port.</Muted>}
+      {here && <Muted>You&apos;re connected to the node through this port.</Muted>}
       {trying && <Muted>A change is being tried on this port. Keep it or undo it at the top of the page.</Muted>}
       {editing && (
         <EditPort port={port} trialSeconds={status.trial_s} here={here} onClose={() => setEditing(false)} />
@@ -167,6 +238,7 @@ function EditPort({
   onClose: () => void
 }) {
   const [mode, setMode] = useState(port.saved.mode)
+  const { started } = useNetwork()
   const minutes = Math.round(trialSeconds / 60)
   return (
     <FormDialog
@@ -175,9 +247,9 @@ function EditPort({
       title={`Change ${port.label}`}
       description={
         <>
-          The unit tries it first, and goes back to how it is now unless you keep it within {minutes} minutes.
+          The node tries it first, and goes back to how it is now unless you keep it within {minutes} minutes.
           {here &&
-            " You're connected through this port, so if its address changes, this page loses the unit and you keep the change from the new address."}
+            " You're connected through this port, so if its address changes, this page loses the node and you keep the change from the new address."}
         </>
       }
       submit="Try it"
@@ -191,12 +263,10 @@ function EditPort({
             : { mode, dns }
         const trial = await api<NetworkTrial>(`/api/v1/network/${port.id}`, {
           method: "PUT",
-          body: { ...body, current_password: field(form, "current_password") },
+          body,
         })
         onClose()
-        // The trial goes with it: a look could lose the race with the switch, and leave this page without
-        // the new address to send its owner to.
-        window.dispatchEvent(new CustomEvent<NetworkTrial>(NETWORK_EVENT, { detail: trial }))
+        started(trial)
       }}
     >
       <Choice
@@ -244,63 +314,20 @@ function EditPort({
         autoCapitalize="none"
         autoCorrect="off"
       />
-      <CurrentPassword />
     </FormDialog>
   )
 }
 
 /**
- * A change being tried, from any page, for owners. It follows the change when this page loses the unit, and
+ * A change being tried, from any page, for owners. It follows the change when this page loses the node, and
  * says how it ended.
  */
 export function NetworkTrialBanner() {
   const { identity } = useIdentity()
-  const [status, setStatus] = useState<NetworkStatus | null>(null)
-  const [trial, setTrial] = useState<NetworkTrial | null>(null)
-  const [deadline, setDeadline] = useState(0)
-  const [lost, setLost] = useState(false)
-  const [ended, setEnded] = useState<NetworkLast | null>(null)
+  const { status, trial, deadline, lost, ended, dismiss, load } = useNetwork()
   const [now, setNow] = useState(() => Date.now())
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const seen = useRef<string | null>(null)
-  // Goes up when this page starts a trial, so an answer to a question asked before then is ignored.
-  const turn = useRef(0)
-
-  const load = useCallback(async () => {
-    const asked = turn.current
-    try {
-      const next = await api<NetworkStatus>("/api/v1/network", { timeoutMs: 8_000 })
-      if (asked !== turn.current) return
-      setStatus(next)
-      setLost(false)
-      setTrial(next.trial)
-      if (next.trial) {
-        seen.current = next.trial.id
-        setDeadline(Date.now() + next.trial.left_s * 1000)
-      } else if (seen.current) {
-        if (next.last?.id === seen.current) setEnded(next.last)
-        seen.current = null
-      }
-    } catch (failure) {
-      if (asked === turn.current && seen.current && failure instanceof ApiError && failure.status === 0) setLost(true)
-    }
-  }, [])
-  usePoll(load, trial || lost ? TRIAL_EVERY_MS : RESTING_MS)
-  useEffect(() => {
-    function started(event: Event) {
-      const started = (event as CustomEvent<NetworkTrial | undefined>).detail
-      if (started) {
-        turn.current += 1
-        seen.current = started.id
-        setTrial(started)
-        setDeadline(Date.now() + started.left_s * 1000)
-      }
-      void load()
-    }
-    window.addEventListener(NETWORK_EVENT, started)
-    return () => window.removeEventListener(NETWORK_EVENT, started)
-  }, [load])
   useEffect(() => {
     if (!trial) return
     const timer = setInterval(() => setNow(Date.now()), 1000)
@@ -324,10 +351,10 @@ export function NetworkTrialBanner() {
   const left = (deadline - now) / 1000
   if (trial && lost) {
     return (
-      <Notice level="warn" title="This page lost the unit">
+      <Notice level="warn" title="This page lost the node">
         <div className="grid gap-2">
           <p>
-            That&apos;s expected if its address changed. To keep the change, open the unit at its new address, log in and
+            That&apos;s expected if its address changed. To keep the change, open the node at its new address, sign in and
             keep it there {left > 0 ? `within ${clock(left)}` : "now"}:
           </p>
           <ul className="grid gap-1">
@@ -341,14 +368,14 @@ export function NetworkTrialBanner() {
           </ul>
           {identity.fingerprint && (
             <p>
-              Your browser will warn about the certificate there too. It&apos;s the unit if the fingerprint is{" "}
+              Your browser will warn about the certificate there too. It&apos;s the node if the fingerprint is{" "}
               <code className="font-mono text-xs break-all">{identity.fingerprint}</code>.
             </p>
           )}
           <p>
             {left > 0
-              ? "If nobody keeps it, the unit goes back by itself, and this page carries on."
-              : "If it was kept, the unit is at the new address. If not, it's going back, and this page carries on when it answers."}
+              ? "If nobody keeps it, the node goes back by itself, and this page carries on."
+              : "If it was kept, the node is at the new address. If not, it's going back, and this page carries on when it answers."}
           </p>
         </div>
       </Notice>
@@ -363,14 +390,14 @@ export function NetworkTrialBanner() {
           <p>
             {networkSummary(trial.setting)}.{" "}
             {trial.reverting
-              ? "The unit is going back to how it was."
+              ? "The node is going back to how it was."
               : trial.applied
-                ? `Unless you keep it, the unit goes back to how it was in ${clock(left)}.`
-                : "The unit is making the change."}
+                ? `Unless you keep it, the node goes back to how it was in ${clock(left)}.`
+                : "The node is making the change."}
           </p>
           {trial.applied && elsewhere && (
             <p>
-              You&apos;re reaching the unit through another port, so this page doesn&apos;t show that {port?.label} works.
+              You&apos;re reaching the node through another port, so this page doesn&apos;t show that {port?.label} works.
             </p>
           )}
           <ErrorNote>{error}</ErrorNote>
@@ -391,11 +418,11 @@ export function NetworkTrialBanner() {
     const words = {
       kept: { level: "good" as const, text: `The change to ${label} is kept.` },
       undone: { level: "unknown" as const, text: `The change to ${label} was undone.` },
-      "went back": { level: "warn" as const, text: `Nobody kept the change to ${label}, so the unit went back to how it was.` },
+      "went back": { level: "warn" as const, text: `Nobody kept the change to ${label}, so the node went back to how it was.` },
     }[ended.outcome]
     return (
       <Notice level={words.level} title={words.text}>
-        <Button variant="outline" size="sm" onClick={() => setEnded(null)}>
+        <Button variant="outline" size="sm" onClick={dismiss}>
           Dismiss
         </Button>
       </Notice>

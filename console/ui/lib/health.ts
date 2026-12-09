@@ -29,7 +29,7 @@ export function assess(status: Status): Health {
   if (report === null) {
     return {
       level: "unknown",
-      title: "The unit hasn't reported yet",
+      title: "The node hasn't reported yet",
       detail: "Its first report usually appears within a minute of starting.",
     }
   }
@@ -38,32 +38,32 @@ export function assess(status: Status): Health {
     const names = report.failed.join(", ")
     return {
       level: "bad",
-      title: "The unit needs attention",
-      detail: names ? `Not working: ${names}` : "Part of the unit has stopped working.",
+      title: "The node needs attention",
+      detail: names ? `Not working: ${names}` : "Part of the node has stopped working.",
     }
   }
 
   if (isStale(status)) {
-    return { level: "warn", title: "No recent report from the unit", detail: null }
+    return { level: "warn", title: "No recent report from the node", detail: null }
   }
 
   if (report.state === "starting" || report.state === "initializing") {
-    return { level: "warn", title: "The unit is starting", detail: null }
+    return { level: "warn", title: "The node is starting", detail: null }
   }
   if (report.state === "stopping" || report.state === "maintenance") {
-    return { level: "warn", title: "The unit is shutting down", detail: null }
+    return { level: "warn", title: "The node is shutting down", detail: null }
   }
   if (report.state !== "running") {
     return {
       level: "unknown",
-      title: "The unit's state isn't clear",
+      title: "The node's state isn't clear",
       detail: report.state ? `It reports “${report.state}”.` : "Its report doesn't say.",
     }
   }
 
   const full = report.disks.find(({ disk }) => disk.used / disk.size >= DISK_FULL)
   if (full) {
-    return { level: "warn", title: "The unit is nearly full", detail: `${full.label} is nearly full.` }
+    return { level: "warn", title: "The node is nearly full", detail: `${full.label} is nearly full.` }
   }
   if (report.workload?.state === "running" && report.workload.healthy === false) {
     const name = report.workload.stack ? appTitle(report.workload.stack) : "The app"
@@ -87,7 +87,7 @@ export function assess(status: Status): Health {
     return {
       level: "warn",
       title: "The disk didn't mount",
-      detail: "Apps can't run. Restart the unit, and if that doesn't help, it needs service.",
+      detail: "Apps can't run. Restart the node, and if that doesn't help, it needs service.",
     }
   }
   if (report.nvmePresent === false) {
@@ -97,5 +97,5 @@ export function assess(status: Status): Health {
       detail: "Apps can't run without it.",
     }
   }
-  return { level: "good", title: "The unit is healthy", detail: null }
+  return { level: "good", title: "The node is healthy", detail: null }
 }

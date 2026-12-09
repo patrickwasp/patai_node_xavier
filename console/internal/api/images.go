@@ -128,7 +128,7 @@ func (s *Server) images(w http.ResponseWriter, r *http.Request, rt route, v *vie
 		apiError(w, http.StatusBadRequest, "invalid_request_error", "invalid_size", "size is width x height, such as "+strings.Join(sizes, ", "))
 		return
 	case req.ResponseFormat != "" && req.ResponseFormat != "b64_json":
-		apiError(w, http.StatusBadRequest, "invalid_request_error", "invalid_response_format", "only b64_json: the unit keeps no images")
+		apiError(w, http.StatusBadRequest, "invalid_request_error", "invalid_response_format", "only b64_json: the node keeps no images")
 		return
 	}
 	// The service runs one image model, its first. A request's model, such as dall-e-2, is taken as that one, as a chat
@@ -189,7 +189,7 @@ func (s *Server) imageTurn(w http.ResponseWriter, ctx context.Context, waiting i
 	if s.imaging.waiting >= waiting {
 		s.imaging.Unlock()
 		w.Header().Set("Retry-After", "30")
-		apiError(w, http.StatusTooManyRequests, "rate_limit_error", "images_busy", "the unit is making other images: try again soon")
+		apiError(w, http.StatusTooManyRequests, "rate_limit_error", "images_busy", "the node is making other images: try again soon")
 		return nil, false
 	}
 	s.imaging.waiting++

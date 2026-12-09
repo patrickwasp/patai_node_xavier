@@ -50,8 +50,8 @@ const UnknownToken = "unknown token"
 
 var (
 	ErrIncompatible = errors.New("state format not readable by this release")
-	ErrClaimed      = errors.New("unit is already claimed")
-	ErrLastOwner    = errors.New("a unit must keep one owner")
+	ErrClaimed      = errors.New("node is already claimed")
+	ErrLastOwner    = errors.New("a node must keep one owner")
 	ErrNotFound     = errors.New("not found")
 	ErrExists       = errors.New("name is already in use")
 )

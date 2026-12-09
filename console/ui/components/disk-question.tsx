@@ -13,7 +13,7 @@ import type { DiskStatus } from "@/lib/types"
 export const needsAnswer = (disk: DiskStatus) => disk.state === "undecided" || disk.state === "foreign"
 
 export const diskTitle = (disk: DiskStatus) =>
-  disk.state === "foreign" ? "This unit's disk isn't set up" : "This unit has a disk from before"
+  disk.state === "foreign" ? "This node's disk isn't set up" : "This node has a disk from before"
 
 const ANSWERS = [
   {
@@ -30,12 +30,12 @@ const ANSWERS = [
 
 function describe(disk: DiskStatus): string {
   const used = disk.used > 0 ? `about ${bytes(disk.used)}` : "data"
-  return `The NVMe has ${used} on it from before this unit was flashed or reset.`
+  return `The NVMe has ${used} on it from before this node was flashed or reset.`
 }
 
 /**
- * Keep or erase. Until someone answers, the disk isn't even mounted. `password` is for someone who has
- * just typed theirs; anyone else is asked.
+ * Keep or erase. Until someone answers, the disk isn't even mounted. Erasing can't be undone, so it takes the
+ * password: `password` is for someone who has just typed theirs; anyone else is asked.
  */
 export function DiskQuestion({
   disk,
@@ -52,7 +52,7 @@ export function DiskQuestion({
     if (finished.state === "succeeded") void onDone()
   })
   const form = useSubmit(async (values) => {
-    await start(`/api/v1/disk/${answer}`, { current_password: password ?? field(values, "current_password") })
+    await start(`/api/v1/disk/${answer}`, answer === "erase" ? { current_password: password ?? field(values, "current_password") } : {})
   })
   const failure = job?.state === "failed" ? `That didn't work: ${job.result}` : null
   const erasing = answer === "erase"
@@ -67,7 +67,7 @@ export function DiskQuestion({
           <Choice name="answer" label="What should happen to it?" options={ANSWERS} defaultValue="keep" onChange={setAnswer} />
         </>
       )}
-      {password === undefined && <CurrentPassword />}
+      {erasing && password === undefined && <CurrentPassword />}
       <ErrorNote>{form.error ?? error ?? failure}</ErrorNote>
       <Button type="submit" size="lg" variant={erasing ? "destructive" : "default"} disabled={busy || form.busy}>
         {busy || form.busy ? "Working…" : setUpOnly ? "Erase and set it up" : erasing ? "Erase the disk" : "Keep them"}

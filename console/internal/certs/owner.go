@@ -77,7 +77,7 @@ func Check(chainPEM, keyPEM []byte, hostname string, now time.Time, clockTrusted
 	}
 	leaf := chain[0]
 	if leaf.IsCA {
-		return nil, none, errors.New("the first certificate is a CA's: give this unit's own certificate first, then the ones that issued it")
+		return nil, none, errors.New("the first certificate is a CA's: give this node's own certificate first, then the ones that issued it")
 	}
 	if !publicMatches(leaf, key) {
 		return nil, none, errors.New("that key isn't the certificate's")
@@ -104,7 +104,7 @@ func Check(chainPEM, keyPEM []byte, hostname string, now time.Time, clockTrusted
 		name = strings.ToLower(strings.TrimSuffix(name, "."))
 		switch {
 		case strings.Contains(name, "*"):
-			return nil, none, errors.New("wildcard certificates can't be used: this unit's storage isn't encrypted, so a stolen unit would give up a key for every name under it")
+			return nil, none, errors.New("wildcard certificates can't be used: this node's storage isn't encrypted, so a stolen node would give up a key for every name under it")
 		case ownName(name, hostname):
 			owner.Names = append(owner.Names, name)
 		default:
@@ -115,7 +115,7 @@ func Check(chainPEM, keyPEM []byte, hostname string, now time.Time, clockTrusted
 		owner.Unused = append(owner.Unused, ip.String())
 	}
 	if len(owner.Names) == 0 {
-		return nil, none, errors.New("the certificate has no DNS name the unit can use it for. Addresses and .local names always use the unit's own certificate")
+		return nil, none, errors.New("the certificate has no DNS name the node can use it for. Addresses and .local names always use the node's own certificate")
 	}
 
 	// Dates are checked by the unit's clock only when that's known to be right. Otherwise anything inside every

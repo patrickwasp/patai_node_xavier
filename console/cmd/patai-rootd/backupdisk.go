@@ -132,7 +132,7 @@ func listDisks() ([]rootd.BackupDisk, error) {
 			case slices.Contains(diskTypes, kind):
 				f.Usable = true
 			case kind == "vfat":
-				f.Why = "FAT32 can't hold a backup over 4 GiB"
+				f.Why = "FAT32 can't hold a backup over 4.3 GB"
 			case kind == "ntfs":
 				f.Why = "an NTFS disk can only be read here"
 			default:

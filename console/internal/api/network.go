@@ -19,7 +19,7 @@ func (s *Server) getNetwork(w http.ResponseWriter, r *http.Request, p *Principal
 	}
 	var status map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(output), &status); err != nil {
-		fail(w, http.StatusBadGateway, "rootd", "the unit couldn't say how its network is")
+		fail(w, http.StatusBadGateway, "rootd", "the node couldn't say how its network is")
 		return
 	}
 	via := ""
@@ -33,13 +33,12 @@ func (s *Server) getNetwork(w http.ResponseWriter, r *http.Request, p *Principal
 }
 
 // tryNetwork changes one port for a while: unless the owner keeps it, the unit goes back by itself. A port
-// is how everyone reaches the unit, so it takes the owner and a fresh password, and never a token.
+// is how everyone reaches the unit, so it takes the owner, and never a token.
 func (s *Server) tryNetwork(w http.ResponseWriter, r *http.Request, p *Principal) {
 	var body struct {
 		network.Setting
-		CurrentPassword string `json:"current_password"`
 	}
-	if !readJSON(w, r, &body) || !s.confirmPassword(w, p, body.CurrentPassword) {
+	if !readJSON(w, r, &body) {
 		return
 	}
 	port := r.PathValue("port")
@@ -77,7 +76,7 @@ func (s *Server) networkDecision(verb string) authed {
 			return
 		}
 		if !network.ValidID(body.ID) {
-			fail(w, http.StatusBadRequest, "bad-id", "that isn't a change this unit made")
+			fail(w, http.StatusBadRequest, "bad-id", "that isn't a change this node made")
 			return
 		}
 		if _, ok := s.ask(w, r, rootd.Request{Verb: verb, Target: body.ID}); !ok {

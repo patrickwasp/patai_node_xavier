@@ -18,7 +18,7 @@ export function CodeList({ codes, name }: { codes: string[]; name: string }) {
     `Recovery codes for ${name}`,
     "",
     "Each code works once, to set a new password if you forget yours.",
-    "Keep them somewhere safe. The unit can't show them again.",
+    "Keep them somewhere safe. The node can't show them again.",
     "",
     plain,
     "",

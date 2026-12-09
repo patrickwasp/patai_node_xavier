@@ -11,6 +11,16 @@ export const SCOPES = [
   { value: "audit", label: "Audit", hint: "Reads everyone's sign-ins, devices and addresses. Runs out in 90 days unless you set days." },
 ]
 
+/** Who did something, in the trail or a job: people are written by id and named from People while they're here
+ * (patai_docs notes/people.md, decision 12). */
+export function actorLabel(actor: string, name?: string): string {
+  if (name) return name
+  if (actor === "node" || actor === "schedule" || actor === "restore") return "The node"
+  if (actor.startsWith("token:")) return `Token ${actor.slice(6)}`
+  if (actor === "root") return "root"
+  return "Someone"
+}
+
 export function roleLabel(role: string): string {
   if (role === "key") return "API key"
   return ROLES.find((item) => item.value === role)?.label ?? SCOPES.find((item) => item.value === role)?.label ?? role
@@ -34,7 +44,7 @@ function modelOf(target: string): string {
 export function jobTitle(job: Pick<Job, "kind" | "target">): string {
   switch (job.kind) {
     case "reboot":
-      return "Restart the unit"
+      return "Restart the node"
     case "workload-start":
       return `Turn on ${appTitle(job.target)}`
     case "workload-stop":
@@ -64,9 +74,9 @@ export function jobTitle(job: Pick<Job, "kind" | "target">): string {
     case "update-upload":
       return `Install ${job.target} from a file`
     case "rename":
-      return `Rename the unit ${job.target}`
+      return `Rename the node ${job.target}`
     case "shutdown":
-      return "Shut the unit down"
+      return "Shut the node down"
     case "backup":
       return job.target === "scheduled" ? "Scheduled backup" : "Back up"
     case "backup-check":
@@ -116,20 +126,20 @@ export function installSource(source: string): string {
 }
 
 const AUDIT_ACTIONS: Record<string, string> = {
-  claim: "Claimed the unit",
-  login: "Logged in",
+  claim: "Claimed the node",
+  login: "Signed in",
   recover: "Used a recovery code",
   "change-password": "Changed their password",
   "create-user": "Added a person",
   "delete-user": "Removed a person",
   "reset-password": "Reset a password",
-  "reset-owner": "Reset an owner's password on the unit",
-  "new-claim": "Made a new claim code on the unit",
-  "create-token": "Created an API token",
-  "delete-token": "Deleted an API token or key",
-  "create-key": "Made an API key",
+  "reset-owner": "Reset an owner's password on the node",
+  "new-claim": "Made a new claim code on the node",
+  "create-token": "Added an API token",
+  "delete-token": "Removed an API token or key",
+  "create-key": "Added an API key",
   "key-limits": "Changed an API key's limits",
-  reboot: "Restarted the unit",
+  reboot: "Restarted the node",
   "workload-start": "Turned an app on",
   "workload-stop": "Turned an app off",
   "workload-fetch": "Downloaded an app",
@@ -156,17 +166,16 @@ const AUDIT_ACTIONS: Record<string, string> = {
   "network-undo": "Undid a network change",
   "clock-set": "Set the clock",
   "power-mode": "Changed the power mode",
-  rename: "Renamed the unit",
-  shutdown: "Shut the unit down",
+  rename: "Renamed the node",
+  shutdown: "Shut the node down",
   "certificate-set": "Put a certificate in use",
   "certificate-remove": "Removed the certificate",
   "support-bundle": "Made a support bundle",
 }
 
 const AUDIT_REFUSED: Record<string, string> = {
-  claim: "Tried to claim the unit",
+  claim: "Tried to claim the node",
   "sign-in": "Tried to sign in",
-  "run-node": "Tried to run the node",
   refused: "Was refused",
   "update-file": "Sent a file that wasn't a good update",
 }
@@ -174,7 +183,6 @@ const AUDIT_REFUSED: Record<string, string> = {
 const ACCOUNT_ACTIONS: Record<string, string> = {
   "sign-in": "Signed in",
   "sign-out": "Signed out",
-  "run-node": "Ran the node",
   code: "Code",
   "person-add": "Added",
   "person-remove": "Removed",
@@ -229,7 +237,7 @@ const LOG_SOURCES: Record<string, { label: string; hint: string }> = {
   power: { label: "Power and temperature", hint: "The power mode, the fan and the thermal log." },
   "sign-ins": {
     label: "Sign-ins",
-    hint: "Who logged in over SSH, and what they ran with sudo. Only owners see these, and they're never in a support bundle.",
+    hint: "Who signed in over SSH, and what they ran with sudo. Only owners see these, and they're never in a support bundle.",
   },
   output: {
     label: "App output",

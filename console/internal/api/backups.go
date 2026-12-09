@@ -39,6 +39,9 @@ const (
 	jobRestore = "restore"
 )
 
+// scheduledBackup is the target of a backup the schedule queued; Run now's is "now".
+const scheduledBackup = "scheduled"
+
 type backupConfig struct {
 	Series      string          `json:"series"`
 	Key         *backup.Key     `json:"key,omitempty"`
@@ -187,7 +190,7 @@ func (s *Server) readTarget(cfg *backupConfig) {
 		if k.Private, err = key.Unseal(sealedSSHKey, k.Private); err == nil {
 			cfg.SSHKey = k
 		} else {
-			log.Printf("backups: the unit's SFTP key: %v", err)
+			log.Printf("backups: the node's SFTP key: %v", err)
 		}
 	}
 }
@@ -235,7 +238,7 @@ func (s *Server) clearProgress() {
 
 func (s *Server) backupsUsable(w http.ResponseWriter) bool {
 	if s.BackupPath == "" {
-		fail(w, http.StatusConflict, "recovery", "the unit can't keep this change in recovery mode")
+		fail(w, http.StatusConflict, "recovery", "the node can't keep this change in recovery mode")
 		return false
 	}
 	return true
@@ -296,16 +299,17 @@ func (s *Server) restored() any {
 }
 
 type listedBackup struct {
-	Name     string `json:"name"`
-	Created  string `json:"created"`
-	Unit     string `json:"unit,omitempty"`
-	Release  string `json:"release,omitempty"`
-	KeyID    string `json:"key_id,omitempty"`
-	Size     int64  `json:"size"`
-	Contents int64  `json:"contents,omitempty"`
-	ThisUnit bool   `json:"this_unit"` // of this unit's series, which the schedule prunes
-	ThisKey  bool   `json:"this_key"`  // made with the key the unit has now
-	Record   bool   `json:"record"`    // its record beside it is there, and sealed if it's this key's
+	Name      string `json:"name"`
+	Created   string `json:"created"`
+	Unit      string `json:"unit,omitempty"`
+	Release   string `json:"release,omitempty"`
+	KeyID     string `json:"key_id,omitempty"`
+	Size      int64  `json:"size"`
+	Contents  int64  `json:"contents,omitempty"`
+	ThisUnit  bool   `json:"this_unit"` // of this unit's series
+	ThisKey   bool   `json:"this_key"`  // made with the key the unit has now
+	Record    bool   `json:"record"`    // its record beside it is there, and sealed if it's this key's
+	Scheduled bool   `json:"scheduled"` // made by the schedule, which prunes only those
 }
 
 // listBackups is what's where backups go, newest first.
@@ -354,6 +358,7 @@ func (s *Server) backupList(ctx context.Context, cfg backupConfig) ([]listedBack
 			if c, err := s.sidecar(ctx, target, o.Name); err == nil && c.Size == o.Size {
 				b.Created, b.Unit, b.Release, b.KeyID, b.Contents = c.Created, c.Unit, c.Release, c.KeyID, c.Contents
 				b.ThisUnit = c.Series == cfg.Series
+				b.Scheduled = c.Scheduled
 				b.ThisKey = cfg.Key != nil && c.KeyID == cfg.Key.ID
 				b.Record = !b.ThisKey || c.Sealed(seal)
 			}
@@ -425,7 +430,7 @@ func (s *Server) putDestination(w http.ResponseWriter, r *http.Request, p *Princ
 		}
 	case kindSFTP:
 		if d.UnitKey && cfg.SSHKey == nil {
-			fail(w, http.StatusConflict, "no-ssh-key", "make the unit's key first")
+			fail(w, http.StatusConflict, "no-ssh-key", "add the node's key first")
 			return
 		}
 		// The owner confirmed the server's key, from POST /backups/host-key: SFTP checks it's the server's.
@@ -566,7 +571,7 @@ func (s *Server) queueJob(w http.ResponseWriter, r *http.Request, p *Principal, 
 		fail(w, http.StatusBadRequest, "idempotency-key", "send an Idempotency-Key header")
 		return
 	}
-	j, created, err := s.Store.CreateJob(store.Job{Kind: kind, Target: target, Actor: p.Name, BootID: s.BootID}, key,
+	j, created, err := s.Store.CreateJob(store.Job{Kind: kind, Target: target, Actor: p.Actor(), BootID: s.BootID}, key,
 		s.audit(r, p.Actor(), kind, target, "queued"))
 	if err != nil {
 		s.failStore(w, err)
@@ -692,9 +697,11 @@ func (p pipeReader) Read(b []byte) (int, error) {
 	return p.f.Read(b)
 }
 
-// makeBackup has the helper gather a backup, sends it where backups go with a record beside it, then lets the
-// schedule's keeping prune this unit's older ones.
+// makeBackup has the helper gather a backup, sends it where backups go with a record beside it. One the schedule made
+// then lets the schedule's keeping prune this unit's older scheduled ones, while the schedule is on. One made by hand
+// prunes nothing, and nothing prunes it.
 func (s *Server) makeBackup(ctx context.Context, j store.Job) (string, error) {
+	scheduled := j.Target == scheduledBackup
 	cfg := s.backupNow()
 	if cfg.Key == nil || cfg.Destination == nil {
 		return "", errors.New("there's no backup key, or nowhere to send backups")
@@ -740,7 +747,7 @@ func (s *Server) makeBackup(ctx context.Context, j store.Job) (string, error) {
 		return "", err
 	}
 	record := backup.Sidecar{Format: backup.Format, Created: opened.Manifest.Created, Unit: s.Hostname, Release: s.Release,
-		KeyID: cfg.Key.ID, Series: cfg.Series, Size: size, SHA256: sum, Contents: opened.Manifest.Size}
+		KeyID: cfg.Key.ID, Series: cfg.Series, Size: size, SHA256: sum, Contents: opened.Manifest.Size, Scheduled: scheduled}
 	seal, err := cfg.Key.SealKey()
 	if err != nil {
 		return "", err
@@ -751,25 +758,32 @@ func (s *Server) makeBackup(ctx context.Context, j store.Job) (string, error) {
 		return "", fmt.Errorf("the backup was sent, but not its record: %w", err)
 	}
 	result := fmt.Sprintf("%s, %s", path.Base(name), sizeText(size))
-	if pruned, err := s.pruneBackups(ctx, cfg); err != nil {
-		result += "; older ones weren't pruned: " + err.Error()
-	} else if pruned > 0 {
-		result += fmt.Sprintf("; %d older pruned", pruned)
+	// The schedule may have been turned off while this one was made.
+	if now := s.backupNow(); scheduled && now.Schedule.On {
+		if pruned, err := s.pruneBackups(ctx, now); err != nil {
+			result += "; older ones weren't pruned: " + err.Error()
+		} else if pruned > 0 {
+			result += fmt.Sprintf("; %d older pruned", pruned)
+		}
 	}
 	return result, nil
 }
 
+// sizeText is a size in the decimal units the console shows every size in, as its bytes() does.
 func sizeText(n int64) string {
-	switch {
-	case n >= 1<<30:
-		return fmt.Sprintf("%.1f GiB", float64(n)/(1<<30))
-	case n >= 1<<20:
-		return fmt.Sprintf("%.1f MiB", float64(n)/(1<<20))
+	units := []string{"B", "KB", "MB", "GB", "TB"}
+	amount, unit := float64(n), 0
+	for amount >= 1000 && unit < len(units)-1 {
+		amount /= 1000
+		unit++
 	}
-	return fmt.Sprintf("%d KiB", (n+1023)/1024)
+	if amount >= 100 || unit == 0 {
+		return fmt.Sprintf("%.0f %s", amount, units[unit])
+	}
+	return fmt.Sprintf("%.1f %s", amount, units[unit])
 }
 
-// pruneBackups deletes this unit's backups the schedule's keeping no longer wants, each with its record.
+// pruneBackups deletes this unit's scheduled backups the schedule's keeping no longer wants, each with its record.
 func (s *Server) pruneBackups(ctx context.Context, cfg backupConfig) (int, error) {
 	list, err := s.backupList(ctx, cfg)
 	if err != nil {
@@ -778,7 +792,7 @@ func (s *Server) pruneBackups(ctx context.Context, cfg backupConfig) (int, error
 	byTime := map[time.Time]string{}
 	var times []time.Time
 	for _, b := range list {
-		if !b.ThisUnit || !b.Record {
+		if !b.ThisUnit || !b.Record || !b.Scheduled {
 			continue
 		}
 		at, err := time.Parse(time.RFC3339, b.Created)
@@ -808,8 +822,22 @@ func (s *Server) pruneBackups(ctx context.Context, cfg backupConfig) (int, error
 }
 
 // checkJob reads a backup back from where backups go and checks it against its record, and with the owner's key,
-// opens it and checks every file against its seal. Nothing is kept.
+// opens it and checks every file against its seal. Nothing is kept. A failure is one plain line for the person: what
+// went wrong underneath goes to the log.
 func (s *Server) checkJob(ctx context.Context, j store.Job) (string, error) {
+	result, err := s.check(ctx, j)
+	if err != nil {
+		log.Printf("job %d: backup check: %v", j.ID, backup.Cause(err))
+	}
+	return result, err
+}
+
+// unreadable is a backup, or its record, that couldn't be fetched from where backups go.
+func unreadable(cause error) error {
+	return &backup.Problem{Words: "it couldn't be read from where backups go", Cause: cause}
+}
+
+func (s *Server) check(ctx context.Context, j store.Job) (string, error) {
 	secret, _ := s.takeSecret(j.ID)
 	cfg := s.backupNow()
 	if cfg.Destination == nil {
@@ -822,28 +850,32 @@ func (s *Server) checkJob(ctx context.Context, j store.Job) (string, error) {
 	}
 	record, err := s.sidecar(ctx, target, j.Target)
 	if err != nil {
-		return "", fmt.Errorf("its record isn't there: %w", err)
+		return "", &backup.Problem{Words: "its record isn't there", Cause: err}
 	}
 	thisKey := cfg.Key != nil && record.KeyID == cfg.Key.ID
 	if thisKey {
 		if seal, err := cfg.Key.SealKey(); err != nil || !record.Sealed(seal) {
-			return "", errors.New("its record isn't sealed with this unit's key")
+			return "", errors.New("its record isn't sealed with this node's key")
 		}
 	}
 	body, _, err := target.Get(ctx, j.Target)
 	if err != nil {
-		return "", err
+		return "", unreadable(err)
 	}
 	defer body.Close()
 	hash := sha256.New()
 	counted := &counting{r: io.TeeReader(body, hash), progress: func(n int64) { s.setProgress(j.ID, "checking", n, record.Size) }}
 	if secret.owner != "" {
 		if _, err := backup.Read(counted, secret.owner, backup.Discard{}); err != nil {
+			// A backup that stopped arriving isn't a damaged one.
+			if counted.err != nil {
+				return "", unreadable(counted.err)
+			}
 			return "", err
 		}
 	}
 	if _, err := io.Copy(io.Discard, counted); err != nil {
-		return "", err
+		return "", unreadable(err)
 	}
 	if counted.n != record.Size || hex.EncodeToString(hash.Sum(nil)) != record.SHA256 {
 		return "", errors.New("it isn't there as it was sent")
@@ -857,9 +889,11 @@ func (s *Server) checkJob(ctx context.Context, j store.Job) (string, error) {
 	return "whole, as its record says; made with another key", nil
 }
 
+// counting counts what's read, and keeps the first error reading it gave, other than its end.
 type counting struct {
 	r        io.Reader
 	n        int64
+	err      error
 	progress func(int64)
 	last     time.Time
 }
@@ -867,6 +901,9 @@ type counting struct {
 func (c *counting) Read(p []byte) (int, error) {
 	n, err := c.r.Read(p)
 	c.n += int64(n)
+	if err != nil && err != io.EOF && c.err == nil {
+		c.err = err
+	}
 	if c.progress != nil && time.Since(c.last) > time.Second {
 		c.progress(c.n)
 		c.last = time.Now()
@@ -934,7 +971,7 @@ func (s *Server) restoreJob(ctx context.Context, j store.Job) (string, error) {
 		s.Rootd.Call(ctx, rootd.Request{Verb: "restore-discard"})
 		return "", err
 	}
-	return "restoring " + which + ": the unit restarts", nil
+	return "restoring " + which + ": the node restarts", nil
 }
 
 // WatchBackups runs the schedule: once the latest slot it was due at is past and hasn't been made, it queues a backup,
@@ -969,7 +1006,7 @@ func (s *Server) backupTick(now time.Time) {
 		log.Printf("backups: %v", err)
 		return
 	}
-	_, _, err := s.Store.CreateJob(store.Job{Kind: jobBackup, Target: "scheduled", Actor: "schedule", BootID: s.BootID},
+	_, _, err := s.Store.CreateJob(store.Job{Kind: jobBackup, Target: scheduledBackup, Actor: "schedule", BootID: s.BootID},
 		"schedule:"+at, store.Audit{BootID: s.BootID, Actor: "schedule", Origin: "local", Source: "unit",
 			Action: jobBackup, Target: "scheduled " + at, Result: "queued"})
 	if err != nil {

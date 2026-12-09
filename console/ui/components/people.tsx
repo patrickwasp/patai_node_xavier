@@ -32,10 +32,16 @@ function Loading() {
   )
 }
 
+/** Whole seconds until a code runs out, by this browser's clock. */
+function secondsLeft(expiresAt: string, now: number): number {
+  return Math.max(0, Math.round((new Date(expiresAt).getTime() - now) / 1000))
+}
+
 /** A patai://connect link as a QR, with when it runs out. */
 function CodeQR({ code, label }: { code: Code; label: string }) {
   const [qr, setQr] = useState<string | null>(null)
-  const [left, setLeft] = useState(0)
+  // The time, not what's left: a new code counts from its own expiry at once, never from the last one's 0.
+  const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     let current = true
     QRCode.toDataURL(code.url, { margin: 1, width: 224 })
@@ -46,11 +52,10 @@ function CodeQR({ code, label }: { code: Code; label: string }) {
     }
   }, [code.url])
   useEffect(() => {
-    const tick = () => setLeft(Math.max(0, Math.round((new Date(code.expires_at).getTime() - Date.now()) / 1000)))
-    tick()
-    const timer = setInterval(tick, 1000)
+    const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
-  }, [code.expires_at])
+  }, [])
+  const left = secondsLeft(code.expires_at, now)
   if (left === 0) return <Muted>Expired.</Muted>
   return (
     <div className="grid justify-items-center gap-2">
@@ -109,13 +114,19 @@ export function Account() {
   const [code, setCode] = useState<Code | null>(null)
   const [codeError, setCodeError] = useState<string | null>(null)
   const [everywhere, setEverywhere] = useState(false)
+  const [signOutError, setSignOutError] = useState<string | null>(null)
 
   const columns = useMemo(
     () =>
       deviceColumns(async (device) => {
-        await api(`/_patai/api/devices/${device.id}`, { method: "DELETE" })
-        if (device.id === list.data?.this) window.location.assign("/_patai/sign-in/?next=%2F")
-        else await list.reload()
+        setSignOutError(null)
+        try {
+          await api(`/_patai/api/devices/${device.id}`, { method: "DELETE" })
+          if (device.id === list.data?.this) window.location.assign("/_patai/sign-in/?next=%2F")
+          else await list.reload()
+        } catch (failure) {
+          setSignOutError(plainError(failure))
+        }
       }, list.data?.this),
     [list]
   )
@@ -181,7 +192,7 @@ export function Account() {
         }
       >
         <Muted>Owners can see your devices, sign-ins and the addresses they came from.</Muted>
-        <ErrorNote>{list.error}</ErrorNote>
+        <ErrorNote>{signOutError ?? list.error}</ErrorNote>
         {list.data && (
           <DataTable
             id="my-devices"
@@ -230,7 +241,7 @@ export function Account() {
         }}
       >
         <Field label="Current password" name="current" type="password" autoComplete="current-password" required />
-        <Field label="New password" name="password" type="password" autoComplete="new-password" hint="At least 10 characters." required />
+        <Field label="New password" name="password" type="password" autoComplete="new-password" hint="At least 10 characters." minLength={10} required />
         <Field label="New password again" name="again" type="password" autoComplete="new-password" required />
       </FormDialog>
 
@@ -305,6 +316,8 @@ export function PeoplePanel() {
   const session = useSession()
   const list = useLoad<{ people: Person[]; apps: AppRef[] }>("/api/v1/people")
   const [adding, setAdding] = useState(false)
+  // Owners have every app, so the form asks which only for a member.
+  const [addingOwner, setAddingOwner] = useState(false)
   const [setup, setSetup] = useState(false)
   const [shown, setShown] = useState<Shown | null>(null)
   const [appsOf, setAppsOf] = useState<Person | null>(null)
@@ -400,7 +413,14 @@ export function PeoplePanel() {
     <Panel
       title="People"
       action={
-        <Button size="sm" variant="outline" onClick={() => setAdding(true)}>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => {
+            setAddingOwner(false)
+            setAdding(true)
+          }}
+        >
           <Plus aria-hidden />
           Add
         </Button>
@@ -449,11 +469,12 @@ export function PeoplePanel() {
           autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}
-          pattern="[a-zA-Z0-9][a-zA-Z0-9._\-]{0,63}"
+          pattern="[a-z0-9][a-z0-9._\-]{0,63}"
+          maxLength={64}
           required
         />
-        <Choice name="role" label="Role" options={ROLES} defaultValue="member" />
-        {appBoxes(apps.filter((app) => app.name === "chat").map((app) => app.name))}
+        <Choice name="role" label="Role" options={ROLES} defaultValue="member" onChange={(value) => setAddingOwner(value === "owner")} />
+        {!addingOwner && appBoxes(apps.filter((app) => app.name === "chat").map((app) => app.name))}
         <Choice
           name="how"
           label="Sign-in"

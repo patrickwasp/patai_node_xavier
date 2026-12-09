@@ -138,12 +138,12 @@ func (s *Server) getLogs(w http.ResponseWriter, r *http.Request, p *Principal) {
 		q.Count = min(max(n, 1), pageLines)
 	}
 	if !q.Check() {
-		fail(w, http.StatusBadRequest, "bad-request", "that isn't a log this unit can read")
+		fail(w, http.StatusBadRequest, "bad-request", "that isn't a log this node can read")
 		return
 	}
 	page, err := s.readLogs(r.Context(), q)
 	if err != nil {
-		fail(w, http.StatusBadGateway, "rootd", "the unit couldn't read that log: "+err.Error())
+		fail(w, http.StatusBadGateway, "rootd", "the node couldn't read that log: "+err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, page)
@@ -170,7 +170,7 @@ func (s *Server) followLogs(w http.ResponseWriter, r *http.Request, p *Principal
 		key = p.Name
 	}
 	if !s.follows.take(key) {
-		fail(w, http.StatusTooManyRequests, "busy", "too many logs are being followed on this unit now")
+		fail(w, http.StatusTooManyRequests, "busy", "too many logs are being followed on this node now")
 		return
 	}
 	defer s.follows.give(key)

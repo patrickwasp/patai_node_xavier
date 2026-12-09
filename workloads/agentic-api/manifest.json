@@ -53,7 +53,7 @@
     {
       "name": "search",
       "title": "Web search",
-      "about": "Where a search the model asks for goes. SearXNG runs on this unit and needs no key.",
+      "about": "Where a search the model asks for goes. SearXNG runs on this node and needs no key.",
       "type": "choice",
       "choices": ["searxng", "brave", "tavily", "you", "serply"],
       "labels": {

@@ -258,13 +258,12 @@ func (s *Server) setDomain(w http.ResponseWriter, r *http.Request, p *Principal)
 		return
 	}
 	var body struct {
-		CurrentPassword string            `json:"current_password"`
-		Name            string            `json:"name"`
-		Provider        string            `json:"provider"`
-		Credentials     map[string]string `json:"credentials"`
-		Agree           bool              `json:"agree"`
+		Name        string            `json:"name"`
+		Provider    string            `json:"provider"`
+		Credentials map[string]string `json:"credentials"`
+		Agree       bool              `json:"agree"`
 	}
-	if !readJSON(w, r, &body) || !s.confirmPassword(w, p, body.CurrentPassword) {
+	if !readJSON(w, r, &body) {
 		return
 	}
 	name, err := checkDomainName(body.Name, s.Hostname)
@@ -325,12 +324,6 @@ func (s *Server) setDomain(w http.ResponseWriter, r *http.Request, p *Principal)
 
 // removeDomain stops using the name, forgets the credentials, and revokes the certificate the unit had for it.
 func (s *Server) removeDomain(w http.ResponseWriter, r *http.Request, p *Principal) {
-	var body struct {
-		CurrentPassword string `json:"current_password"`
-	}
-	if !readJSON(w, r, &body) || !s.confirmPassword(w, p, body.CurrentPassword) {
-		return
-	}
 	settings, ok := s.domainSettings()
 	if !ok {
 		writeJSON(w, http.StatusOK, s.domainStatus(r.Context()))

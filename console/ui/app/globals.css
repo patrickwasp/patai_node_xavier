@@ -29,8 +29,14 @@
 }
 
 @theme inline {
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  /* The interface 15 px on 1.5, small 13 px (patai_docs design/README.md, Type). */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.5;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.5;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -52,98 +58,83 @@
   --color-ring: var(--ring);
   --color-good: var(--good);
   --color-warn: var(--warn);
+  --color-good-text: var(--good-text);
+  --color-warn-text: var(--warn-text);
 
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
+  /* 8 px for controls, 12 px for cards, menus and dialogs. */
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.75rem;
+  --radius-2xl: 1rem;
 }
 
-/* The dark values are the unit's HDMI screen. --primary is its green, always carrying dark text. That
-   green is too light to read as text on white, so --good is a darker one in the light theme. */
+/* patai's tokens (patai_docs design/tokens.json): pure greys, and ink as the accent. Colour only for a state: Tailwind's
+   600 in light and 400 in dark. Success and attention as words in light take the 700 (text-good-text, text-warn-text):
+   their 600 is under 4.5:1 on white. lib/pond.ts reads --canvas and --ink, so they stay hex. */
 :root {
   color-scheme: light dark;
-  --radius: 0.625rem;
 
-  --background: rgb(245 246 248);
-  --foreground: rgb(20 25 32);
-  --card: rgb(255 255 255);
-  --card-foreground: rgb(20 25 32);
-  --popover: rgb(255 255 255);
-  --popover-foreground: rgb(20 25 32);
-  --primary: rgb(118 185 0);
-  --primary-foreground: rgb(16 24 0);
-  --secondary: rgb(233 236 240);
-  --secondary-foreground: rgb(20 25 32);
-  --muted: rgb(233 236 240);
-  --muted-foreground: rgb(82 92 105);
-  --accent: rgb(233 236 240);
-  --accent-foreground: rgb(20 25 32);
-  --border: rgb(218 223 229);
-  --input: rgb(176 184 194);
-  --ring: rgb(62 106 0);
-  --good: rgb(62 106 0);
-  --warn: rgb(146 84 0);
-  --destructive: rgb(186 28 32);
+  --canvas: #f7f7f7;
+  --surface: #ffffff;
+  --surface-secondary: #efefef;
+  --hairline: #e3e3e3;
+  --rule: #cfcfcf;
+  --ink: #1c1c1c;
+  --ink-secondary: #5e5e5e;
+  --on-accent: #ffffff;
+
+  --background: var(--canvas);
+  --foreground: var(--ink);
+  --card: var(--surface);
+  --card-foreground: var(--ink);
+  --popover: var(--surface);
+  --popover-foreground: var(--ink);
+  --primary: var(--ink);
+  --primary-foreground: var(--on-accent);
+  --secondary: var(--surface-secondary);
+  --secondary-foreground: var(--ink);
+  --muted: var(--surface-secondary);
+  --muted-foreground: var(--ink-secondary);
+  --accent: var(--surface-secondary);
+  --accent-foreground: var(--ink);
+  --border: var(--hairline);
+  --input: var(--rule);
+  --ring: var(--ink);
+  --good: oklch(0.627 0.194 149.214);
+  --warn: oklch(0.646 0.222 41.116);
+  --good-text: oklch(0.527 0.154 150.069);
+  --warn-text: oklch(0.553 0.195 38.402);
+  --destructive: oklch(0.577 0.245 27.325);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: rgb(16 20 26);
-    --foreground: rgb(235 238 242);
-    --card: rgb(28 34 43);
-    --card-foreground: rgb(235 238 242);
-    --popover: rgb(28 34 43);
-    --popover-foreground: rgb(235 238 242);
-    --secondary: rgb(44 52 64);
-    --secondary-foreground: rgb(235 238 242);
-    --muted: rgb(44 52 64);
-    --muted-foreground: rgb(176 186 198);
-    --accent: rgb(44 52 64);
-    --accent-foreground: rgb(235 238 242);
-    --border: rgb(50 59 72);
-    --input: rgb(84 96 112);
-    --ring: rgb(118 185 0);
-    --good: rgb(118 185 0);
-    --warn: rgb(245 185 66);
-    --destructive: rgb(255 128 116);
+    --canvas: #0f0f0f;
+    --surface: #1b1b1b;
+    --surface-secondary: #262626;
+    --hairline: #2e2e2e;
+    --rule: #3d3d3d;
+    --ink: #f0f0f0;
+    --ink-secondary: #a8a8a8;
+    --on-accent: #0f0f0f;
+
+    --good: oklch(0.792 0.209 151.711);
+    --warn: oklch(0.75 0.183 55.934);
+    --good-text: var(--good);
+    --warn-text: var(--warn);
+    --destructive: oklch(0.704 0.191 22.216);
   }
 }
 
-/* The sign-in page in patai's greys (patai_docs design/tokens.json), as Patrick approved it on Chat's page: the canvas
-   behind, the form on surface, and the ink its rings are drawn in (lib/pond.ts reads --canvas and --ink, so they stay
-   hex). Inside it the console's own colours give way to them: ink, not the screen's green. */
-.sign-in {
-  --canvas: #f7f7f7;
-  --surface: #ffffff;
-  --hairline: #e3e3e3;
-  --ink: #1c1c1c;
-  --background: var(--canvas);
-  --foreground: #0a0a0a;
-  --card: var(--surface);
-  --card-foreground: #0a0a0a;
-  --primary: var(--ink);
-  --primary-foreground: #f7f7f7;
-  --muted: #f0f0f0;
-  --muted-foreground: #737373;
-  --border: var(--hairline);
-  --input: var(--hairline);
-  --ring: #a1a1a1;
-}
-
-@media (prefers-color-scheme: dark) {
-  .sign-in {
-    --canvas: #0f0f0f;
-    --surface: #1b1b1b;
-    --hairline: #2e2e2e;
-    --ink: #f0f0f0;
-    --foreground: #fafafa;
-    --card-foreground: #fafafa;
-    --primary-foreground: #1b1b1b;
-    --muted: #262626;
-    --muted-foreground: #a1a1a1;
-    --ring: #737373;
+/* Reduced motion turns every animation off. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
   }
 }
 
@@ -156,7 +147,7 @@
     -webkit-text-size-adjust: 100%;
   }
   body {
-    @apply bg-background text-foreground antialiased;
+    @apply bg-background text-sm text-foreground antialiased;
     overflow-wrap: anywhere;
   }
 }

@@ -29,7 +29,7 @@ func (s *Server) askWithin(w http.ResponseWriter, r *http.Request, req rootd.Req
 	if resp.Error != "" {
 		fail(w, http.StatusBadRequest, "refused", resp.Error)
 	} else {
-		fail(w, http.StatusBadGateway, "rootd", "the unit's root helper isn't answering")
+		fail(w, http.StatusBadGateway, "rootd", "the node's root helper isn't answering")
 	}
 	return "", false
 }
@@ -45,7 +45,7 @@ func (s *Server) diskState(w http.ResponseWriter, r *http.Request) (json.RawMess
 	}
 	var status diskStatus
 	if err := json.Unmarshal([]byte(output), &status); err != nil {
-		fail(w, http.StatusBadGateway, "rootd", "the unit couldn't say how its disk is")
+		fail(w, http.StatusBadGateway, "rootd", "the node couldn't say how its disk is")
 		return nil, "", false
 	}
 	return json.RawMessage(output), status.State, true
@@ -60,7 +60,7 @@ func (s *Server) disk(w http.ResponseWriter, r *http.Request, p *Principal) {
 var diskProblems = map[string]string{
 	"undecided": "the disk has data from before: choose to keep or erase it first",
 	"foreign":   "the data disk isn't set up yet",
-	"absent":    "this unit has no data disk",
+	"absent":    "this node has no data disk",
 	"unmounted": "the data disk didn't mount",
 }
 
@@ -78,14 +78,17 @@ func (s *Server) diskReady(w http.ResponseWriter, r *http.Request) bool {
 }
 
 // diskAnswer is the owner's keep or erase. It's a job because taking 28 GB of old images off a disk
-// takes a while, and it's asked of patai-data-disk, which checks the state again.
-func (s *Server) diskAnswer(kind string, from ...string) authed {
+// takes a while, and it's asked of patai-data-disk, which checks the state again. Erasing can't be undone, so it
+// asks for the password typed for it.
+func (s *Server) diskAnswer(kind string, password bool, from ...string) authed {
 	return func(w http.ResponseWriter, r *http.Request, p *Principal) {
-		var body struct {
-			CurrentPassword string `json:"current_password"`
-		}
-		if !readJSON(w, r, &body) || !s.confirmPassword(w, p, body.CurrentPassword) {
-			return
+		if password {
+			var body struct {
+				CurrentPassword string `json:"current_password"`
+			}
+			if !readJSON(w, r, &body) || !s.confirmPassword(w, p, body.CurrentPassword) {
+				return
+			}
 		}
 		_, state, ok := s.diskState(w, r)
 		if !ok {
@@ -112,7 +115,7 @@ func (s *Server) factoryReset(w http.ResponseWriter, r *http.Request, p *Princip
 		return
 	}
 	if body.Name != s.Hostname {
-		fail(w, http.StatusBadRequest, "bad-name", "that isn't this unit's name")
+		fail(w, http.StatusBadRequest, "bad-name", "that isn't this node's name")
 		return
 	}
 	target := "erase the disk"
@@ -157,12 +160,6 @@ func (s *Server) addSSHKey(w http.ResponseWriter, r *http.Request, p *Principal)
 }
 
 func (s *Server) removeSSHKey(w http.ResponseWriter, r *http.Request, p *Principal) {
-	var body struct {
-		CurrentPassword string `json:"current_password"`
-	}
-	if !readJSON(w, r, &body) || !s.confirmPassword(w, p, body.CurrentPassword) {
-		return
-	}
 	id := r.PathValue("id")
 	if _, ok := s.ask(w, r, rootd.Request{Verb: "ssh-key-remove", Key: id}); !ok {
 		return

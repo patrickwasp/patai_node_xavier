@@ -64,7 +64,7 @@ func (s *Server) claim(w http.ResponseWriter, r *http.Request) {
 	}
 	want := s.ClaimCode()
 	if s.State() != "unclaimed" || want == "" {
-		fail(w, http.StatusConflict, "not-claimable", "this unit can't be claimed")
+		fail(w, http.StatusConflict, "not-claimable", "this node can't be claimed")
 		return
 	}
 	if !auth.SameCode(want, auth.NormalizeCode(body.Code)) {
@@ -85,7 +85,7 @@ func (s *Server) claim(w http.ResponseWriter, r *http.Request) {
 	plain, hashes := newRecoveryCodes()
 	_, err := s.Store.Claim(name, auth.HashPassword(body.Password), hashes, s.audit(r, "", "claim", s.Hostname, "ok"))
 	if errors.Is(err, store.ErrClaimed) {
-		fail(w, http.StatusConflict, "not-claimable", "this unit can't be claimed")
+		fail(w, http.StatusConflict, "not-claimable", "this node can't be claimed")
 		return
 	}
 	if err != nil {
@@ -99,7 +99,7 @@ func (s *Server) claim(w http.ResponseWriter, r *http.Request) {
 		s.failStore(w, err)
 		return
 	}
-	if _, err := s.startSession(w, r, p, kindBrowser, "claim", true, false); err != nil {
+	if _, err := s.startSession(w, r, p, kindBrowser, "claim", false); err != nil {
 		s.failStore(w, err)
 		return
 	}
@@ -191,43 +191,16 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if _, err := s.startSession(w, r, p, kindBrowser, "password", true, false); err != nil {
+	if _, err := s.startSession(w, r, p, kindBrowser, "password", false); err != nil {
 		s.failStore(w, err)
 		return
 	}
 	s.signedIn(w, p, "", false)
 }
 
-// runNode is an owner typing their password to run the node from a session they signed in to earlier, as in an app.
-func (s *Server) runNode(w http.ResponseWriter, r *http.Request, p *Principal) {
-	var body struct {
-		Password string `json:"password"`
-	}
-	if !readJSON(w, r, &body) {
-		return
-	}
-	if p.Kind != "session" || p.Role != store.RoleOwner {
-		fail(w, http.StatusForbidden, "forbidden", "only an owner runs the node")
-		return
-	}
-	ok := s.confirmPassword(w, p, body.Password)
-	a := s.accountEntry(r)
-	a.Actor, a.Person, a.Action, a.Device, a.Session, a.App = p.Actor(), p.UID, "run-node", p.Device,
-		store.ShortID(p.Session), "console"
-	if !ok {
-		a.Result = "wrong password"
-		s.Store.AddAudit(a)
-		return
-	}
-	a.Result = "ok"
-	s.Store.AddAudit(a)
-	s.signins.setRan(p.Session)
-	w.WriteHeader(http.StatusNoContent)
-}
-
 func (s *Server) whoami(w http.ResponseWriter, r *http.Request, p *Principal) {
 	writeJSON(w, http.StatusOK, map[string]any{"name": p.Name, "username": p.Name, "id": p.UID, "display_name": p.Display,
-		"role": p.Role, "kind": p.Kind, "runs_node": p.Kind == "token" || p.Ran, "must_change_password": p.MustChange})
+		"role": p.Role, "kind": p.Kind, "must_change_password": p.MustChange})
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request, p *Principal) {

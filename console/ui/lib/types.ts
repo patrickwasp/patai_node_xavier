@@ -17,8 +17,6 @@ export type Session = {
   display_name: string
   role: string
   kind: string
-  /** An owner who typed their password in the last 12 hours, or a token. */
-  runs_node: boolean
   must_change_password: boolean
 }
 
@@ -54,7 +52,6 @@ export type Device = {
 export type Me = {
   person: Person
   must_change_password: boolean
-  runs_node: boolean
   device: string
   session: number
   apps: AppRef[]
@@ -67,6 +64,8 @@ export type Job = {
   kind: string
   target: string
   actor: string
+  /** A person's name from People, for a job a person asked for. */
+  actor_name?: string
   state: "queued" | "running" | "succeeded" | "failed"
   result: string
   boot_id: string

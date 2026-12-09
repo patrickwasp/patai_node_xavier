@@ -8,7 +8,6 @@ import { CurrentPassword, FormDialog } from "@/components/form-dialog"
 import { useIdentity } from "@/components/gate"
 import { RestartButton, Restarting, useRestart } from "@/components/restart"
 import { Rollbacks } from "@/components/rollbacks"
-import { canOperate, isOwner, useSession } from "@/components/session"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
@@ -28,7 +27,6 @@ type JobSections = Sections & { release: string; onBusy: (busy: boolean) => void
 export default function UpdatesPage() {
   const { identity } = useIdentity()
   const { status } = useStatus()
-  const session = useSession()
   const restart = useRestart()
   const [updates, setUpdates] = useState<Updates | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -61,17 +59,15 @@ export default function UpdatesPage() {
       {updates && !updates.busy && waiting && (
         <Notice level="good" title={`${waiting.version || "A new release"} is installed`}>
           <div className="grid justify-items-start gap-3">
-            <p>Starts at the next restart. If it fails, the unit goes back to {identity.release}.</p>
-            {canOperate(session) && (
-              <RestartButton
-                label="Restart now"
-                title="Restart into the new release?"
-                variant="default"
-                onConfirm={() => void restart.restart()}
-              >
-                Apps stop, and the console is away for about two minutes.
-              </RestartButton>
-            )}
+            <p>Starts at the next restart. If it fails, the node goes back to {identity.release}.</p>
+            <RestartButton
+              label="Restart now"
+              title="Restart into the new release?"
+              variant="default"
+              onConfirm={() => void restart.restart()}
+            >
+              Apps stop, and the console is away for about two minutes.
+            </RestartButton>
           </div>
         </Notice>
       )}
@@ -80,9 +76,7 @@ export default function UpdatesPage() {
           <Releases updates={updates} release={identity.release} />
           <NewReleases updates={updates} reload={reload} release={identity.release} onBusy={setWatching} />
           <Channel updates={updates} reload={reload} />
-          {isOwner(session) && (
-            <FromFile updates={updates} reload={reload} release={identity.release} onBusy={setWatching} />
-          )}
+          <FromFile updates={updates} reload={reload} release={identity.release} onBusy={setWatching} />
           {status?.report && <Rollbacks report={status.report} wide />}
         </div>
       )}
@@ -118,7 +112,6 @@ function Releases({ updates, release }: { updates: Updates; release: string }) {
 }
 
 function NewReleases({ updates, reload, release, onBusy }: JobSections) {
-  const session = useSession()
   const { job, busy, error, start } = useJob(() => void reload())
   useEffect(() => onBusy(busy), [busy, onBusy])
 
@@ -130,14 +123,14 @@ function NewReleases({ updates, reload, release, onBusy }: JobSections) {
 
   return (
     <Panel title="New releases">
-      {!updates.channel && <Muted>This unit has no update channel, so it doesn&apos;t look for new releases.</Muted>}
+      {!updates.channel && <Muted>This node has no update channel, so it doesn&apos;t look for new releases.</Muted>}
       {updates.channel && !check && <Muted>Not checked yet.</Muted>}
       {check && !check.ok && (
         <Notice level="warn" title="The last check didn't work">
           {check.detail}
         </Notice>
       )}
-      {check?.ok && !offered && <Muted>This unit is up to date.</Muted>}
+      {check?.ok && !offered && <Muted>This node is up to date.</Muted>}
       {offered && installed && <Muted>{offered} is installed and waiting for a restart.</Muted>}
       {offered && !installed && !tried && (
         <p>
@@ -146,19 +139,19 @@ function NewReleases({ updates, reload, release, onBusy }: JobSections) {
       )}
       {tried && (
         <Notice level="warn" title={`${offered} was installed before and didn't stay`}>
-          This unit went back from it, so it won&apos;t install it by itself again.
+          This node went back from it, so it won&apos;t install it by itself again.
         </Notice>
       )}
       <ErrorNote>{error}</ErrorNote>
       {job?.state === "failed" && <ErrorNote>{job.result || "That didn't work."}</ErrorNote>}
-      {(check?.time || (canOperate(session) && updates.channel)) && (
+      {(check?.time || updates.channel) && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          {canOperate(session) && updates.channel && offered && !installed && (
+          {updates.channel && offered && !installed && (
             <Button disabled={working} onClick={() => void start("/api/v1/updates/install", { version: offered })}>
               {tried ? "Install it again" : `Install ${offered}`}
             </Button>
           )}
-          {canOperate(session) && updates.channel && (
+          {updates.channel && (
             <Button variant="outline" disabled={working} onClick={() => void start("/api/v1/updates/check")}>
               {busy && !updates.installing && <Spinner className="size-4" />}
               Check now
@@ -172,7 +165,6 @@ function NewReleases({ updates, reload, release, onBusy }: JobSections) {
 }
 
 function Channel({ updates, reload }: Sections) {
-  const session = useSession()
   const [asking, setAsking] = useState(false)
   const { job, error, start } = useJob(() => void reload())
   return (
@@ -191,69 +183,63 @@ function Channel({ updates, reload }: Sections) {
       </dl>
       <ErrorNote>{error}</ErrorNote>
       {job?.state === "failed" && <ErrorNote>{job.result || "The check didn't work."}</ErrorNote>}
-      {isOwner(session) && (
-        <>
-          <Button variant="outline" className="justify-self-start" onClick={() => setAsking(true)}>
-            Change
-          </Button>
-          <FormDialog
-            open={asking}
-            onOpenChange={setAsking}
-            title="Update channel"
-            description="The file server this unit gets its releases and apps from."
-            submit="Save"
-            action={async (form) => {
-              const channel = field(form, "channel").trim()
-              await api("/api/v1/updates/settings", {
-                method: "PUT",
-                body: {
-                  channel,
-                  channel_name: field(form, "channel_name").trim(),
-                  auto_install: field(form, "auto_install") !== "",
-                  auto_restart: field(form, "auto_restart") !== "",
-                  current_password: field(form, "current_password"),
-                },
-              })
-              setAsking(false)
-              await reload()
-              if (channel) void start("/api/v1/updates/check")
-            }}
-          >
-            <Field
-              label="Address"
-              name="channel"
-              defaultValue={updates.channel}
-              placeholder="http://files.example.lan/patai"
-              hint="The folder with latest.json. Empty for none."
-              inputMode="url"
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-            />
-            <Field
-              label="Name"
-              name="channel_name"
-              defaultValue={updates.channel_name}
-              placeholder="stable"
-              hint="Given with the address."
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-            />
-            <div className="grid gap-2">
-              <Label className="items-center gap-3 leading-snug">
-                <Checkbox name="auto_install" defaultChecked={updates.auto_install} />
-                Install new releases by themselves
-              </Label>
-              <Label className="items-center gap-3 leading-snug">
-                <Checkbox name="auto_restart" defaultChecked={updates.auto_restart} />
-                Restart straight after, which stops any app
-              </Label>
-            </div>
-            <CurrentPassword />
-          </FormDialog>
-        </>
-      )}
+      <Button variant="outline" className="justify-self-start" onClick={() => setAsking(true)}>
+        Change
+      </Button>
+      <FormDialog
+        open={asking}
+        onOpenChange={setAsking}
+        title="Update channel"
+        description="The file server this node gets its releases and apps from."
+        submit="Save"
+        action={async (form) => {
+          const channel = field(form, "channel").trim()
+          await api("/api/v1/updates/settings", {
+            method: "PUT",
+            body: {
+              channel,
+              channel_name: field(form, "channel_name").trim(),
+              auto_install: field(form, "auto_install") !== "",
+              auto_restart: field(form, "auto_restart") !== "",
+            },
+          })
+          setAsking(false)
+          await reload()
+          if (channel) void start("/api/v1/updates/check")
+        }}
+      >
+        <Field
+          label="Address"
+          name="channel"
+          defaultValue={updates.channel}
+          placeholder="http://files.example.lan/patai"
+          hint="The folder with latest.json. Empty for none."
+          inputMode="url"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+        />
+        <Field
+          label="Name"
+          name="channel_name"
+          defaultValue={updates.channel_name}
+          placeholder="stable"
+          hint="Given with the address."
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+        />
+        <div className="grid gap-2">
+          <Label className="items-center gap-3 leading-snug">
+            <Checkbox name="auto_install" defaultChecked={updates.auto_install} />
+            Install new releases by themselves
+          </Label>
+          <Label className="items-center gap-3 leading-snug">
+            <Checkbox name="auto_restart" defaultChecked={updates.auto_restart} />
+            Restart straight after, which stops any app
+          </Label>
+        </div>
+      </FormDialog>
     </Panel>
   )
 }
@@ -317,7 +303,7 @@ function FromFile({ updates, reload, release, onBusy }: JobSections) {
             open={asking}
             onOpenChange={setAsking}
             title={`Install ${upload.version}?`}
-            description={`This unit runs ${release}. It doesn't restart by itself.`}
+            description={`This node runs ${release}. It doesn't restart by itself.`}
             submit="Install"
             action={async (form) => {
               const first = await startJob("/api/v1/updates/upload/install", {

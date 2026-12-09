@@ -15,14 +15,14 @@ export const tones: Record<Level, { icon: typeof CircleCheck; box: string; solid
   good: {
     icon: CircleCheck,
     box: "border-good/40 bg-good/10",
-    solid: "bg-primary text-primary-foreground",
-    text: "text-good",
+    solid: "bg-good text-background",
+    text: "text-good-text",
   },
   warn: {
     icon: TriangleAlert,
     box: "border-warn/50 bg-warn/10",
     solid: "bg-warn text-background",
-    text: "text-warn",
+    text: "text-warn-text",
   },
   bad: {
     icon: OctagonX,
@@ -42,23 +42,30 @@ export function Spinner({ className }: { className?: string }) {
   return <LoaderCircle aria-hidden className={cn("size-5 animate-spin motion-reduce:animate-none", className)} />
 }
 
-/** A sentence that needs to stand out, in the colour of its level. */
+/** A sentence that needs to stand out, in the colour of its level. Busy, it's something under way, which keeps its
+ * place and size when its result takes over. */
 export function Notice({
   level,
   title,
   children,
   className,
+  busy,
 }: {
   level: Level
   title?: ReactNode
   children?: ReactNode
   className?: string
+  busy?: boolean
 }) {
   const tone = tones[level]
   const Icon = tone.icon
   return (
-    <div className={cn("flex gap-3 rounded-lg border p-3 text-sm", tone.box, className)}>
-      <Icon aria-hidden className={cn("mt-0.5 size-4 shrink-0", tone.text)} />
+    <div role={busy ? "status" : undefined} className={cn("flex gap-3 rounded-lg border p-3 text-sm", tone.box, className)}>
+      {busy ? (
+        <Spinner className={cn("mt-0.5 size-4 shrink-0", tone.text)} />
+      ) : (
+        <Icon aria-hidden className={cn("mt-0.5 size-4 shrink-0", tone.text)} />
+      )}
       <div className="grid min-w-0 gap-1">
         {title && <p className="font-medium">{title}</p>}
         {children && <div className="text-foreground/90">{children}</div>}
@@ -167,7 +174,7 @@ export function ProgressBar({ percent, label }: { percent: number; label: string
       aria-valuenow={value}
       className="h-2 overflow-hidden rounded-full bg-muted"
     >
-      <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${value}%` }} />
+      <div className="h-full rounded-full bg-primary" style={{ width: `${value}%` }} />
     </div>
   )
 }

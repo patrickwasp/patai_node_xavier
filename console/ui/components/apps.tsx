@@ -6,7 +6,6 @@ import Link from "next/link"
 import { Choice } from "@/components/choice"
 import { CopyButton, Field, Muted, Notice, ProgressBar, Row, Spinner, tones } from "@/components/common"
 import { FormDialog } from "@/components/form-dialog"
-import { canOperate, isOwner, useSession } from "@/components/session"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -20,7 +19,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { buttonVariants, Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { api, jobFinished, plainError, sendFile } from "@/lib/api"
+import { api, FormError, jobFinished, plainError, sendFile } from "@/lib/api"
 import { atPort } from "@/lib/browser"
 import { bytes, capitalise, duration } from "@/lib/format"
 import type { Level } from "@/lib/health"
@@ -68,7 +67,7 @@ export function appState(app: App, info: WorkloadStatus): { text: string; level:
     return { text: "Starting", level: "unknown" }
   }
   if (running.length < app.running.length) {
-    const down = stacks.filter((stack) => !running.includes(stack)).map((stack) => serviceTitle(app, stack.name))
+    const down = stacks.filter((stack) => !running.includes(stack)).map((stack) => serviceTitle(app, stack.name, info.stacks))
     return { text: `Partly running: ${down.join(", ")} not yet`, level: "warn" }
   }
   if (stacks.some((stack) => stack.services.some((service) => service.healthy === false))) {
@@ -77,10 +76,11 @@ export function appState(app: App, info: WorkloadStatus): { text: string; level:
   return { text: "Running and answering", level: "good" }
 }
 
-/** A service by what it does for the app: the API it serves, or its own title. */
-export function serviceTitle(app: App, service: string, stack?: WorkloadStack): string {
+/** A service by what it does for the app: the API it serves, or its own title, from the node's services. Never its
+ * recipe's name: a service another app runs is named as that app names it. */
+export function serviceTitle(app: App, service: string, stacks: WorkloadStack[]): string {
   const api = app.apis.find((item) => item.service === service)
-  return api ? api.title : (stack?.title ?? service)
+  return api ? api.title : (stacks.find((stack) => stack.name === service)?.title ?? service)
 }
 
 /** The status as it was last read, so a page opened from another shows it at once while it asks again. */
@@ -88,7 +88,6 @@ let lastInfo: WorkloadStatus | null = null
 
 /** The apps and how they're doing, kept fresh, with the jobs that start and stop them. */
 export function useApps() {
-  const session = useSession()
   const [info, setInfo] = useState<WorkloadStatus | null>(lastInfo)
   const [infoError, setInfoError] = useState<string | null>(null)
   const reload = useCallback(async () => {
@@ -117,14 +116,14 @@ export function useApps() {
       .catch(() => {})
   }, [follow])
 
-  return { info, infoError, reload, job, busy, error, start, operate: canOperate(session), owner: isOwner(session) }
+  return { info, infoError, reload, job, busy, error, start }
 }
 
 export type Apps = ReturnType<typeof useApps>
 
 /** Turn on and off, and what's in the way: a download or a failure. */
 export function AppControls({ app, apps }: { app: App; apps: Apps }) {
-  const { info, job, busy, start, operate } = apps
+  const { info, job, busy, start } = apps
   if (!info) return null
   const stacks = stacksOf(app, info)
   const fetch = info.fetch && app.running.includes(info.fetch.stack) ? info.fetch : null
@@ -137,9 +136,9 @@ export function AppControls({ app, apps }: { app: App; apps: Apps }) {
     <>
       {downloading && <Downloading fetch={downloading} />}
       {fetch?.step === "failed" && !fetch.adding && (
-        <Notice level="warn" title={`${serviceTitle(app, fetch.stack)} couldn't get ready`}>
+        <Notice level="warn" title={`${serviceTitle(app, fetch.stack, info.stacks)} couldn't get ready`}>
           <p>{capitalise(fetch.detail)}.</p>
-          {app.on && <p className="mt-1">The unit tries again every 5 minutes.</p>}
+          {app.on && <p className="mt-1">The node tries again every 5 minutes.</p>}
         </Notice>
       )}
       {fetch?.step === "stopped" && <Muted>The download stopped. It carries on from there next time.</Muted>}
@@ -147,36 +146,34 @@ export function AppControls({ app, apps }: { app: App; apps: Apps }) {
         stacks
           .filter((stack) => stack.data?.record?.state === "failed")
           .map((stack) => (
-            <Notice key={stack.name} level="warn" title={`${serviceTitle(app, stack.name, stack)} couldn't start`}>
+            <Notice key={stack.name} level="warn" title={`${serviceTitle(app, stack.name, info.stacks)} couldn't start`}>
               <p>{stack.data?.record?.error}</p>
               {stack.data?.record?.detail && <p className="mt-1 text-muted-foreground">{stack.data.record.detail}</p>}
             </Notice>
           ))}
-      {operate && (
-        <div className="grid gap-1.5">
-          {app.on ? (
-            <Button variant="outline" disabled={busy} onClick={() => start(`${base}/stop`)}>
-              Turn off
-            </Button>
-          ) : account ? (
-            <OwnerAccount app={app} stack={account} disabled={busy || !ready} onDone={() => start(`${base}/start`)} />
-          ) : (
-            <Button disabled={busy || !ready} onClick={() => start(`${base}/start`)}>
-              Turn on
-            </Button>
-          )}
-          {!app.on && downloading && (
-            <Button variant="outline" disabled={busy} onClick={() => start(`${base}/fetch/cancel`)}>
-              Stop downloading
-            </Button>
-          )}
-          {!app.on && !downloading && missing && (
-            <Button variant="outline" disabled={busy || !ready} onClick={() => start(`${base}/fetch`)}>
-              Download only
-            </Button>
-          )}
-        </div>
-      )}
+      <div className="grid gap-1.5">
+        {app.on ? (
+          <Button variant="outline" disabled={busy} onClick={() => start(`${base}/stop`)}>
+            Turn off
+          </Button>
+        ) : account ? (
+          <OwnerAccount app={app} stack={account} disabled={busy || !ready} onDone={() => start(`${base}/start`)} />
+        ) : (
+          <Button disabled={busy || !ready} onClick={() => start(`${base}/start`)}>
+            Turn on
+          </Button>
+        )}
+        {!app.on && downloading && (
+          <Button variant="outline" disabled={busy} onClick={() => start(`${base}/fetch/cancel`)}>
+            Stop downloading
+          </Button>
+        )}
+        {!app.on && !downloading && missing && (
+          <Button variant="outline" disabled={busy || !ready} onClick={() => start(`${base}/fetch`)}>
+            Download only
+          </Button>
+        )}
+      </div>
       {job?.target === app.name && (job.kind.includes("fetch") ? job.state === "failed" : true) && <JobResult job={job} />}
     </>
   )
@@ -214,7 +211,7 @@ function OwnerAccount({ app, stack, disabled, onDone }: { app: App; stack: Workl
         submit="Turn on"
         action={async (form) => {
           const given = field(form, "password")
-          if (given !== field(form, "again")) throw new Error("The passwords don't match.")
+          if (given !== field(form, "again")) throw new FormError("The passwords don't match.")
           for (const [secret, value] of [
             [email, email && field(form, "email").trim()],
             [username, username && field(form, "username").trim()],
@@ -263,7 +260,7 @@ export function Reach({ app }: { app: App }) {
 
 /** An app's APIs, each on or off, with the model it runs and how its service is doing. */
 export function APIs({ app, apps }: { app: App; apps: Apps }) {
-  const { info, busy, start, operate, job } = apps
+  const { info, busy, start, job } = apps
   if (!info) return null
   return (
     <ul className="grid divide-y">
@@ -293,7 +290,7 @@ export function APIs({ app, apps }: { app: App; apps: Apps }) {
               <span className="text-xs wrap-anywhere text-muted-foreground">{words.join(" · ")}</span>
               {item.about && <span className="text-xs text-muted-foreground">{item.about}</span>}
             </div>
-            {operate && !item.always && (
+            {!item.always && (
               <Button size="sm" variant="outline" className="shrink-0" disabled={busy} onClick={() => void start(`${path}/${on ? "off" : "on"}`)}>
                 {on ? "Turn off" : "Turn on"}
               </Button>
@@ -318,7 +315,7 @@ export function Services({ app, info }: { app: App; info: WorkloadStatus }) {
         const others = info.apps.filter((other) => other.on && other.name !== app.name && other.running.includes(stack.name))
         const note = others.length > 0 ? `Also for ${others.map((other) => other.title).join(", ")}` : undefined
         return stack.services.map((service) => (
-          <ServiceRow key={stack.name + service.name} app={stack.name} title={serviceTitle(app, stack.name, stack)} note={note} service={service} />
+          <ServiceRow key={stack.name + service.name} app={stack.name} title={serviceTitle(app, stack.name, info.stacks)} note={note} service={service} />
         ))
       })}
     </ul>
@@ -376,15 +373,15 @@ function ServiceRow({ app, title, note, service }: { app: string; title: string;
 }
 
 export function partState(part: WorkloadPart): string {
-  if (part.here) return "On this unit"
-  if (part.unchecked) return "On this unit, to be checked"
+  if (part.here) return "On this node"
+  if (part.unchecked) return "On this node, to be checked"
   if (part.partial) return `${bytes(part.partial)} of ${bytes(part.size)} so far`
   return `${bytes(part.size)} to download`
 }
 
 function modelState(model: WorkloadModel): string {
-  if (model.here) return `${bytes(model.size)}, on this unit`
-  if (model.unchecked) return "On this unit, to be checked"
+  if (model.here) return `${bytes(model.size)}, on this node`
+  if (model.unchecked) return "On this node, to be checked"
   if (model.partial) return `${bytes(model.partial)} of ${bytes(model.size)} so far`
   if (model.kept) return `${bytes(model.size)}, downloads at the next start`
   return `${bytes(model.size)}, not downloaded`
@@ -393,12 +390,10 @@ function modelState(model: WorkloadModel): string {
 /** An app's models, each to use, download or remove. Adding one is AddModel, beside it. */
 export function Models({
   stack,
-  operate,
   busy,
   start,
 }: {
   stack: WorkloadStack
-  operate: boolean
   busy: boolean
   start: (path: string) => Promise<void>
 }) {
@@ -422,7 +417,8 @@ export function Models({
               </span>
               <span className="text-xs wrap-anywhere text-muted-foreground">{words.filter(Boolean).join(" · ")}</span>
             </div>
-            {operate && !model.in_use && (
+            {/* The one model a service runs goes only once another is chosen; one of many can go at any time. */}
+            {!(model.in_use && stack.one_model) && (
               <div className="flex shrink-0 gap-1.5">
                 {stack.one_model && (
                   <Button size="sm" variant="outline" disabled={busy} onClick={() => void start(`${path}/use`)}>
@@ -454,7 +450,7 @@ function RemoveModel({ name, disabled, onConfirm }: { name: string; disabled: bo
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Remove {name}?</AlertDialogTitle>
-          <AlertDialogDescription>It&apos;s deleted from this unit.</AlertDialogDescription>
+          <AlertDialogDescription>It&apos;s removed from this node.</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
@@ -507,10 +503,10 @@ export function AddModel({ stack, onAdded }: { stack: WorkloadStack; onAdded: ()
             await api(base, { method: "POST", body: { name, url } })
           } else {
             const file = form.get("file")
-            if (!(file instanceof File) || file.size === 0) throw new Error("Choose a file.")
+            if (!(file instanceof File) || file.size === 0) throw new FormError("Choose a file.")
             // Before it's sent: a model can take a long time to arrive only to be refused for its name.
             if (!formats.some((form) => file.name.endsWith(form.extension))) {
-              throw new Error(`Its name has to end in ${formats.map((form) => form.extension).join(" or ")}.`)
+              throw new FormError(`Its name has to end in ${formats.map((form) => form.extension).join(" or ")}.`)
             }
             setSent(0)
             try {
@@ -529,7 +525,7 @@ export function AddModel({ stack, onAdded }: { stack: WorkloadStack; onAdded: ()
           defaultValue={from}
           onChange={setFrom}
           options={[
-            { value: "address", label: "An address", hint: "The unit downloads it." },
+            { value: "address", label: "An address", hint: "The node downloads it." },
             { value: "file", label: "A file", hint: "From this computer." },
           ]}
         />

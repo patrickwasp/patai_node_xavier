@@ -99,7 +99,7 @@ func (s *Server) nodeDetails(ctx context.Context) (nodeDetails, error) {
 		keys["node"] = pin
 	}
 	if s.NodeID == "" || s.UnitPin == "" {
-		return nodeDetails{}, fmt.Errorf("the unit can't say who it is now")
+		return nodeDetails{}, fmt.Errorf("the node can't say who it is now")
 	}
 	return nodeDetails{ID: s.NodeID, Name: s.Hostname, Fingerprint: s.Fingerprint, Keys: keys, Addresses: addresses}, nil
 }

@@ -558,7 +558,7 @@ func (s *Server) getOutside(w http.ResponseWriter, r *http.Request, p *Principal
 // outsideChange is an owner's change to models from services, kept and audited.
 func (s *Server) outsideChange(w http.ResponseWriter, r *http.Request, p *Principal, action, target string, change func(*outsideConfig) error) {
 	if s.OutsidePath == "" {
-		fail(w, http.StatusConflict, "recovery", "the unit can't keep this change in recovery mode")
+		fail(w, http.StatusConflict, "recovery", "the node can't keep this change in recovery mode")
 		return
 	}
 	cfg, err := s.changeOutside(change)

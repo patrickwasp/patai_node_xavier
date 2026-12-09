@@ -3,8 +3,7 @@
 import { useCallback, useId, useState } from "react"
 
 import { ErrorNote, Field, Muted, Notice, Row, Spinner } from "@/components/common"
-import { CurrentPassword, FormDialog } from "@/components/form-dialog"
-import { isOwner, useSession } from "@/components/session"
+import { FormDialog } from "@/components/form-dialog"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
@@ -18,7 +17,7 @@ const SELECT =
   "h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
 
 /** The owner's domain, for the Status page's banner as well as the card. */
-export function useDomain(enabled: boolean) {
+export function useDomain() {
   const [status, setStatus] = useState<DomainStatus | null>(null)
   const [error, setError] = useState<string | null>(null)
   const load = useCallback(async () => {
@@ -29,7 +28,7 @@ export function useDomain(enabled: boolean) {
       setError(plainError(failure))
     }
   }, [])
-  usePoll(enabled ? load : async () => {}, status?.state === "getting" ? 5_000 : 60_000)
+  usePoll(load, status?.state === "getting" ? 5_000 : 60_000)
   return { status, setStatus, error }
 }
 
@@ -38,11 +37,9 @@ export function useDomain(enabled: boolean) {
  * Let's Encrypt by DNS-01 with the owner's DNS credentials, and renews itself. Under More, below Tailscale.
  */
 export function DomainSection() {
-  const session = useSession()
-  const owner = isOwner(session)
-  const { status, setStatus, error } = useDomain(owner)
+  const { status, setStatus, error } = useDomain()
   const [dialog, setDialog] = useState<"set" | "remove" | null>(null)
-  if (!owner || (status && !status.available)) return null
+  if (status && !status.available) return null
   const set = status && status.state !== "off"
 
   return (
@@ -88,20 +85,18 @@ export function DomainSection() {
         open={dialog === "remove"}
         onOpenChange={(open) => setDialog(open ? "remove" : null)}
         title={`Stop using ${status?.name ?? "the domain"}?`}
-        description="The unit forgets the name and its DNS credentials, and revokes the certificate."
+        description="The node forgets the name and its DNS credentials, and revokes the certificate."
         submit="Remove"
         destructive
         action={async (form) => {
           setStatus(
             await api<DomainStatus>("/api/v1/domain", {
               method: "DELETE",
-              body: { current_password: field(form, "current_password") },
             }),
           )
           setDialog(null)
         }}
       >
-        <CurrentPassword />
       </FormDialog>
     </details>
   )
@@ -139,7 +134,7 @@ function DomainState({ status }: { status: DomainStatus }) {
         </Notice>
       )}
       {!status.points_here && status.addresses.length > 0 && (
-        <Notice level="warn" title={`Point ${name} at this unit`}>
+        <Notice level="warn" title={`Point ${name} at this node`}>
           <span className="font-mono text-xs">{status.addresses.join(", ")}</span>
         </Notice>
       )}
@@ -166,7 +161,7 @@ function SetDialog({
       open
       onOpenChange={(open) => !open && onClose()}
       title="Your own domain"
-      description="The unit gets a certificate for this name from Let's Encrypt, and renews it itself."
+      description="The node gets a certificate for this name from Let's Encrypt, and renews it itself."
       submit="Save"
       action={async (form) => {
         const credentials: Record<string, string> = {}
@@ -175,7 +170,6 @@ function SetDialog({
           await api<DomainStatus>("/api/v1/domain", {
             method: "PUT",
             body: {
-              current_password: field(form, "current_password"),
               name: field(form, "name"),
               provider: providerId,
               credentials,
@@ -224,9 +218,9 @@ function SetDialog({
           />
         )
       })}
-      {provider?.narrow && <Muted>{provider.narrow} A stolen unit gives up what&apos;s kept here.</Muted>}
+      {provider?.narrow && <Muted>{provider.narrow} A stolen node gives up what&apos;s kept here.</Muted>}
       <label className="flex items-start gap-2 text-sm">
-        <Checkbox checked={agree} onCheckedChange={(checked) => setAgree(checked === true)} />
+        <Checkbox checked={agree} onCheckedChange={(checked) => setAgree(checked === true)} required />
         <span>
           I accept Let&apos;s Encrypt&apos;s{" "}
           <a href={SUBSCRIBER_AGREEMENT} target="_blank" rel="noreferrer" className="underline underline-offset-4">
@@ -235,15 +229,13 @@ function SetDialog({
           .
         </span>
       </label>
-      <CurrentPassword />
     </FormDialog>
   )
 }
 
 /** On the Status page, only when the domain's certificate needs the owner. */
 export function DomainBanner() {
-  const session = useSession()
-  const { status } = useDomain(isOwner(session))
+  const { status } = useDomain()
   if (!status?.warn) return null
   return (
     <Notice level="bad" title={`The certificate for ${status.name} isn't renewing`}>

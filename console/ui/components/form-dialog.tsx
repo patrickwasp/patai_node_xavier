@@ -57,7 +57,7 @@ function Body({ title, description, submit, destructive, action, children }: Omi
   )
 }
 
-/** The fresh password the API wants for sensitive changes. */
+/** The password an action that can't be undone, or that hands out a way in, asks for, typed for it. */
 export function CurrentPassword() {
   return (
     <Field

@@ -138,7 +138,6 @@ type Principal struct {
 	Kind        string // session or token
 	SessionKind string // browser or phone
 	Device      string
-	Ran         bool // an owner who may run the node now: their password typed in the last 12 hours
 	MustChange  bool // chooses a password before anything else
 	Setup       bool // signed in by a set-up code: chooses a password without the old one
 	apps        []string
@@ -150,16 +149,12 @@ const scopeAudit = "audit"
 
 var ranks = map[string]int{store.KeyScope: 1, store.RoleMember: 1, "viewer": 2, scopeAudit: 2, "operator": 3, store.RoleOwner: 4}
 
-// has says whether p reaches what role does. An owner's session runs the node only while Ran.
+// has says whether p reaches what role does.
 func (p *Principal) has(role string) bool {
 	if p == nil {
 		return false
 	}
-	rank := ranks[p.Role]
-	if p.Kind == "session" && p.Role == store.RoleOwner && !p.Ran {
-		rank = ranks[store.RoleMember]
-	}
-	return rank >= ranks[role]
+	return ranks[p.Role] >= ranks[role]
 }
 
 // Actor is how the trail names who did something: a person by their id, a token by its name.
@@ -206,7 +201,7 @@ func (s *Server) failStore(w http.ResponseWriter, err error) {
 	log.Printf("store: %v", err)
 	if store.IsStorageFault(err) {
 		// Work that can't be recorded doesn't happen.
-		fail(w, http.StatusInsufficientStorage, "storage", "the unit can't record this change")
+		fail(w, http.StatusInsufficientStorage, "storage", "the node can't record this change")
 		return
 	}
 	fail(w, http.StatusInternalServerError, "internal", "something went wrong")
@@ -237,12 +232,11 @@ func (s *Server) audit(r *http.Request, actor, action, target, result string) st
 // principal finds who's calling: a program by an API token, a phone by its session's token, both as a bearer token, or
 // a browser by its session's cookie.
 func (s *Server) principal(r *http.Request) *Principal {
-	seen := !polling(r)
 	if header := r.Header.Get("Authorization"); strings.HasPrefix(header, "Bearer ") {
 		secret := strings.TrimPrefix(header, "Bearer ")
 		t, err := s.Store.TokenByHash(auth.HashSecret(secret))
 		if err != nil {
-			return s.sessionPrincipal(secret, seen)
+			return s.sessionPrincipal(secret)
 		}
 		if t.ExpiresAt != nil {
 			if at, err := time.Parse(time.RFC3339, *t.ExpiresAt); err == nil && time.Now().After(at) {
@@ -256,7 +250,7 @@ func (s *Server) principal(r *http.Request) *Principal {
 	if err != nil {
 		return nil
 	}
-	return s.sessionPrincipal(cookie.Value, seen)
+	return s.sessionPrincipal(cookie.Value)
 }
 
 // polling is the console's own background refresh, which isn't a person doing something. Following a log is
@@ -281,15 +275,11 @@ func (s *Server) need(role string, next authed) http.HandlerFunc {
 		p := s.principal(r)
 		if p == nil {
 			s.unknownToken(r, "console")
-			fail(w, http.StatusUnauthorized, "login", "log in first")
+			fail(w, http.StatusUnauthorized, "login", "sign in first")
 			return
 		}
 		if p.MustChange && !beforePassword(r) {
 			fail(w, http.StatusForbidden, "choose-password", "choose a password first")
-			return
-		}
-		if p.Kind == "session" && p.Role == store.RoleOwner && !p.Ran && ranks[role] > ranks[store.RoleMember] {
-			fail(w, http.StatusUnauthorized, "password", "type your password to run the node")
 			return
 		}
 		if !p.has(role) || p.isKey() {
@@ -305,7 +295,7 @@ func (s *Server) need(role string, next authed) http.HandlerFunc {
 				return
 			}
 			if !s.validated() {
-				fail(w, http.StatusServiceUnavailable, "starting", "the unit is still starting")
+				fail(w, http.StatusServiceUnavailable, "starting", "the node is still starting")
 				return
 			}
 		}
@@ -323,15 +313,11 @@ func beforePassword(r *http.Request) bool {
 	return false
 }
 
-// needTrail is for the audit trail and people's devices: an owner who may run the node, or a program with an audit token.
+// needTrail is for the audit trail and people's devices: an owner, or a program with an audit token.
 func (s *Server) needTrail(next authed) http.HandlerFunc {
 	return s.need(store.RoleMember, func(w http.ResponseWriter, r *http.Request, p *Principal) {
 		if (p.Kind == "token" && p.Role == scopeAudit) || (p.Kind == "session" && p.has(store.RoleOwner)) {
 			next(w, r, p)
-			return
-		}
-		if p.Kind == "session" && p.Role == store.RoleOwner {
-			fail(w, http.StatusUnauthorized, "password", "type your password to run the node")
 			return
 		}
 		fail(w, http.StatusForbidden, "forbidden", "your role can't do that")
@@ -349,7 +335,7 @@ func (s *Server) open(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		if !s.validated() {
-			fail(w, http.StatusServiceUnavailable, "starting", "the unit is still starting")
+			fail(w, http.StatusServiceUnavailable, "starting", "the node is still starting")
 			return
 		}
 		next(w, r)
@@ -374,7 +360,7 @@ func (s *Server) openLogin(next http.HandlerFunc) http.HandlerFunc {
 
 func (s *Server) usable(w http.ResponseWriter) bool {
 	if s.Mode != ModeNormal {
-		fail(w, http.StatusServiceUnavailable, "recovery", "this unit needs service")
+		fail(w, http.StatusServiceUnavailable, "recovery", "this node needs service")
 		return false
 	}
 	return true
@@ -441,7 +427,6 @@ func (s *Server) Handler() http.Handler {
 
 	mux.HandleFunc("POST /api/v1/claim", s.open(s.claim))
 	mux.HandleFunc("POST /api/v1/session", s.openLogin(s.login))
-	mux.HandleFunc("POST /api/v1/session/run", s.need(store.RoleMember, s.runNode))
 	mux.HandleFunc("POST /api/v1/recover", s.open(s.recover))
 	mux.Handle("/_patai/", s.personal(true, nil))
 
@@ -502,8 +487,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/support-bundle", s.need("owner", s.supportBundle))
 
 	mux.HandleFunc("GET /api/v1/disk", s.need("viewer", s.disk))
-	mux.HandleFunc("POST /api/v1/disk/keep", s.need("owner", s.diskAnswer("disk-keep", "undecided")))
-	mux.HandleFunc("POST /api/v1/disk/erase", s.need("owner", s.diskAnswer("disk-erase", "undecided", "foreign")))
+	mux.HandleFunc("POST /api/v1/disk/keep", s.need("owner", s.diskAnswer("disk-keep", false, "undecided")))
+	mux.HandleFunc("POST /api/v1/disk/erase", s.need("owner", s.diskAnswer("disk-erase", true, "undecided", "foreign")))
 	mux.HandleFunc("POST /api/v1/factory-reset", s.need("owner", s.factoryReset))
 	mux.HandleFunc("PUT /api/v1/updates/settings", s.need("owner", s.saveUpdateSettings))
 	mux.HandleFunc("POST /api/v1/updates/upload", s.need("owner", s.uploadBundle))

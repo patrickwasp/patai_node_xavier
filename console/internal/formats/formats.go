@@ -272,7 +272,7 @@ func Install(unit Unit, running, next Release) []Refusal {
 		d, held, was := next[name], unit[name], running[name]
 		if d.Format != nil {
 			if r := held.Record; r != nil && r.Version > 0 && !d.Format.Uses(r.Data()) {
-				refused = append(refused, refuse(name, d, "this release is too old for its data on this unit",
+				refused = append(refused, refuse(name, d, "this release is too old for its data on this node",
 					"its data is at version %d, which needs %d or newer; this release is %d", r.Version, r.Floor, d.Format.Version))
 			}
 			if was.Format != nil && !was.Format.Uses(*d.Format) {
@@ -283,7 +283,7 @@ func Install(unit Unit, running, next Release) []Refusal {
 		}
 		if d.Cluster != "" && held.Clusters != nil {
 			if err := d.Takes(*held.Clusters); err != nil {
-				refused = append(refused, refuse(name, d, "this release's Postgres can't use its database on this unit", "%v", err))
+				refused = append(refused, refuse(name, d, "this release's Postgres can't use its database on this node", "%v", err))
 			}
 			// Its cluster stays, so a rollback finds its own; but only if it has one.
 			own, _ := ParseCluster(d.Cluster)
@@ -346,18 +346,18 @@ func Offer(next Offered, offered []Offered) []Refusal {
 			}
 		}
 		if d.Format != nil && newest != nil && !d.Format.Uses(*newest) {
-			refused = append(refused, refuse(name, d, "units on this channel may have its data from a release this one is too old for",
+			refused = append(refused, refuse(name, d, "nodes on this channel may have its data from a release this one is too old for",
 				"%s made version %d, which needs %d or newer; %s is %d", newestOf, newest.Version, newest.Floor, next.Version, d.Format.Version))
 		}
 		if len(offered) > 0 {
 			current := offered[len(offered)-1]
 			if was := current.Data[name].Format; d.Format != nil && was != nil && !was.Uses(*d.Format) {
-				refused = append(refused, refuse(name, d, "units on the release this channel offers now couldn't roll back from this one, so they'd refuse it",
+				refused = append(refused, refuse(name, d, "nodes on the release this channel offers now couldn't roll back from this one, so they'd refuse it",
 					"%s makes version %d, which needs %d or newer; %s is %d", next.Version, d.Format.Version, d.Format.Floor, current.Version, was.Version))
 			}
 		}
 		if own, ok := ParseCluster(d.Cluster); ok && cluster != nil && own.Compare(*cluster) < 0 {
-			refused = append(refused, refuse(name, d, "units on this channel may have its database in a newer Postgres than this release has",
+			refused = append(refused, refuse(name, d, "nodes on this channel may have its database in a newer Postgres than this release has",
 				"%s has Postgres %s; %s has %s", clusterOf, cluster, next.Version, own))
 		}
 	}

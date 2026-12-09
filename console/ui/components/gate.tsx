@@ -16,6 +16,22 @@ type IdentityContextValue = {
 
 const IdentityContext = createContext<IdentityContextValue | null>(null)
 
+// A tab's title: the page, then the node's name. The grid is the name alone.
+const PAGE_TITLES: Record<string, string> = {
+  "/claim": "Claim",
+  "/status": "Status",
+  "/apps": "Apps",
+  "/apps/app": "Apps",
+  "/people": "People",
+  "/updates": "Updates",
+  "/system": "System",
+  "/access": "Access",
+  "/backups": "Backups",
+  "/logs": "Logs",
+  "/audit": "Audit",
+  "/account": "Account",
+}
+
 export function useIdentity(): IdentityContextValue {
   const value = useContext(IdentityContext)
   if (value === null) throw new Error("useIdentity outside the gate")
@@ -63,8 +79,10 @@ export function Gate({ children }: { children: ReactNode }) {
 
   const name = identity?.name
   useEffect(() => {
-    if (name) document.title = `${name} console`
-  }, [name])
+    if (!name) return
+    const page = PAGE_TITLES[path]
+    document.title = page ? `${page} · ${name}` : name
+  }, [name, path])
 
   const mustClaim = identity?.state === "unclaimed" && path !== "/claim"
   useEffect(() => {
@@ -76,7 +94,7 @@ export function Gate({ children }: { children: ReactNode }) {
 
   if (identity.state === "recovery") {
     return (
-      <SoloPage name={identity.name} title="This unit needs service">
+      <SoloPage name={identity.name} title="This node needs service">
         {identity.fault && <p className="font-mono text-sm">{identity.fault}</p>}
       </SoloPage>
     )
@@ -84,9 +102,9 @@ export function Gate({ children }: { children: ReactNode }) {
 
   if (identity.state === "unclaimable") {
     return (
-      <SoloPage name={identity.name} title="This unit has no claim code">
+      <SoloPage name={identity.name} title="This node has no claim code">
         <Notice level="warn">
-          Run <code className="font-mono">sudo patai-console new-claim</code> on the unit, or reflash it.
+          Run <code className="font-mono">sudo patai-console new-claim</code> on the node, or reflash it.
         </Notice>
       </SoloPage>
     )
@@ -100,7 +118,7 @@ function Waiting({ lost }: { lost: boolean }) {
     <main className="grid min-h-svh place-items-center px-4">
       <div role="status" className="flex max-w-sm items-center gap-3 text-sm text-muted-foreground">
         <Spinner />
-        {lost ? "The unit isn't answering. Still trying…" : "Connecting to the unit…"}
+        {lost ? "The node isn't answering. Still trying…" : "Connecting to the node…"}
       </div>
     </main>
   )

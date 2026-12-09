@@ -44,11 +44,11 @@ func (s *Server) setClock(w http.ResponseWriter, r *http.Request, p *Principal) 
 		Synced bool `json:"synced"`
 	}
 	if json.Unmarshal([]byte(output), &clock) != nil {
-		fail(w, http.StatusBadGateway, "rootd", "the unit couldn't say how its clock is")
+		fail(w, http.StatusBadGateway, "rootd", "the node couldn't say how its clock is")
 		return
 	}
 	if clock.Synced {
-		fail(w, http.StatusConflict, "ntp", "NTP keeps this unit's clock, so it can't be set by hand")
+		fail(w, http.StatusConflict, "ntp", "NTP keeps this node's clock, so it can't be set by hand")
 		return
 	}
 	s.clockLock.Lock()
@@ -113,11 +113,10 @@ func (s *Server) getPowerMode(w http.ResponseWriter, r *http.Request, p *Princip
 // The unit can't measure its supply, so MAXN asks the owner to say it's 15 V or more (docs/hardware.md).
 func (s *Server) setPowerMode(w http.ResponseWriter, r *http.Request, p *Principal) {
 	var body struct {
-		Mode            int    `json:"mode"`
-		SupplyChecked   bool   `json:"supply_checked"`
-		CurrentPassword string `json:"current_password"`
+		Mode          int  `json:"mode"`
+		SupplyChecked bool `json:"supply_checked"`
 	}
-	if !readJSON(w, r, &body) || !s.confirmPassword(w, p, body.CurrentPassword) {
+	if !readJSON(w, r, &body) {
 		return
 	}
 	output, ok := s.ask(w, r, rootd.Request{Verb: "power-status"})
@@ -126,16 +125,16 @@ func (s *Server) setPowerMode(w http.ResponseWriter, r *http.Request, p *Princip
 	}
 	var status powerStatus
 	if json.Unmarshal([]byte(output), &status) != nil {
-		fail(w, http.StatusBadGateway, "rootd", "the unit couldn't say what its power modes are")
+		fail(w, http.StatusBadGateway, "rootd", "the node couldn't say what its power modes are")
 		return
 	}
 	at := slices.IndexFunc(status.Modes, func(m powerMode) bool { return m.ID == body.Mode })
 	if at < 0 {
-		fail(w, http.StatusBadRequest, "no-mode", "this unit has no such power mode")
+		fail(w, http.StatusBadRequest, "no-mode", "this node has no such power mode")
 		return
 	}
 	if status.Modes[at].Name == "MAXN" && !body.SupplyChecked {
-		fail(w, http.StatusBadRequest, "supply", "MAXN needs a supply of 15 V or more, so say this unit has one")
+		fail(w, http.StatusBadRequest, "supply", "MAXN needs a supply of 15 V or more, so say this node has one")
 		return
 	}
 	from := "unknown"
@@ -157,13 +156,12 @@ func (s *Server) setPowerMode(w http.ResponseWriter, r *http.Request, p *Princip
 }
 
 // rename keeps the new name and restarts the unit, which is when everything that uses the name takes it
-// up. A name is how people find the unit, so it takes the owner and a fresh password.
+// up. A name is how people find the unit, so it's the owner's.
 func (s *Server) rename(w http.ResponseWriter, r *http.Request, p *Principal) {
 	var body struct {
-		Name            string `json:"name"`
-		CurrentPassword string `json:"current_password"`
+		Name string `json:"name"`
 	}
-	if !readJSON(w, r, &body) || !s.confirmPassword(w, p, body.CurrentPassword) {
+	if !readJSON(w, r, &body) {
 		return
 	}
 	if err := system.CheckName(body.Name); err != nil {
@@ -171,7 +169,7 @@ func (s *Server) rename(w http.ResponseWriter, r *http.Request, p *Principal) {
 		return
 	}
 	if body.Name == s.Hostname {
-		fail(w, http.StatusBadRequest, "same-name", "that's this unit's name already")
+		fail(w, http.StatusBadRequest, "same-name", "that's this node's name already")
 		return
 	}
 	if status, ok := s.readUpdates(w, r); !ok || !s.free(w, status) {
@@ -184,7 +182,7 @@ func (s *Server) rename(w http.ResponseWriter, r *http.Request, p *Principal) {
 // The watchdog starts a stopped unit again after about 2 minutes, so a mistake costs a restart.
 func (s *Server) shutdown(w http.ResponseWriter, r *http.Request, p *Principal) {
 	if p.Kind != "session" {
-		fail(w, http.StatusForbidden, "forbidden", "log in to shut the unit down")
+		fail(w, http.StatusForbidden, "forbidden", "sign in to shut the node down")
 		return
 	}
 	if status, ok := s.readUpdates(w, r); !ok || !s.free(w, status) {

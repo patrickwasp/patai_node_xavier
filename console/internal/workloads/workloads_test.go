@@ -152,6 +152,32 @@ func TestSeveralModels(t *testing.T) {
 	}
 }
 
+// A service that runs every model it has, such as text to speech with its voices, has each one here in use: one kept
+// and not here yet, or not kept, isn't.
+func TestEveryModelOfAServiceWithNoChoiceIsInUse(t *testing.T) {
+	r := newRig(t)
+	recipe(t, r.recipes, "voices", compose, map[string]string{"manifest.json": `{"name": "voices",
+		"image": {"ref": "x", "id": "sha256:voices", "digest": "sha256:voices", "size": 1},
+		"models": [{"name": "a.onnx", "default": true, "dir": "", "sha256": "aaa", "size": 3, "url": "https://e/a"},
+			{"name": "b.onnx", "default": true, "dir": "", "sha256": "bbb", "size": 4, "url": "https://e/b"},
+			{"name": "c.onnx", "dir": "", "sha256": "ccc", "size": 5, "url": "https://e/c"}],
+		"model": {"env": "", "dir": "", "formats": []}}`})
+	a := r.model(t, "voices", "", "a.onnx", "123")
+	r.model(t, "voices", "", "c.onnx", "12345")
+	r.mark(t, "voices", markerFor(t, "aaa", a))
+	lib := Library{Have: []string{"a.onnx", "b.onnx"}}
+	for _, stack := range ReadStacks(r.recipes, r.data, r.models, nil, map[string]Library{"voices": lib}, nil, nil, nil) {
+		if stack.Name != "voices" {
+			continue
+		}
+		if stack.OneModel || !stack.Models[0].InUse || stack.Models[1].InUse || stack.Models[2].InUse {
+			t.Fatalf("%+v", stack.Models)
+		}
+		return
+	}
+	t.Fatal("not listed")
+}
+
 // A model with a file beside it, such as a vision projector, is here once both are, and its size is both.
 func TestAModelWithAFile(t *testing.T) {
 	r := newRig(t)

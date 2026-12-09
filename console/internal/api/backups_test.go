@@ -317,6 +317,89 @@ func TestScheduledBackup(t *testing.T) {
 	}
 }
 
+// Only the schedule's own backups are pruned, and only while it's on: a backup made with Run now stays, however many
+// are made that day.
+func TestRunNowIsNeverPruned(t *testing.T) {
+	r, cookie, b, _ := backupRig(t)
+	w := r.do("POST", "/api/v1/backups/key", map[string]string{"current_password": password}, opts{cookie: cookie})
+	var made struct{ Secret string }
+	json.Unmarshal(w.Body.Bytes(), &made)
+	want(t, r.do("POST", "/api/v1/backups/key/confirm", map[string]string{"secret": made.Secret}, opts{cookie: cookie}), 200)
+	now := time.Now().UTC()
+	schedule := map[string]any{"on": true, "at": now.Add(2 * time.Minute).Format("15:04"), "zone": "UTC", "keep_days": 1,
+		"keep_weeks": 0, "keep_months": 0}
+	want(t, r.do("PUT", "/api/v1/backups/schedule", schedule, opts{cookie: cookie}), 200)
+	backups := func() (scheduled, byHand int) {
+		t.Helper()
+		w := r.do("GET", "/api/v1/backups/list", nil, opts{cookie: cookie})
+		want(t, w, 200)
+		var list struct{ Backups []listedBackup }
+		json.Unmarshal(w.Body.Bytes(), &list)
+		for _, b := range list.Backups {
+			if b.Scheduled {
+				scheduled++
+			} else {
+				byHand++
+			}
+		}
+		return scheduled, byHand
+	}
+	// A backup's name is the second it was made in.
+	run := func(idem string) {
+		t.Helper()
+		time.Sleep(1100 * time.Millisecond)
+		if j := r.waitJob(cookie, r.do("POST", "/api/v1/backups/run", nil, opts{cookie: cookie, idem: idem})); j.State != store.JobSucceeded {
+			t.Fatalf("run now: %+v", j)
+		}
+	}
+	scheduledAt := func(at time.Time) {
+		t.Helper()
+		time.Sleep(1100 * time.Millisecond)
+		r.s.backupTick(at)
+		list, _ := r.s.Store.Jobs(1)
+		if len(list) != 1 || list[0].Target != scheduledBackup {
+			t.Fatalf("not queued: %+v", list)
+		}
+		if j := r.waitJobID(list[0].ID); j.State != store.JobSucceeded {
+			t.Fatalf("scheduled: %+v", j)
+		}
+	}
+
+	run("run-1")
+	run("run-2")
+	if scheduled, byHand := backups(); scheduled != 0 || byHand != 2 {
+		t.Fatalf("after two by hand: %d scheduled, %d by hand", scheduled, byHand)
+	}
+	scheduledAt(now.Add(3 * time.Minute))
+	scheduledAt(now.Add(24*time.Hour + 3*time.Minute))
+	run("run-3")
+	// Keeping one a day, the second scheduled one took the first's place; none made by hand went.
+	if scheduled, byHand := backups(); scheduled != 1 || byHand != 3 {
+		t.Fatalf("after two scheduled: %d scheduled, %d by hand", scheduled, byHand)
+	}
+
+	// Turned off while one it queued is still to run, the schedule prunes nothing.
+	schedule["on"] = false
+	want(t, r.do("PUT", "/api/v1/backups/schedule", schedule, opts{cookie: cookie}), 200)
+	time.Sleep(1100 * time.Millisecond)
+	j, _, err := r.s.Store.CreateJob(store.Job{Kind: jobBackup, Target: scheduledBackup, Actor: "schedule", BootID: r.s.BootID},
+		"schedule:late", store.Audit{BootID: r.s.BootID, Actor: "schedule", Origin: "local", Source: "unit",
+			Action: jobBackup, Target: "scheduled late", Result: "queued"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.s.Jobs.Wake()
+	if j := r.waitJobID(j.ID); j.State != store.JobSucceeded {
+		t.Fatalf("late: %+v", j)
+	}
+	if scheduled, byHand := backups(); scheduled != 2 || byHand != 3 {
+		t.Fatalf("with the schedule off: %d scheduled, %d by hand", scheduled, byHand)
+	}
+	if len(b.names()) != 10 {
+		t.Fatalf("bucket: %v", b.names())
+	}
+}
+
 // A disk plugged into the unit is reached through the root helper, which opens its files: here, a folder of the test's.
 func TestBackupToADisk(t *testing.T) {
 	r, cookie, _, _ := backupRig(t)

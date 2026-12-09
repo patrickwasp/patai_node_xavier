@@ -25,12 +25,12 @@ func (s *Server) AppsHandler() http.Handler {
 	s.persons.reaper.Do(func() { go s.reapPeople() })
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if s.Mode != ModeNormal {
-			apiError(w, http.StatusServiceUnavailable, "server_error", "recovery", "this unit needs service")
+			apiError(w, http.StatusServiceUnavailable, "server_error", "recovery", "this node needs service")
 			return
 		}
 		v, err := s.view(r.Context())
 		if err != nil {
-			apiError(w, http.StatusServiceUnavailable, "server_error", "unavailable", "the unit's root helper isn't answering")
+			apiError(w, http.StatusServiceUnavailable, "server_error", "unavailable", "the node's root helper isn't answering")
 			return
 		}
 		app, ok := v.keys[keyHash(r)]

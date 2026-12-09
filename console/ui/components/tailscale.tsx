@@ -6,7 +6,6 @@ import { useCallback, useEffect, useState } from "react"
 import { ErrorNote, Field, Muted, Notice, Panel, Row, Spinner } from "@/components/common"
 import { DomainSection } from "@/components/domain"
 import { CurrentPassword, FormDialog } from "@/components/form-dialog"
-import { isOwner, useSession } from "@/components/session"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { api, plainError } from "@/lib/api"
@@ -27,11 +26,9 @@ type Dialog = "on" | "login" | "settings" | "logout" | "off" | null
  * step shows only while it's missing, and the certificate is used as soon as the tailnet can give one.
  */
 export function TailscalePanel() {
-  const session = useSession()
   const [status, setStatus] = useState<TailscaleStatus | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [dialog, setDialog] = useState<Dialog>(null)
-  const owner = isOwner(session)
   const load = useCallback(async () => {
     try {
       setStatus(await api<TailscaleStatus>("/api/v1/tailscale"))
@@ -45,9 +42,8 @@ export function TailscalePanel() {
   const waiting = !!status && ["starting", "NeedsLogin", "NeedsMachineAuth", "Starting", "NoState"].includes(status.state)
   const waitingForCertificate =
     !!status && status.state === "Running" && status.certificate.on && !status.certificate.in_use
-  usePoll(owner ? load : async () => {}, waiting ? 3_000 : waitingForCertificate ? 5_000 : 30_000)
+  usePoll(load, waiting ? 3_000 : waitingForCertificate ? 5_000 : 30_000)
 
-  if (!owner) return null
   // A release without Tailscale still has the owner's own domain.
   if (status && !status.available)
     return (
@@ -59,7 +55,7 @@ export function TailscalePanel() {
     setStatus(
       await api<TailscaleStatus>(path, {
         method: path.endsWith("settings") ? "PUT" : "POST",
-        body: { current_password: field(form, "current_password"), ...extra },
+        body: { ...(form.has("current_password") ? { current_password: field(form, "current_password") } : {}), ...extra },
         timeoutMs: 90_000,
       }),
     )
@@ -70,7 +66,7 @@ export function TailscalePanel() {
     !!status &&
     (window.location.hostname === status.name ||
       status.addresses.some((address) => window.location.hostname.replace(/^\[|\]$/g, "") === address))
-  const losesPage = throughTailnet ? " You're reaching this page through Tailscale, so it will lose the unit." : ""
+  const losesPage = throughTailnet ? " You're reaching this page through Tailscale, so it will lose the node." : ""
 
   return (
     <Panel id="tailscale" title="Remote access">
@@ -96,7 +92,7 @@ export function TailscalePanel() {
           )}
           {status.state === "Running" && (
             <Button variant="outline" onClick={() => setDialog("logout")}>
-              Log out
+              Sign out
             </Button>
           )}
           <Button variant="outline" onClick={() => setDialog("off")}>
@@ -109,7 +105,7 @@ export function TailscalePanel() {
         open={dialog === "on"}
         onOpenChange={(open) => setDialog(open ? "on" : null)}
         title="Turn on Tailscale?"
-        description="The unit joins your tailnet once you log in. Tailscale's servers see its name and when it's online, never what's said in Chat."
+        description="The node joins your tailnet once you sign in. Tailscale's servers see its name and when it's online, never what's said in Chat."
         submit="Turn on"
         action={(form) => send("/api/v1/tailscale/on", form)}
       >
@@ -133,24 +129,22 @@ export function TailscalePanel() {
       <FormDialog
         open={dialog === "logout"}
         onOpenChange={(open) => setDialog(open ? "logout" : null)}
-        title="Log out of Tailscale?"
-        description={`The unit leaves your tailnet, and joins again only with a new login.${losesPage}`}
-        submit="Log out"
+        title="Sign out of Tailscale?"
+        description={`The node leaves your tailnet, and joins again only with a new sign-in.${losesPage}`}
+        submit="Sign out"
         destructive
         action={(form) => send("/api/v1/tailscale/logout", form)}
       >
-        <CurrentPassword />
       </FormDialog>
       <FormDialog
         open={dialog === "off"}
         onOpenChange={(open) => setDialog(open ? "off" : null)}
         title="Turn off Tailscale?"
-        description={`The login is kept for when it's turned on again.${losesPage}`}
+        description={`The sign-in is kept for when it's turned on again.${losesPage}`}
         submit="Turn off"
         destructive
         action={(form) => send("/api/v1/tailscale/off", form)}
       >
-        <CurrentPassword />
       </FormDialog>
       <DomainSection />
     </Panel>
@@ -168,15 +162,15 @@ function State({ status, onLogin }: { status: TailscaleStatus; onLogin: () => vo
         <LoginLink url={status.login_url} onAgain={onLogin} />
       ) : (
         <>
-          <Muted>Log in with your Tailscale account, or an auth key from your tailnet.</Muted>
+          <Muted>Sign in with your Tailscale account, or an auth key from your tailnet.</Muted>
           <div>
-            <Button onClick={onLogin}>Log in</Button>
+            <Button onClick={onLogin}>Sign in</Button>
           </div>
         </>
       )
     case "NeedsMachineAuth":
       return (
-        <Notice level="warn" title="Waiting for your tailnet to approve this unit">
+        <Notice level="warn" title="Waiting for your tailnet to approve this node">
           <a href={ADMIN_MACHINES} target="_blank" rel="noreferrer" className="underline underline-offset-4">
             Open admin console
           </a>
@@ -190,7 +184,7 @@ function State({ status, onLogin }: { status: TailscaleStatus; onLogin: () => vo
           <Muted>Tailscale is {status.state.toLowerCase()}.</Muted>
           <div>
             <Button variant="outline" onClick={onLogin}>
-              Log in
+              Sign in
             </Button>
           </div>
         </>
@@ -214,7 +208,7 @@ function LoginLink({ url, onAgain }: { url: string; onAgain: () => void }) {
     <div className="grid gap-3">
       <Muted>Open this on a device signed in to your Tailscale account.</Muted>
       <div className="flex flex-wrap items-center gap-4">
-        {qr && <img src={qr} alt="QR code of the login link" width={176} height={176} className="rounded-md border" />}
+        {qr && <img src={qr} alt="QR code of the sign-in link" width={176} height={176} className="rounded-md border" />}
         <div className="grid gap-2">
           <a href={url} target="_blank" rel="noreferrer" className="break-all underline underline-offset-4">
             {url}
@@ -268,7 +262,7 @@ function Running({ status }: { status: TailscaleStatus }) {
             ? `Tailscale's, until ${when(status.certificate.not_after)}`
             : status.certificate.on
               ? "Not yet"
-              : "The unit's own"}
+              : "The node's own"}
         </Row>
       </dl>
       {status.certificate.on && !status.https && <HttpsStep name={name} />}
@@ -276,13 +270,13 @@ function Running({ status }: { status: TailscaleStatus }) {
         <Muted>Getting a certificate…</Muted>
       )}
       {status.expired && (
-        <Notice level="bad" title="The unit's key has run out">
-          Log in again, or extend it in Tailscale&apos;s admin console.
+        <Notice level="bad" title="The node's key has run out">
+          Sign in again, or extend it in Tailscale&apos;s admin console.
         </Notice>
       )}
       {!status.expired && left !== null && left < WARN_DAYS * 86_400 && (
-        <Notice level="warn" title={`The unit's key runs out in ${duration(left)}`}>
-          Turn off key expiry for this unit in Tailscale&apos;s admin console, or it leaves the tailnet then.
+        <Notice level="warn" title={`The node's key runs out in ${duration(left)}`}>
+          Turn off key expiry for this node in Tailscale&apos;s admin console, or it leaves the tailnet then.
         </Notice>
       )}
       {status.certificate.on && status.https && status.certificate.problem && (
@@ -303,7 +297,7 @@ function HttpsStep({ name }: { name?: string }) {
   return (
     <Notice level="warn" title="Turn on MagicDNS and HTTPS for your tailnet">
       <span className="grid gap-1">
-        <span>{name ?? "The unit's tailnet name"} will be public in certificate logs.</span>
+        <span>{name ?? "The node's tailnet name"} will be public in certificate logs.</span>
         <a href={ADMIN_DNS} target="_blank" rel="noreferrer" className="underline underline-offset-4">
           Open DNS settings
         </a>
@@ -325,9 +319,9 @@ function LoginDialog({
     <FormDialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Log in to Tailscale"
-      description="Without an auth key, the unit shows a link to log in with."
-      submit="Log in"
+      title="Sign in to Tailscale"
+      description="Without an auth key, the node shows a link to sign in with."
+      submit="Sign in"
       action={action}
     >
       <Field
@@ -376,7 +370,7 @@ function SettingsDialog({
         <span className="grid gap-0.5">
           <span>Don&apos;t use a certificate</span>
           <span className="text-muted-foreground">
-            Keeps {status.name ?? "the unit's tailnet name"} out of public certificate logs. Browsers warn at the
+            Keeps {status.name ?? "the node's tailnet name"} out of public certificate logs. Browsers warn at the
             tailnet address.
           </span>
         </span>
@@ -390,7 +384,6 @@ function SettingsDialog({
           </span>
         </span>
       </label>
-      <CurrentPassword />
     </FormDialog>
   )
 }

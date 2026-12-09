@@ -168,13 +168,17 @@ func (s *Server) getTailscale(w http.ResponseWriter, r *http.Request, p *Princip
 	writeJSON(w, http.StatusOK, out)
 }
 
-// tailscaleChange reads a change's body, with its fresh password, and refuses one this release can't make.
+// tailscaleChange reads a change's body, if it has one, and refuses one this release can't make. A change that opens a
+// way in from outside, turning Tailscale on or signing it in, asks for the password typed for it; others pass nil.
 func (s *Server) tailscaleChange(w http.ResponseWriter, r *http.Request, p *Principal, body any, password func() string) bool {
 	if !s.tailscaleAvailable() {
 		fail(w, http.StatusNotFound, "no-tailscale", "this release has no Tailscale")
 		return false
 	}
-	return readJSON(w, r, body) && s.confirmPassword(w, p, password())
+	if body != nil && !readJSON(w, r, body) {
+		return false
+	}
+	return password == nil || s.confirmPassword(w, p, password())
 }
 
 func (s *Server) tailscaleAudit(w http.ResponseWriter, r *http.Request, p *Principal, action, target string) bool {
@@ -209,10 +213,7 @@ func logsTarget(logs bool) string {
 }
 
 func (s *Server) tailscaleTurnOff(w http.ResponseWriter, r *http.Request, p *Principal) {
-	var body struct {
-		CurrentPassword string `json:"current_password"`
-	}
-	if !s.tailscaleChange(w, r, p, &body, func() string { return body.CurrentPassword }) {
+	if !s.tailscaleChange(w, r, p, nil, nil) {
 		return
 	}
 	if !s.tailscaleAudit(w, r, p, "tailscale-off", "") {
@@ -293,10 +294,7 @@ func (s *Server) tailscaleLogin(w http.ResponseWriter, r *http.Request, p *Princ
 }
 
 func (s *Server) tailscaleLogout(w http.ResponseWriter, r *http.Request, p *Principal) {
-	var body struct {
-		CurrentPassword string `json:"current_password"`
-	}
-	if !s.tailscaleChange(w, r, p, &body, func() string { return body.CurrentPassword }) {
+	if !s.tailscaleChange(w, r, p, nil, nil) {
 		return
 	}
 	if !s.tailscaleAudit(w, r, p, "tailscale-logout", "") {
@@ -316,11 +314,10 @@ func (s *Server) tailscaleLogout(w http.ResponseWriter, r *http.Request, p *Prin
 // not, which starts it again.
 func (s *Server) putTailscaleSettings(w http.ResponseWriter, r *http.Request, p *Principal) {
 	var body struct {
-		CurrentPassword string `json:"current_password"`
-		Certificate     *bool  `json:"certificate"`
-		Logs            *bool  `json:"logs"`
+		Certificate *bool `json:"certificate"`
+		Logs        *bool `json:"logs"`
 	}
-	if !s.tailscaleChange(w, r, p, &body, func() string { return body.CurrentPassword }) {
+	if !s.tailscaleChange(w, r, p, &body, nil) {
 		return
 	}
 	settings := s.tailscaleSettings()

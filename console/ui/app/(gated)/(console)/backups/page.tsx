@@ -8,17 +8,16 @@ import { CopyButton, ErrorNote, Field, Muted, Notice, PageTitle, Panel, Progress
 import { ActionsHeader, columnsOf, DataTable, RowActions } from "@/components/data-table"
 import { CurrentPassword, FormDialog } from "@/components/form-dialog"
 import { useIdentity } from "@/components/gate"
-import { isOwner, useSession } from "@/components/session"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { Label } from "@/components/ui/label"
-import { api, ApiError, FormError, jobFinished, plainError, startJob } from "@/lib/api"
+import { api, ApiError, FormError, jobFinished, plainError, signInPage, startJob } from "@/lib/api"
 import { downloadText } from "@/lib/browser"
-import { bytes, when } from "@/lib/format"
-import { field, sleep, usePoll } from "@/lib/hooks"
+import { bytes, sentence, when } from "@/lib/format"
+import { field, sleep, useJob, usePoll } from "@/lib/hooks"
 import type { Identity, Job } from "@/lib/types"
 
 type Kind = "disk" | "smb" | "sftp" | "webdav" | "s3"
@@ -47,7 +46,7 @@ type Filesystem = { id: string; label?: string; type: string; size: number; usab
 type Disk = { device: string; model?: string; transport?: string; size: number; filesystems: Filesystem[] | null }
 
 const KINDS: { value: Kind; label: string; hint: string }[] = [
-  { value: "disk", label: "Disk", hint: "A USB drive plugged into the unit" },
+  { value: "disk", label: "Disk", hint: "A USB drive plugged into the node" },
   { value: "smb", label: "Shared folder", hint: "SMB: Synology, QNAP, Windows, macOS" },
   { value: "sftp", label: "SFTP", hint: "A server over SSH, a Hetzner Storage Box" },
   { value: "webdav", label: "WebDAV", hint: "Nextcloud, ownCloud, a NAS, pCloud, Koofr" },
@@ -92,10 +91,12 @@ type Listed = {
   this_unit: boolean
   this_key: boolean
   record: boolean
+  /** Made by the schedule, which prunes only those. */
+  scheduled: boolean
 }
 
 const PHASES: Record<string, string> = {
-  gathering: "Copying the unit's state",
+  gathering: "Copying the node's state",
   sending: "Sending",
   fetching: "Fetching",
   checking: "Checking",
@@ -111,7 +112,6 @@ function browserZone(): string {
 }
 
 export default function BackupsPage() {
-  const session = useSession()
   const [state, setState] = useState<Backups | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [restoring, setRestoring] = useState<Job | null>(null)
@@ -127,20 +127,12 @@ export default function BackupsPage() {
   }
   usePoll(load, state?.running ? 2_000 : 15_000)
 
-  if (!isOwner(session)) {
-    return (
-      <>
-        <PageTitle>Backups</PageTitle>
-        <Muted>Only an owner manages backups.</Muted>
-      </>
-    )
-  }
   if (restoring) return <Restoring job={restoring} />
 
   const ready = Boolean(state?.key && state?.destination)
   return (
     <>
-      <PageTitle hint="Everything that makes this unit what it is, encrypted with a key only you keep.">Backups</PageTitle>
+      <PageTitle hint="Everything that makes this node what it is, encrypted with a key only you keep.">Backups</PageTitle>
       <ErrorNote>{error}</ErrorNote>
       {state && !state.key && !state.destination && <Muted>To restore a backup, choose where it is.</Muted>}
       {state?.restored && (
@@ -163,7 +155,9 @@ export default function BackupsPage() {
           }} />
         </div>
       )}
-      {state?.destination && <BackupList version={listVersion} state={state} onRestoring={setRestoring} />}
+      {state?.destination && (
+        <BackupList version={listVersion} state={state} onRestoring={setRestoring} onChecking={() => void load()} />
+      )}
     </>
   )
 }
@@ -172,13 +166,22 @@ function KeyPanel({ state, onChange }: { state: Backups; onChange: (s: Backups) 
   const [asking, setAsking] = useState(false)
   const [made, setMade] = useState<{ secret: string; id: string; unit: string } | null>(null)
   const [checking, setChecking] = useState(false)
+  // The key a key given back matched, so a key replaced since says nothing.
+  const [matched, setMatched] = useState<string | null>(null)
   return (
     <Panel
       id="key"
       title="Backup key"
       action={
         state.key && (
-          <Button size="sm" variant="ghost" onClick={() => setChecking(true)}>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              setMatched(null)
+              setChecking(true)
+            }}
+          >
             Check a key
           </Button>
         )
@@ -189,20 +192,21 @@ function KeyPanel({ state, onChange }: { state: Backups; onChange: (s: Backups) 
           <Row label="Key">
             <code className="font-mono">{state.key.id}</code>
           </Row>
-          <Row label="Made">{when(state.key.made)}</Row>
+          <Row label="Added">{when(state.key.made)}</Row>
         </dl>
       ) : (
-        <Muted>Backups are encrypted with a key you keep. The unit keeps only what encrypts, never what opens.</Muted>
+        <Muted>Backups are encrypted with a key you keep. The node keeps only what encrypts, never what opens.</Muted>
       )}
+      {state.key && matched === state.key.id && <Notice level="good">That&apos;s this node&apos;s key.</Notice>}
       <Button variant="outline" onClick={() => setAsking(true)}>
-        {state.key ? "Replace key" : "Make a key"}
+        {state.key ? "Replace key" : "Add a key"}
       </Button>
       <FormDialog
         open={asking}
         onOpenChange={setAsking}
-        title={state.key ? "Replace the backup key?" : "Make a backup key"}
+        title={state.key ? "Replace the backup key?" : "Add a backup key"}
         description={state.key ? "Backups made before stay with the old key." : undefined}
-        submit="Make a key"
+        submit={state.key ? "Replace key" : "Add a key"}
         action={async (form) => {
           const result = await api<{ secret: string; id: string; unit: string }>("/api/v1/backups/key", {
             method: "POST",
@@ -225,8 +229,9 @@ function KeyPanel({ state, onChange }: { state: Backups; onChange: (s: Backups) 
             method: "POST",
             body: { secret: field(form, "secret") },
           })
-          if (!result.matches) throw new FormError(`That's key ${result.id}, not this unit's.`)
+          if (!result.matches) throw new FormError(`That's key ${result.id}, not this node's.`)
           setChecking(false)
+          setMatched(result.id)
         }}
       >
         <KeyInput />
@@ -238,9 +243,9 @@ function KeyPanel({ state, onChange }: { state: Backups; onChange: (s: Backups) 
 function keyFile(made: { secret: string; id: string; unit: string }): string {
   return [
     `# patai backup key for ${made.unit}, key ${made.id}, made ${new Date().toISOString().slice(0, 10)}`,
-    "# It opens this unit's backups, on any unit. Nobody else has it, and the unit keeps none of it.",
-    "# Keep it in a password manager, and a copy away from the unit. Lost, the backups can't be opened.",
-    "# Without a unit: age -d -i <this file> <backup> | zstd -d | tar -x",
+    "# It opens this node's backups, on any node. Nobody else has it, and the node keeps none of it.",
+    "# Keep it in a password manager, and a copy away from the node. Lost, the backups can't be opened.",
+    "# Without a node: age -d -i <this file> <backup> | zstd -d | tar -x",
     made.secret,
     "",
   ].join("\n")
@@ -461,17 +466,17 @@ function DestinationForm({ state, onSaved, onCancel }: { state: Backups; onSaved
           <Field label="Folder" name="folder" defaultValue={same?.folder ?? "patai"} {...off} />
           <Label className="items-center gap-3 font-normal">
             <Checkbox checked={unitKey} onCheckedChange={(checked) => setUnitKey(checked === true)} />
-            Sign in with the unit&apos;s key
+            Sign in with the node&apos;s key
           </Label>
           {unitKey ? (
             sshKey ? (
               <div className="grid gap-1.5">
-                <p className="text-sm font-medium">The unit&apos;s key, for the server&apos;s authorized_keys</p>
+                <p className="text-sm font-medium">The node&apos;s key, for the server&apos;s authorized_keys</p>
                 <code className="rounded-md bg-muted p-2 font-mono text-xs break-all">{sshKey}</code>
                 <CopyButton text={sshKey} />
               </div>
             ) : (
-              <Button type="button" variant="outline" onClick={makeKey}>Make the unit&apos;s key</Button>
+              <Button type="button" variant="outline" onClick={makeKey}>Add the node&apos;s key</Button>
             )
           ) : (
             <Field label="Password" name="secret" type="password" autoComplete="off" hint={secretHint} required={!same?.has_secret} />
@@ -617,7 +622,7 @@ function SchedulePanel({ state, ready, onChange }: { state: Backups; ready: bool
       <Button variant="outline" disabled={!ready && !s.on} onClick={() => setEditing(true)}>
         Change
       </Button>
-      {!ready && !s.on && <Muted>Make a key and choose where backups go first.</Muted>}
+      {!ready && !s.on && <Muted>Add a key and choose where backups go first.</Muted>}
       <FormDialog
         open={editing}
         onOpenChange={setEditing}
@@ -654,7 +659,7 @@ function SchedulePanel({ state, ready, onChange }: { state: Backups; ready: bool
           <Field label="Weeks" name="keep_weeks" type="number" min={0} max={52} defaultValue={s.keep_weeks} required />
           <Field label="Months" name="keep_months" type="number" min={0} max={120} defaultValue={s.keep_months} required />
         </div>
-        <Muted>The newest of each day, week and month is kept; older ones go.</Muted>
+        <Muted>The newest scheduled backup of each day, week and month is kept; older ones go. Backups made with Run now stay.</Muted>
       </FormDialog>
     </Panel>
   )
@@ -719,13 +724,25 @@ function LastPanel({ state, ready, onRan }: { state: Backups; ready: boolean; on
 
 const columns = columnsOf<Listed>()
 
-function BackupList({ version, state, onRestoring }: { version: number; state: Backups; onRestoring: (job: Job) => void }) {
+function BackupList({
+  version,
+  state,
+  onRestoring,
+  onChecking,
+}: {
+  version: number
+  state: Backups
+  onRestoring: (job: Job) => void
+  onChecking: () => void
+}) {
   const [list, setList] = useState<Listed[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [restoring, setRestoring] = useState<Listed | null>(null)
   const [checking, setChecking] = useState<Listed | null>(null)
-  const [checked, setChecked] = useState<{ name: string; job: Job } | null>(null)
+  // The backup the last check was of, followed here from its start to its result.
+  const [checked, setChecked] = useState<Listed | null>(null)
+  const check = useJob()
 
   async function load() {
     setLoading(true)
@@ -778,7 +795,7 @@ function BackupList({ version, state, onRestoring }: { version: number; state: B
           header: ActionsHeader,
           cell: ({ row: { original: b } }) => (
             <RowActions label={`Actions for the backup of ${when(b.created)}`}>
-              <DropdownMenuItem onClick={() => setChecking(b)}>
+              <DropdownMenuItem disabled={check.busy} onClick={() => setChecking(b)}>
                 <FileCheck aria-hidden />
                 Check
               </DropdownMenuItem>
@@ -790,7 +807,7 @@ function BackupList({ version, state, onRestoring }: { version: number; state: B
           ),
         }),
       ]),
-    []
+    [check.busy]
   )
 
   return (
@@ -805,11 +822,7 @@ function BackupList({ version, state, onRestoring }: { version: number; state: B
       }
     >
       <ErrorNote>{error}</ErrorNote>
-      {checked && (
-        <Notice level={checked.job.state === "failed" ? "bad" : "good"} title={checked.job.state === "failed" ? "Check failed" : "Checked"}>
-          {checked.job.result}
-        </Notice>
-      )}
+      {checked && <CheckNote of={checked} job={check.job} busy={check.busy} error={check.error} running={state.running} />}
       {list === null && loading && <Spinner />}
       {list && (
         <DataTable
@@ -831,15 +844,11 @@ function BackupList({ version, state, onRestoring }: { version: number; state: B
         submit="Check"
         action={async (form) => {
           const target = checking!
-          const secret = field(form, "secret")
-          let job = await startJob("/api/v1/backups/check", { name: target.name, secret })
+          const job = await startJob("/api/v1/backups/check", { name: target.name, secret: field(form, "secret") })
           setChecking(null)
-          setChecked(null)
-          while (!jobFinished(job)) {
-            await sleep(2_000)
-            job = await api<Job>(`/api/v1/jobs/${job.id}`)
-          }
-          setChecked({ name: target.name, job })
+          setChecked(target)
+          void check.follow(job)
+          onChecking()
         }}
       >
         <OptionalKey />
@@ -848,7 +857,7 @@ function BackupList({ version, state, onRestoring }: { version: number; state: B
         open={restoring !== null}
         onOpenChange={(open) => !open && setRestoring(null)}
         title="Restore this backup?"
-        description={`Everything on this unit is replaced with the backup of ${when(restoring?.created)}, then it restarts. People sign in with the passwords they had then.`}
+        description={`Everything on this node is replaced with the backup of ${when(restoring?.created)}, then it restarts. People sign in with the passwords they had then.`}
         submit="Restore"
         destructive
         action={async (form) => {
@@ -866,13 +875,56 @@ function BackupList({ version, state, onRestoring }: { version: number; state: B
         <Label className="items-start gap-3 font-normal leading-snug">
           <Checkbox name="keep_identity" className="mt-0.5" />
           <span className="grid gap-0.5">
-            <span>The unit it came from is still running</span>
-            <span className="text-muted-foreground">Keeps this unit&apos;s name, network settings, certificate and SSH host keys.</span>
+            <span>The node it came from is still running</span>
+            <span className="text-muted-foreground">Keeps this node&apos;s name, network settings, certificate and SSH host keys.</span>
           </span>
         </Label>
         <CurrentPassword />
       </FormDialog>
     </Panel>
+  )
+}
+
+/** A check, in one place from its start to its result, the same size throughout. */
+function CheckNote({
+  of,
+  job,
+  busy,
+  error,
+  running,
+}: {
+  of: Listed
+  job: Job | null
+  busy: boolean
+  error: string | null
+  running: Backups["running"]
+}) {
+  if (busy || !job) {
+    const read = job && running?.job === job.id && running.bytes > 0 ? running : null
+    return (
+      <Notice busy level="unknown" title={`Checking the backup of ${when(of.created)}`}>
+        {read
+          ? read.size
+            ? `${bytes(read.bytes)} of ${bytes(read.size)} read.`
+            : `${bytes(read.bytes)} read.`
+          : job?.state === "queued"
+            ? "Waiting to start."
+            : "Reading it back."}
+      </Notice>
+    )
+  }
+  if (error) {
+    return (
+      <Notice level="bad" title={`Checking the backup of ${when(of.created)}`}>
+        {error}
+      </Notice>
+    )
+  }
+  const failed = job.state === "failed"
+  return (
+    <Notice level={failed ? "bad" : "good"} title={`Checked the backup of ${when(of.created)}`}>
+      {sentence(job.result || (failed ? "it couldn't be checked" : "whole"))}
+    </Notice>
   )
 }
 
@@ -888,7 +940,7 @@ function OptionalKey() {
   return <KeyInput />
 }
 
-/** Follows a restore: the backup arriving, then the unit going away and coming back, then its login. */
+/** Follows a restore: the backup arriving, then the node going away and coming back, then its sign-in. */
 function Restoring({ job: first }: { job: Job }) {
   const { identity } = useIdentity()
   const [job, setJob] = useState(first)
@@ -923,7 +975,7 @@ function Restoring({ job: first }: { job: Job }) {
         const back = await api<Identity>("/api/identity", { anonymous: true, timeoutMs: 5_000 }).catch(() => null)
         if (!back) away = true
         else if (away && back.state === "claimed") {
-          window.location.assign("/login/")
+          window.location.assign(signInPage())
           return
         }
         if (Date.now() - since > 5 * 60_000) setStage("slow")
@@ -941,7 +993,7 @@ function Restoring({ job: first }: { job: Job }) {
           <>
             <p className="text-lg font-semibold">Not restored</p>
             <ErrorNote>{error}</ErrorNote>
-            <Muted>Nothing on the unit was changed.</Muted>
+            <Muted>Nothing on the node was changed.</Muted>
             <Button onClick={() => window.location.reload()}>Back to backups</Button>
           </>
         ) : (
@@ -962,8 +1014,8 @@ function Restoring({ job: first }: { job: Job }) {
             {stage === "arriving" && !running && <Muted>{job.state === "queued" ? "Waiting to start." : "Working."}</Muted>}
             {stage !== "arriving" && (
               <Muted>
-                A few minutes. Then log in with the backup&apos;s people and passwords. If it took the name or address of the
-                unit it came from, this page can&apos;t follow: open https://&lt;that name&gt;.local/.
+                A few minutes. Then sign in with the backup&apos;s people and passwords. If it took the name or address of the
+                node it came from, this page can&apos;t follow: open https://&lt;that name&gt;.local/.
               </Muted>
             )}
             {stage === "slow" && (

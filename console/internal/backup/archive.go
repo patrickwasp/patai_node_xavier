@@ -298,12 +298,35 @@ type Discard struct{}
 
 func (Discard) Begin(Manifest) error { return nil }
 func (Discard) Put(e Entry, _ time.Time, content io.Reader) error {
-	_, err := io.Copy(io.Discard, content)
-	return err
+	if _, err := io.Copy(io.Discard, content); err != nil {
+		return damaged(err)
+	}
+	return nil
 }
 
 // ErrNotSealed is a backup whose seal isn't the key's: damaged, or not made by a unit that held this key.
 var ErrNotSealed = errors.New("this backup wasn't sealed with this key")
+
+// Problem is what's wrong with a backup in words a person reads, with what went wrong underneath it, for the log. The
+// words never carry the cause: a reader's error can quote the bytes it choked on.
+type Problem struct {
+	Words string
+	Cause error
+}
+
+func (p *Problem) Error() string { return p.Words }
+func (p *Problem) Unwrap() error { return p.Cause }
+
+func damaged(cause error) error { return &Problem{Words: "this backup is damaged", Cause: cause} }
+
+// Cause is what went wrong under a backup's problem, for the log, or the error itself if it has none.
+func Cause(err error) error {
+	var p *Problem
+	if errors.As(err, &p) && p.Cause != nil {
+		return fmt.Errorf("%s: %w", p.Words, p.Cause)
+	}
+	return err
+}
 
 const (
 	maxManifest = 1 << 16
@@ -327,11 +350,11 @@ func Read(src io.Reader, owner string, sink Sink) (Manifest, error) {
 		if errors.As(err, &none) {
 			return Manifest{}, errors.New("this backup wasn't made with this key")
 		}
-		return Manifest{}, fmt.Errorf("this isn't a backup that can be opened: %w", err)
+		return Manifest{}, &Problem{Words: "this isn't a backup that can be opened", Cause: err}
 	}
 	decompressed, err := zstd.NewReader(decrypted, zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxMemory(64<<20))
 	if err != nil {
-		return Manifest{}, err
+		return Manifest{}, damaged(err)
 	}
 	defer decompressed.Close()
 	r := tar.NewReader(decompressed)
@@ -342,11 +365,11 @@ func Read(src io.Reader, owner string, sink Sink) (Manifest, error) {
 	}
 	manifestData, err := io.ReadAll(io.LimitReader(r, maxManifest))
 	if err != nil {
-		return Manifest{}, err
+		return Manifest{}, damaged(err)
 	}
 	var m Manifest
 	if err := json.Unmarshal(manifestData, &m); err != nil || m.Format != Format {
-		return Manifest{}, fmt.Errorf("this backup isn't one this release can read (%q)", m.Format)
+		return Manifest{}, &Problem{Words: "this backup isn't one this release can read", Cause: fmt.Errorf("format %q", m.Format)}
 	}
 	if err := sink.Begin(m); err != nil {
 		return m, err
@@ -361,7 +384,7 @@ func Read(src io.Reader, owner string, sink Sink) (Manifest, error) {
 			break
 		}
 		if err != nil {
-			return m, fmt.Errorf("this backup is damaged: %w", err)
+			return m, damaged(err)
 		}
 		if list != nil && signature != nil {
 			return m, errors.New("this backup has more after its seal")
@@ -369,12 +392,12 @@ func Read(src io.Reader, owner string, sink Sink) (Manifest, error) {
 		switch h.Name {
 		case SealName:
 			if list, err = io.ReadAll(io.LimitReader(r, maxSeal)); err != nil {
-				return m, err
+				return m, damaged(err)
 			}
 			continue
 		case MacName:
 			if signature, err = io.ReadAll(io.LimitReader(r, 1024)); err != nil {
-				return m, err
+				return m, damaged(err)
 			}
 			continue
 		}
@@ -396,7 +419,7 @@ func Read(src io.Reader, owner string, sink Sink) (Manifest, error) {
 	}
 	// What's left is the end of the archive, and reading it is what has age check the last of the file.
 	if _, err := io.Copy(io.Discard, decompressed); err != nil {
-		return m, fmt.Errorf("this backup is damaged: %w", err)
+		return m, damaged(err)
 	}
 	if list == nil || signature == nil {
 		return m, errors.New("this backup has no seal: it may be cut short")
@@ -416,7 +439,7 @@ func Read(src io.Reader, owner string, sink Sink) (Manifest, error) {
 	}
 	for i := range got {
 		if got[i] != sealed.Entries[i] {
-			return m, fmt.Errorf("%s isn't as its seal says", got[i].Name)
+			return m, &Problem{Words: "this backup isn't as its seal says", Cause: fmt.Errorf("%q", got[i].Name)}
 		}
 	}
 	return m, nil
@@ -427,12 +450,12 @@ func Read(src io.Reader, owner string, sink Sink) (Manifest, error) {
 func entryOf(h *tar.Header) (Entry, error) {
 	name := strings.TrimSuffix(h.Name, "/")
 	if name == "" || path.Clean(name) != name || strings.HasPrefix(name, "/") || strings.Contains(name, "\\") {
-		return Entry{}, fmt.Errorf("this backup has a name it can't hold: %q", h.Name)
+		return Entry{}, cantHold(h.Name)
 	}
 	parts := strings.Split(name, "/")
 	for _, part := range parts {
 		if part == ".." || part == "." {
-			return Entry{}, fmt.Errorf("this backup has a name it can't hold: %q", h.Name)
+			return Entry{}, cantHold(h.Name)
 		}
 	}
 	e := Entry{Name: name, Mode: h.Mode & 0o7777, UID: h.Uid, GID: h.Gid}
@@ -444,12 +467,16 @@ func entryOf(h *tar.Header) (Entry, error) {
 	case tar.TypeSymlink:
 		e.Type, e.Link = "link", h.Linkname
 	default:
-		return Entry{}, fmt.Errorf("this backup holds something it can't: %q", h.Name)
+		return Entry{}, cantHold(h.Name)
 	}
 	if !allowed(parts, e.Type) {
-		return Entry{}, fmt.Errorf("this backup holds something it can't: %q", h.Name)
+		return Entry{}, cantHold(h.Name)
 	}
 	return e, nil
+}
+
+func cantHold(name string) error {
+	return &Problem{Words: "this backup holds something it can't", Cause: fmt.Errorf("%q", name)}
 }
 
 // allowed says whether a backup may hold this, by its name's parts: links only among an app's files, a platform's

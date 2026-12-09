@@ -1,10 +1,10 @@
+import { track } from "@/lib/settle"
+import { sentence } from "@/lib/format"
 import type { Job } from "@/lib/types"
 
 /** Sent when the API says the unit isn't in a usable state, so the gate looks again. */
 export const RECHECK_EVENT = "patai:recheck"
 
-/** Sent when the API says an owner has to type their password to run the node. */
-export const RUN_EVENT = "patai:run"
 
 /** The node's sign-in page, at its own address, which comes back to where it was sent from. */
 export function signInPage(next = window.location.pathname + window.location.search): string {
@@ -33,7 +33,12 @@ type Options = {
   anonymous?: boolean
 }
 
-export async function api<T = void>(path: string, options: Options = {}): Promise<T> {
+/** A request to the node's API. Each counts as in flight for the page gate (lib/settle.ts) until it settles. */
+export function api<T = void>(path: string, options: Options = {}): Promise<T> {
+  return track(request<T>(path, options))
+}
+
+async function request<T>(path: string, options: Options): Promise<T> {
   const { method = "GET", body, headers = {}, timeoutMs = 30_000, anonymous = false } = options
   if (body !== undefined) headers["Content-Type"] = "application/json"
 
@@ -51,7 +56,7 @@ export async function api<T = void>(path: string, options: Options = {}): Promis
       signal: controller.signal,
     })
   } catch {
-    throw new ApiError(0, "unreachable", "the unit didn't answer")
+    throw new ApiError(0, "unreachable", "the node didn't answer")
   } finally {
     clearTimeout(timer)
   }
@@ -71,7 +76,6 @@ function refusal(status: number, failure: { code?: unknown; error?: unknown } | 
   const code = typeof failure?.code === "string" ? failure.code : "unknown"
   const message = typeof failure?.error === "string" ? failure.error : "something went wrong"
   if (code === "recovery") window.dispatchEvent(new Event(RECHECK_EVENT))
-  if (code === "password") window.dispatchEvent(new Event(RUN_EVENT))
   return new ApiError(status, code, message)
 }
 
@@ -95,7 +99,7 @@ export function sendFile<T>(
     request.upload.onprogress = (event) => {
       if (event.lengthComputable) onProgress(event.loaded / event.total)
     }
-    request.onerror = () => reject(new ApiError(0, "unreachable", "the unit didn't answer"))
+    request.onerror = () => reject(new ApiError(0, "unreachable", "the node didn't answer"))
     request.onload = () => {
       let body = null
       try {
@@ -135,7 +139,7 @@ export async function download(path: string, name: string, timeoutMs = 120_000):
     blob = await response.blob()
   } catch (error) {
     if (error instanceof ApiError) throw error
-    throw new ApiError(0, "unreachable", "the unit didn't answer")
+    throw new ApiError(0, "unreachable", "the node didn't answer")
   } finally {
     clearTimeout(timer)
   }
@@ -155,26 +159,21 @@ export function plainError(error: unknown): string {
   if (error instanceof ApiError) {
     switch (error.code) {
       case "unreachable":
-        return "The unit didn't answer. Check that you're still on its network, then try again."
+        return "The node didn't answer. Check that you're still on its network, then try again."
       case "starting":
-        return "The unit is still starting. Try again in a minute."
+        return "The node is still starting. Try again in a minute."
       case "throttled":
         return "Too many attempts. Wait a while, then try again."
       case "storage":
-        return "The unit can't record this change, so it wasn't made. Its storage may be full."
+        return "The node can't record this change, so it wasn't made. Its storage may be full."
       case "recovery":
-        return "This unit needs service."
+        return "This node needs service."
     }
     return sentence(error.message)
   }
   return "Something went wrong. Try again."
 }
 
-/** The API's messages are lower case, to fit inside a sentence. */
-function sentence(text: string): string {
-  const first = text.charAt(0).toUpperCase() + text.slice(1)
-  return /[.!?]$/.test(first) ? first : `${first}.`
-}
 
 /** A random string. crypto.randomUUID needs a secure context, which a self-signed certificate may not get. */
 function randomKey(): string {

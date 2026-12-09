@@ -19,7 +19,7 @@ import (
 // How far a limit can go.
 const (
 	maxKeyConcurrent = 64
-	maxKeyBody       = 64 << 20
+	maxKeyBody       = 64_000_000
 	maxKeyDaily      = 1 << 40
 )
 
@@ -53,7 +53,7 @@ func (s *Server) checkLimits(l *store.Limits) string {
 	case l.MaxConcurrent < 0 || l.MaxConcurrent > maxKeyConcurrent:
 		return "requests at once can be 0, for no limit, to " + strconv.Itoa(maxKeyConcurrent)
 	case l.MaxBody < 0 || l.MaxBody > maxKeyBody:
-		return "a request's size can be 0, for no limit, to 64 MiB"
+		return "a request's size can be 0, for no limit, to 64 MB"
 	case l.TokensPerDay < 0 || l.TokensPerDay > maxKeyDaily || l.ImagesPerDay < 0 || l.ImagesPerDay > maxKeyDaily:
 		return "a day's limit can't be below 0"
 	}

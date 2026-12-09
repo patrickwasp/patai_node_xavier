@@ -1,18 +1,20 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import Link from "next/link"
 
 import { AddModel, AppControls, APIs, appState, JobResult, Models, partState, Reach, serviceTitle, Services, stacksOf, useApps } from "@/components/apps"
 import { ErrorNote, Muted, PageTitle, Panel, Row, Spinner, tones } from "@/components/common"
 import { Keys } from "@/components/keys"
 import { Secrets, Settings } from "@/components/settings"
+import { Settled } from "@/components/settled"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 import { RequestLog, UsageTable } from "@/components/usage"
+import { bytes } from "@/lib/format"
 import type { App, WorkloadStatus } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
-const GIB = 1024
+/** The measured peaks are in MiB. */
+const MIB = 1 << 20
 
 /** What its services need, by their measured peaks, against the memory kept for apps, in the app's order. */
 function MemoryRow({ app, info }: { app: App; info: WorkloadStatus }) {
@@ -23,13 +25,11 @@ function MemoryRow({ app, info }: { app: App; info: WorkloadStatus }) {
     ([a], [b]) => stacks.findIndex((stack) => stack.name === a) - stacks.findIndex((stack) => stack.name === b),
   )
   const total = parts.reduce((sum, [, mib]) => sum + mib, 0)
-  const gib = (mib: number) => (mib / GIB).toFixed(1)
+  const size = (mib: number) => bytes(mib * MIB)
   return (
     <Row label="Memory">
-      {`${gib(total)} of ${gib(memory.budget)} GiB: `}
-      {parts
-        .map(([service, mib]) => `${serviceTitle(app, service, stacks.find((stack) => stack.name === service))} ${gib(mib)}`)
-        .join(", ")}
+      {`${size(total)} of ${size(memory.budget)}: `}
+      {parts.map(([service, mib]) => `${serviceTitle(app, service, info.stacks)} ${size(mib)}`).join(", ")}
     </Row>
   )
 }
@@ -46,7 +46,7 @@ function keepTab(tab: string) {
  * its services' settings. It's /apps/app/?name=<app>&tab=<tab>. */
 export default function AppPage() {
   const apps = useApps()
-  const { info, infoError, error, job, busy, start, operate, owner, reload } = apps
+  const { info, infoError, error, job, busy, start, reload } = apps
   // From the address once the page is in the browser: it's built ahead, for every app.
   const [name, setName] = useState<string | null>(null)
   const [tab, setTab] = useState("overview")
@@ -64,8 +64,8 @@ export default function AppPage() {
     ? [
         { value: "overview", title: "Overview" },
         ...(withModels.length > 0 ? [{ value: "models", title: "Models" }] : []),
-        ...(app.apis.length > 0 && !app.key && owner ? [{ value: "keys", title: "Keys" }] : []),
-        ...(app.apis.length > 0 && operate ? [{ value: "usage", title: "Usage" }] : []),
+        ...(app.apis.length > 0 && !app.key ? [{ value: "keys", title: "Keys" }] : []),
+        ...(app.apis.length > 0 ? [{ value: "usage", title: "Usage" }] : []),
         ...(withSettings.length > 0 ? [{ value: "settings", title: "Settings" }] : []),
       ]
     : []
@@ -73,9 +73,6 @@ export default function AppPage() {
 
   return (
     <>
-      <Link href="/apps/" prefetch={false} className="text-sm text-muted-foreground underline underline-offset-4">
-        Apps
-      </Link>
       <PageTitle>{app?.title ?? ""}</PageTitle>
       <ErrorNote>{infoError}</ErrorNote>
       <ErrorNote>{error}</ErrorNote>
@@ -85,7 +82,7 @@ export default function AppPage() {
           <span className="sr-only">Loading</span>
         </div>
       )}
-      {info && name !== null && !app && <Muted>This unit has no app called {name || "that"}.</Muted>}
+      {info && name !== null && !app && <Muted>This node has no app called {name || "that"}.</Muted>}
       {app && state && info && (
         <Tabs
           value={current}
@@ -107,7 +104,7 @@ export default function AppPage() {
               <dl className="grid gap-1">
                 <Row label="Version">{app.version}</Row>
                 {stacks.map((stack) => (
-                  <Row key={stack.name} label={`${serviceTitle(app, stack.name, stack)} software`}>
+                  <Row key={stack.name} label={`${serviceTitle(app, stack.name, info.stacks)} software`}>
                     {partState(stack.image)}
                   </Row>
                 ))}
@@ -130,39 +127,48 @@ export default function AppPage() {
             </Panel>
           </TabsPanel>
           <TabsPanel value="models" className="grid items-start gap-4 md:grid-cols-2">
-            {withModels.map((stack) => (
-              <Panel
-                key={stack.name}
-                title={serviceTitle(app, stack.name, stack)}
-                action={owner && stack.formats.length > 0 && <AddModel stack={stack} onAdded={reload} />}
-              >
-                <Models stack={stack} operate={operate} busy={busy} start={start} />
-                {job?.kind.startsWith("model-") && job.target.startsWith(`${stack.name}/`) && job.state === "failed" && (
-                  <JobResult job={job} />
-                )}
-              </Panel>
-            ))}
+            <Settled at="models">
+              {withModels.map((stack) => (
+                <Panel
+                  key={stack.name}
+                  title={serviceTitle(app, stack.name, info.stacks)}
+                  action={stack.formats.length > 0 && <AddModel stack={stack} onAdded={reload} />}
+                >
+                  <Models stack={stack} busy={busy} start={start} />
+                  {job?.kind.startsWith("model-") && job.target.startsWith(`${stack.name}/`) && job.state === "failed" && (
+                    <JobResult job={job} />
+                  )}
+                </Panel>
+              ))}
+            </Settled>
           </TabsPanel>
+          {/* A tab whose parts ask the node for more shows once they have it (one paint). */}
           <TabsPanel value="keys">
-            <Panel title="Keys">
-              <Keys app={app} />
-            </Panel>
+            <Settled at="keys">
+              <Panel title="Keys">
+                <Keys app={app} />
+              </Panel>
+            </Settled>
           </TabsPanel>
           <TabsPanel value="usage" className="grid gap-4">
-            <Panel title="Usage">
-              <UsageTable />
-            </Panel>
-            <Panel title="Requests">
-              <RequestLog app={app} />
-            </Panel>
+            <Settled at="usage">
+              <Panel title="Usage">
+                <UsageTable />
+              </Panel>
+              <Panel title="Requests">
+                <RequestLog app={app} />
+              </Panel>
+            </Settled>
           </TabsPanel>
           <TabsPanel value="settings" className="grid items-start gap-4 md:grid-cols-2">
-            {withSettings.map((stack) => (
-              <Panel key={stack.name} title={serviceTitle(app, stack.name, stack)}>
-                {stack.settings.length > 0 && <Settings stack={stack} operate={operate} onSaved={reload} />}
-                <Secrets stack={stack} owner={owner} onSaved={reload} />
-              </Panel>
-            ))}
+            <Settled at="settings">
+              {withSettings.map((stack) => (
+                <Panel key={stack.name} title={serviceTitle(app, stack.name, info.stacks)}>
+                  {stack.settings.length > 0 && <Settings stack={stack} onSaved={reload} />}
+                  <Secrets stack={stack} onSaved={reload} />
+                </Panel>
+              ))}
+            </Settled>
           </TabsPanel>
         </Tabs>
       )}

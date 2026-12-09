@@ -14,9 +14,8 @@ import (
 )
 
 type certificateBody struct {
-	Chain           string `json:"chain"`
-	Key             string `json:"key"`
-	CurrentPassword string `json:"current_password"`
+	Chain string `json:"chain"`
+	Key   string `json:"key"`
 }
 
 func (s *Server) getCertificate(w http.ResponseWriter, r *http.Request, p *Principal) {
@@ -67,17 +66,17 @@ func (s *Server) checkCertificate(w http.ResponseWriter, r *http.Request, p *Pri
 
 func (s *Server) certificateUsable(w http.ResponseWriter) bool {
 	if s.OwnerCertPath == "" || s.TLS == nil {
-		fail(w, http.StatusServiceUnavailable, "no-certificate", "this unit can't keep a certificate now")
+		fail(w, http.StatusServiceUnavailable, "no-certificate", "this node can't keep a certificate now")
 		return false
 	}
 	return true
 }
 
 // setCertificate puts the owner's certificate in use at its names, with its key kept on the unit. It decides
-// what a browser trusts as this unit, so it's the owner's, with a fresh password.
+// what a browser trusts as this unit, so it's the owner's.
 func (s *Server) setCertificate(w http.ResponseWriter, r *http.Request, p *Principal) {
 	var body certificateBody
-	if !s.certificateUsable(w) || !readJSON(w, r, &body) || !s.confirmPassword(w, p, body.CurrentPassword) {
+	if !s.certificateUsable(w) || !readJSON(w, r, &body) {
 		return
 	}
 	about, cert, ok := s.readCertificate(w, r, body)
@@ -100,8 +99,7 @@ func (s *Server) setCertificate(w http.ResponseWriter, r *http.Request, p *Princ
 }
 
 func (s *Server) removeCertificate(w http.ResponseWriter, r *http.Request, p *Principal) {
-	var body certificateBody
-	if !s.certificateUsable(w) || !readJSON(w, r, &body) || !s.confirmPassword(w, p, body.CurrentPassword) {
+	if !s.certificateUsable(w) {
 		return
 	}
 	s.certLock.Lock()

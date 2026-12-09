@@ -326,7 +326,8 @@ const (
 
 // Part is an image or a model. Here means it has been checked against its pin. Unchecked is a file that
 // looks right and hasn't been, such as one on a disk kept from before. Partial is how much of a download
-// is waiting to be carried on. For a model: Kept is on the unit's list to have, InUse runs, and Own is an owner's.
+// is waiting to be carried on. For a model: Kept is on the unit's list to have, InUse runs (the one chosen, or each one
+// here of a service that uses every model it has), and Own is an owner's.
 type Part struct {
 	Name      string `json:"name"`
 	Title     string `json:"title,omitempty"`
@@ -515,6 +516,10 @@ func ReadStacks(recipes, data, models string, imageHere func(id string) bool, li
 			model.Unchecked = present == len(files) && !model.Here
 			if model.Here || model.Unchecked {
 				model.Partial = 0
+			}
+			// A service with no model to choose, such as text to speech with its voices, uses every one it has.
+			if known && !stack.OneModel {
+				model.InUse = model.Kept && model.Here
 			}
 			stack.Models = append(stack.Models, model)
 		}

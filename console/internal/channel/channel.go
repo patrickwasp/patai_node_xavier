@@ -193,7 +193,7 @@ func signer(certDER []byte, roots []*x509.Certificate) (*rsa.PublicKey, error) {
 	case cert.IsCA || cert.KeyUsage&x509.KeyUsageDigitalSignature == 0 || !codeSigning:
 		return nil, errors.New("its certificate isn't for code signing")
 	case len(cert.UnhandledCriticalExtensions) > 0:
-		return nil, errors.New("its certificate has a critical extension this unit doesn't know")
+		return nil, errors.New("its certificate has a critical extension this node doesn't know")
 	case !rsaKey || public.N.BitLen() < minBits:
 		return nil, errors.New("its certificate's key is too weak")
 	}

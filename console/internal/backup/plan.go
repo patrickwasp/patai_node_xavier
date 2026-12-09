@@ -76,8 +76,8 @@ func (s Schedule) Next(now time.Time) time.Time {
 	return time.Date(slot.Year(), slot.Month(), slot.Day()+1, slot.Hour(), slot.Minute(), 0, 0, zone).UTC()
 }
 
-// Prune says which of a series' backups the schedule no longer keeps: all but the newest of each of the last days,
-// weeks and months it keeps, by the owner's zone. The newest is always kept.
+// Prune says which of a series' scheduled backups the schedule no longer keeps: all but the newest of each of the last
+// days, weeks and months it keeps, by the owner's zone. The newest is always kept.
 func (s Schedule) Prune(created []time.Time) []time.Time {
 	zone, err := time.LoadLocation(s.Zone)
 	if err != nil {
@@ -128,7 +128,9 @@ type Sidecar struct {
 	Size     int64  `json:"size"`
 	SHA256   string `json:"sha256"`
 	Contents int64  `json:"contents"` // the size of the files in it
-	Seal     string `json:"seal,omitempty"`
+	// Scheduled is a backup the schedule made, the only kind its keeping prunes: one made by hand stays.
+	Scheduled bool   `json:"scheduled,omitempty"`
+	Seal      string `json:"seal,omitempty"`
 }
 
 func (c Sidecar) signed() []byte {

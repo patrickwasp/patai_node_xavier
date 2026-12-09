@@ -113,6 +113,7 @@ export function useJob(onFinished?: (job: Job) => void) {
   const follow = useCallback(async (first: Job) => {
     setJob(first)
     setBusy(true)
+    setError(null)
     let current = first
     let misses = 0
     while (alive.current && !jobFinished(current)) {

@@ -35,7 +35,7 @@ func (s *Server) readUpdates(w http.ResponseWriter, r *http.Request) (updates.St
 		return status, false
 	}
 	if err := json.Unmarshal([]byte(output), &status); err != nil {
-		fail(w, http.StatusBadGateway, "rootd", "the unit couldn't say how its updates are")
+		fail(w, http.StatusBadGateway, "rootd", "the node couldn't say how its updates are")
 		return status, false
 	}
 	return status, true
@@ -79,14 +79,13 @@ func (s *Server) free(w http.ResponseWriter, status updates.Status) bool {
 	return true
 }
 
-// saveUpdateSettings is the owner choosing where this unit's software comes from, so it takes a fresh
-// password. A channel can only offer what's signed, but it can offer an older release.
+// saveUpdateSettings is the owner choosing where this unit's software comes from. A channel can only offer
+// what's signed, but it can offer an older release.
 func (s *Server) saveUpdateSettings(w http.ResponseWriter, r *http.Request, p *Principal) {
 	var body struct {
 		updates.Settings
-		CurrentPassword string `json:"current_password"`
 	}
-	if !readJSON(w, r, &body) || !s.confirmPassword(w, p, body.CurrentPassword) {
+	if !readJSON(w, r, &body) {
 		return
 	}
 	if _, ok := s.ask(w, r, rootd.Request{Verb: "update-settings", Settings: &body.Settings}); !ok {
@@ -147,7 +146,7 @@ func (s *Server) uploadBundle(w http.ResponseWriter, r *http.Request, p *Princip
 	}
 	var upload updates.Upload
 	if err := json.Unmarshal([]byte(output), &upload); err != nil {
-		fail(w, http.StatusBadGateway, "rootd", "the unit couldn't say what that file is")
+		fail(w, http.StatusBadGateway, "rootd", "the node couldn't say what that file is")
 		return
 	}
 	if err := s.Store.AddAudit(s.audit(r, p.Actor(), "update-file", upload.Version, "ok")); err != nil {
