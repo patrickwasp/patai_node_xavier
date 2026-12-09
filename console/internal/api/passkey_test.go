@@ -146,6 +146,23 @@ func TestPasskeysWorkAtTrustedNamesOnly(t *testing.T) {
 	// A ticket works once.
 	want(t, r.do("POST", "/_patai/api/passkeys", map[string]any{"ticket": add.Ticket, "credential": key.create(add.Options)},
 		opts{cookie: ben, host: name}), 400)
+	// What's kept is what signing in reads: not its registration's attestation, client data or extensions.
+	person, _ := r.s.Store.PersonByUsername("ben")
+	keptOnly := func(when string) {
+		t.Helper()
+		keys, err := r.s.Store.PasskeysOf(person.ID)
+		if err != nil || len(keys) != 1 {
+			t.Fatalf("%v %d", err, len(keys))
+		}
+		var kept map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(keys[0].Credential), &kept); err != nil {
+			t.Fatal(err)
+		}
+		if string(kept["attestation"]) != "{}" || kept["extensions"] != nil || kept["publicKey"] == nil || kept["flags"] == nil {
+			t.Fatalf("%s, kept: %s", when, keys[0].Credential)
+		}
+	}
+	keptOnly("added")
 
 	// Signing in by passkey: no username, password or code.
 	signIn := func(k *softKey, host string) (int, string) {
@@ -170,6 +187,7 @@ func TestPasskeysWorkAtTrustedNamesOnly(t *testing.T) {
 	if code, _ := signIn(key, name); code != 200 {
 		t.Fatalf("its second sign-in: %d", code)
 	}
+	keptOnly("used")
 	// Another name's page, as another site would ask, doesn't take it.
 	other := *key
 	other.rpID, other.origin = "other.example.com", "https://other.example.com"

@@ -805,12 +805,12 @@ func (s *Server) addPasskey(w http.ResponseWriter, r *http.Request, p *Principal
 		fail(w, http.StatusBadRequest, "passkey", "that passkey didn't check out")
 		return
 	}
-	kept, _ := json.Marshal(credential)
+	kept := keptCredential(*credential)
 	entry := s.accountEntry(r)
 	entry.Actor, entry.Person, entry.Action, entry.Target, entry.Device, entry.Result = p.Actor(), p.UID, "two-step",
 		"passkey added at "+st.name, p.Device, "ok"
 	key, err := s.Store.AddPasskey(store.Passkey{UserID: p.UserID, CredentialID: base64.RawURLEncoding.EncodeToString(credential.ID),
-		Name: st.name, Credential: string(kept), Device: deviceWords(r.UserAgent())}, entry)
+		Name: st.name, Credential: kept, Device: deviceWords(r.UserAgent())}, entry)
 	if errors.Is(err, store.ErrExists) {
 		fail(w, http.StatusConflict, "exists", "that passkey is here already")
 		return
@@ -820,6 +820,17 @@ func (s *Server) addPasskey(w http.ResponseWriter, r *http.Request, p *Principal
 		return
 	}
 	writeJSON(w, http.StatusCreated, key)
+}
+
+// keptCredential is what's kept of a passkey: what signing in with it reads (its id, public key, flags, the
+// authenticator's model and sign count, its transports and attestation format), not what its registration sent, such
+// as the attestation object, the client's data or the extensions' results. Its name, the browser's words and the dates
+// are the store's.
+func keptCredential(credential webauthn.Credential) string {
+	credential.Attestation = webauthn.CredentialAttestation{}
+	credential.Extensions = webauthn.CredentialExtensions{}
+	kept, _ := json.Marshal(credential)
+	return string(kept)
 }
 
 // removePasskey takes one of a person's own passkeys away.
@@ -918,8 +929,7 @@ func (s *Server) signInPasskey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	person := user.(passkeyUser).person
-	kept, _ := json.Marshal(credential)
-	if err := s.Store.UsePasskey(key.ID, string(kept)); err != nil {
+	if err := s.Store.UsePasskey(key.ID, keptCredential(*credential)); err != nil {
 		s.failStore(w, err)
 		return
 	}
