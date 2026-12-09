@@ -60,11 +60,11 @@ func TestServeForConformance(t *testing.T) {
 				html.EscapeString(req.URL.Path), html.EscapeString(req.URL.Query().Get("id")))
 			return nil, true
 		}
-		token, err := r.s.startSession(w, req, ada, kindBrowser, "password", true, false)
+		token, err := r.s.startSession(w, req, ada, kindBrowser, "password", false)
 		if err != nil {
 			return nil, false
 		}
-		return r.s.sessionPrincipal(token, true), false
+		return r.s.sessionPrincipal(token), false
 	}
 
 	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
