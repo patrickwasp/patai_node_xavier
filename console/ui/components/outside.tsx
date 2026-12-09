@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import { Choice } from "@/components/choice"
 import { ErrorNote, Field, Muted, Panel, tones } from "@/components/common"
 import { columnsOf, DataTable } from "@/components/data-table"
-import { FormDialog } from "@/components/form-dialog"
+import { CurrentPassword, FormDialog } from "@/components/form-dialog"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -19,6 +19,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { api, plainError } from "@/lib/api"
+import { field } from "@/lib/hooks"
 import type { App } from "@/lib/types"
 
 /** Models from services (docs/apps.md): chat models of outside services an owner adds with a key, for the apps they
@@ -254,11 +255,14 @@ function WhatItCanHave({
       title={`What ${service.title} can have`}
       description="Each person turns on what they want sent, from what you allow."
       submit="Save"
-      action={async () => {
+      action={async (form) => {
         onSaved(
           await api<Outside>(`/api/v1/outside/services/${service.id}/data`, {
             method: "PUT",
-            body: { data: level === "node" ? "node" : kinds },
+            body:
+              level === "node"
+                ? { data: "node", current_password: field(form, "current_password") }
+                : { data: kinds },
           }),
         )
       }}
@@ -304,6 +308,7 @@ function WhatItCanHave({
           {kinds.length === 0 && <Muted>None: only the chat.</Muted>}
         </fieldset>
       )}
+      {level === "node" && <CurrentPassword />}
     </FormDialog>
   )
 }

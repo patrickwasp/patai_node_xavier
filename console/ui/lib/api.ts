@@ -120,13 +120,15 @@ export function sendFile<T>(
 }
 
 /** Asks for a file and saves it as name. It's held in memory on the way, so it's for small files. */
-export async function download(path: string, name: string, timeoutMs = 120_000): Promise<void> {
+export async function download(path: string, name: string, body?: unknown, timeoutMs = 120_000): Promise<void> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   let blob: Blob
   try {
     const response = await fetch(path, {
       method: "POST",
+      headers: body === undefined ? {} : { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
       credentials: "same-origin",
       cache: "no-store",
       signal: controller.signal,

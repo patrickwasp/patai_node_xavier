@@ -169,8 +169,10 @@ are patai_docs `notes/people.md` (agreed 2026-11-30).
   browser's cookie is `__Host-patai-session`, Lax, on every port of a name, and a phone gets a token. A backup has no
   sessions, so a restore signs everyone out, with a new restore id `GET /_patai/api/health` says.
 - **An owner's session is the owner's:** it reads every console page and does what isn't dangerous. An action that
-  removes data with no easy undo asks for the password typed for it, as `current_password`, and a recent sign-in
-  doesn't count (patai_docs `design/node-ui/plan.md`, The password, for dangerous actions only). A member has their
+  removes data with no easy undo, hands out a way in, or sends people's data off the node (the support bundle, a
+  service made Like this node, Tailscale's logs turned on) asks for the password typed for it, as `current_password`,
+  and a recent sign-in doesn't count (patai_docs `design/node-ui/plan.md`, The password, for dangerous actions only).
+  Turning such a thing off asks for none. A member has their
   apps and Account; a console address tells them it's for owners.
 - **Each person's own API** is `/_patai/api/`: sign-in, sign-out, pair, me, node, password, devices, Connect phone and
   their activity. `GET /_patai/api/me` gives the apps a person can have, each with its `port`, `icon` and whether it's
@@ -632,7 +634,7 @@ minutes, then an end event says so. The login is checked every second, and again
 counting as activity, so a logout or a removed user ends it. The page stops following while it's hidden. A browser
 that reconnects after a restart, with the last boot's cursor, gets the new boot from its first line.
 
-**A support bundle** is for an owner, logged in. It's a ZIP file, because every computer opens one, so the owner can read
+**A support bundle** is for an owner, logged in, with their password each time. It's a ZIP file, because every computer opens one, so the owner can read
 it before sending it to anyone. The console makes it in memory, at most 8 MiB, one at a time, and hands it straight to
 the browser, so nothing is written to the eMMC or kept on the unit. The audit log records each one.
 

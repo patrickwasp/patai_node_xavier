@@ -644,13 +644,18 @@ func (s *Server) putProvider(w http.ResponseWriter, r *http.Request, p *Principa
 }
 
 // putProviderData sets what Chat may send a service: "node", Like this node, for a custom service only, or the kinds of
-// data each person can then turn on for themselves.
+// data each person can then turn on for themselves. Like this node sends everyone's chats there, so it takes the
+// password (the password tier: what sends people's data off the node); less needs none.
 func (s *Server) putProviderData(w http.ResponseWriter, r *http.Request, p *Principal) {
 	id := r.PathValue("id")
 	var body struct {
-		Data *providerData `json:"data"`
+		Data            *providerData `json:"data"`
+		CurrentPassword string        `json:"current_password"`
 	}
 	if !readJSON(w, r, &body) {
+		return
+	}
+	if body.Data != nil && body.Data.Node && !s.confirmPassword(w, p, body.CurrentPassword) {
 		return
 	}
 	s.outsideChange(w, r, p, "outside-service-data", id, func(cfg *outsideConfig) error {

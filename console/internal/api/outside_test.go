@@ -384,11 +384,19 @@ func TestWhatAServiceMayHave(t *testing.T) {
 		t.Fatalf("%+v", m)
 	}
 
-	// Like this node is for a server the owner runs, said by them: never a cloud's.
-	if w := put("or", "node", owner); w.Code != 400 || !strings.Contains(w.Body.String(), "not-yours") {
+	// Like this node is for a server the owner runs, said by them: never a cloud's. It sends everyone's chats there, so
+	// it takes the password.
+	putNode := func(id string) *httptest.ResponseRecorder {
+		return r.do("PUT", "/api/v1/outside/services/"+id+"/data", map[string]any{"data": "node", "current_password": password},
+			opts{cookie: owner})
+	}
+	if w := putNode("or"); w.Code != 400 || !strings.Contains(w.Body.String(), "not-yours") {
 		t.Fatal(w.Body.String())
 	}
-	want(t, put("lan", "node", owner), 200)
+	if w := put("lan", "node", owner); w.Code != 403 || !strings.Contains(w.Body.String(), "bad-password") {
+		t.Fatalf("Like this node without the password: %d %s", w.Code, w.Body.String())
+	}
+	want(t, putNode("lan"), 200)
 	if got := shown(); string(got["lan"]) != `"node"` {
 		t.Fatalf("%s", got)
 	}

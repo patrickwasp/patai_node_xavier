@@ -30,6 +30,9 @@ func TestOnlyDangerousActionsAskForThePassword(t *testing.T) {
 		{"POST", "/api/v1/keys", map[string]any{"name": "laptop"}},
 		{"POST", "/api/v1/ssh-keys", map[string]any{"key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl test"}},
 		{"PUT", "/api/v1/clock", map[string]any{"time_ms": 1796700000000}},
+		// Sends people's data off the node (Tailscale's logs are tailscale_test's: the rig has no Tailscale).
+		{"POST", "/api/v1/support-bundle", map[string]any{}},
+		{"PUT", "/api/v1/outside/services/lan/data", map[string]any{"data": "node"}},
 	}
 	for _, a := range asks {
 		// Each is the first try: wrong passwords in a row are throttled, which is another test's.

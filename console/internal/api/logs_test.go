@@ -237,11 +237,16 @@ func TestSupportBundle(t *testing.T) {
 	op := r.token(owner, "script", "operator")
 	want(t, r.do("POST", "/api/v1/support-bundle", nil, opts{bearer: op, noOrigin: true}), 403)
 	want(t, r.do("POST", "/api/v1/support-bundle", nil, opts{cookie: owner, origin: "https://evil.example"}), 403)
+	// It's what the owner hands to someone else, so it takes the password each time.
+	bundle := map[string]string{"current_password": password}
+	want(t, r.do("POST", "/api/v1/support-bundle", map[string]string{}, opts{cookie: owner}), 403)
+	want(t, r.do("POST", "/api/v1/support-bundle", map[string]string{"current_password": "not it"}, opts{cookie: owner}), 403)
+	r.s.throttle.Reset("confirm:ada")
 	r.s.bundling.Lock()
-	want(t, r.do("POST", "/api/v1/support-bundle", nil, opts{cookie: owner}), 409)
+	want(t, r.do("POST", "/api/v1/support-bundle", bundle, opts{cookie: owner}), 409)
 	r.s.bundling.Unlock()
 
-	w := r.do("POST", "/api/v1/support-bundle", nil, opts{cookie: owner})
+	w := r.do("POST", "/api/v1/support-bundle", bundle, opts{cookie: owner})
 	want(t, w, 200)
 	if w.Header().Get("Content-Type") != "application/zip" || !strings.HasPrefix(w.Header().Get("Content-Disposition"), "attachment;") {
 		t.Fatalf("headers: %v", w.Header())
@@ -304,7 +309,7 @@ func TestSupportBundle(t *testing.T) {
 
 	// What the helper couldn't give is said in the README, and the rest still comes.
 	r.rootd.refuse, r.rootd.only = "no network", "network-status"
-	w = r.do("POST", "/api/v1/support-bundle", nil, opts{cookie: owner})
+	w = r.do("POST", "/api/v1/support-bundle", bundle, opts{cookie: owner})
 	want(t, w, 200)
 	zr, _ = zip.NewReader(bytes.NewReader(w.Body.Bytes()), int64(w.Body.Len()))
 	rc, _ := zr.File[0].Open()
