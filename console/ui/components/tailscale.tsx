@@ -384,6 +384,7 @@ function SettingsDialog({
           </span>
         </span>
       </label>
+      {logs && !status.logs && <CurrentPassword />}
     </FormDialog>
   )
 }

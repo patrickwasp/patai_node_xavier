@@ -336,12 +336,19 @@ func TestTailscaleIsTheOwnersToTurnOnAndJoin(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 
-	// Logs to Tailscale start it again with them.
+	// Logs to Tailscale start it again with them. They send the node's doings off it, so turning them on takes the
+	// password; turning them off doesn't.
+	want(t, r.do("PUT", "/api/v1/tailscale/settings", map[string]any{"logs": true}, opts{cookie: owner}), 403)
 	if code := settings(map[string]any{"logs": true}); code != 200 {
 		t.Fatal(code)
 	}
 	if calls := r.rootd.called("tailscale-on"); len(calls) != 2 || calls[1].Target != "logs" {
 		t.Fatalf("%+v", calls)
+	}
+	want(t, r.do("PUT", "/api/v1/tailscale/settings", map[string]any{"logs": true}, opts{cookie: owner}), 200)
+	want(t, r.do("PUT", "/api/v1/tailscale/settings", map[string]any{"logs": false}, opts{cookie: owner}), 200)
+	if code := settings(map[string]any{"logs": true}); code != 200 {
+		t.Fatal(code)
 	}
 
 	// Logging out ends the name; turning it off asks root.

@@ -70,10 +70,17 @@ func indent(raw string) []byte {
 	return out.Bytes()
 }
 
-// supportBundle is an owner's, logged in: it's what the owner hands to someone else.
+// supportBundle is an owner's, logged in, with their password: it's what the owner hands to someone else, and it
+// holds people's addresses and the node's journal (the password tier: what sends people's data off the node).
 func (s *Server) supportBundle(w http.ResponseWriter, r *http.Request, p *Principal) {
 	if p.Kind != "session" {
 		fail(w, http.StatusForbidden, "forbidden", "a support bundle is for an owner who's signed in")
+		return
+	}
+	var body struct {
+		CurrentPassword string `json:"current_password"`
+	}
+	if !readJSON(w, r, &body) || !s.confirmPassword(w, p, body.CurrentPassword) {
 		return
 	}
 	if !s.bundling.TryLock() {

@@ -6,13 +6,14 @@ import { Download, Pause, Play } from "lucide-react"
 
 import { AuditLog } from "@/components/audit"
 import { ErrorNote, Muted, Notice, PageTitle, Panel, Spinner } from "@/components/common"
+import { CurrentPassword, FormDialog } from "@/components/form-dialog"
 import { useIdentity } from "@/components/gate"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { api, download, plainError } from "@/lib/api"
-import { useStatus } from "@/lib/hooks"
+import { field, useStatus } from "@/lib/hooks"
 import { appTitle, logSource } from "@/lib/labels"
 import type { LogBoot, LogEntry, LogIndex, LogPage } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -397,39 +398,46 @@ function Line({ entry }: { entry: LogEntry }) {
   )
 }
 
+/** The support bundle: it's what the owner hands to someone else, so it takes the password each time. */
 function SupportBundle() {
   const { identity } = useIdentity()
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [open, setOpen] = useState(false)
   const [done, setDone] = useState(false)
-
-  async function make() {
-    setBusy(true)
-    setError(null)
-    setDone(false)
-    try {
-      const now = new Date()
-      const stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`
-      await download("/api/v1/support-bundle", `${identity.name}-support-${stamp}.zip`)
-      setDone(true)
-    } catch (failure) {
-      setError(plainError(failure))
-    } finally {
-      setBusy(false)
-    }
-  }
 
   return (
     <Panel title="Support bundle">
       <Muted>Logs and settings as a ZIP, for whoever is helping you. Keys, passwords and what apps printed stay out.</Muted>
-      <ErrorNote>{error}</ErrorNote>
       {done && <Notice level="good">Downloaded.</Notice>}
       <div>
-        <Button variant="outline" disabled={busy} onClick={make}>
-          {busy ? <Spinner className="size-4" /> : <Download aria-hidden />}
-          {busy ? "Making it…" : "Download"}
+        <Button
+          variant="outline"
+          onClick={() => {
+            setDone(false)
+            setOpen(true)
+          }}
+        >
+          <Download aria-hidden />
+          Download
         </Button>
       </div>
+      <FormDialog
+        open={open}
+        onOpenChange={setOpen}
+        title="Download the support bundle?"
+        description="It holds the node's logs and the addresses of devices on its network."
+        submit="Download"
+        action={async (form) => {
+          const now = new Date()
+          const stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`
+          await download("/api/v1/support-bundle", `${identity.name}-support-${stamp}.zip`, {
+            current_password: field(form, "current_password"),
+          })
+          setOpen(false)
+          setDone(true)
+        }}
+      >
+        <CurrentPassword />
+      </FormDialog>
     </Panel>
   )
 }

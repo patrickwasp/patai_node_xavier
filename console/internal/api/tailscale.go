@@ -311,16 +311,21 @@ func (s *Server) tailscaleLogout(w http.ResponseWriter, r *http.Request, p *Prin
 }
 
 // putTailscaleSettings uses the tailnet's certificate or leaves it unused, and sends tailscaled's logs to Tailscale or
-// not, which starts it again.
+// not, which starts it again. Turning the logs on takes the password (the password tier: what sends people's data off
+// the node); turning them off needs none.
 func (s *Server) putTailscaleSettings(w http.ResponseWriter, r *http.Request, p *Principal) {
 	var body struct {
-		Certificate *bool `json:"certificate"`
-		Logs        *bool `json:"logs"`
+		Certificate     *bool  `json:"certificate"`
+		Logs            *bool  `json:"logs"`
+		CurrentPassword string `json:"current_password"`
 	}
 	if !s.tailscaleChange(w, r, p, &body, nil) {
 		return
 	}
 	settings := s.tailscaleSettings()
+	if body.Logs != nil && *body.Logs && !settings.Logs && !s.confirmPassword(w, p, body.CurrentPassword) {
+		return
+	}
 	var changed []string
 	restart := false
 	if body.Certificate != nil && *body.Certificate == settings.NoCertificate {
