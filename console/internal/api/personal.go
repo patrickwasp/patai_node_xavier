@@ -117,12 +117,21 @@ func (s *Server) toNodeSignIn(app workloads.AppManifest) http.HandlerFunc {
 }
 
 // continueTo is what the sign-in page says and where it goes afterwards: the app that sent the browser, by its
-// manifest's title, and next, if it's a path at the node's address or an address of an app's pages at the same name.
-// Anything else goes to the grid, so the page never sends anyone to another site.
+// manifest's title, and next, if it's a path at the node's address, an upstream app's sign-in there (oidc.go), or an
+// address of an app's pages at the same name. Anything else goes to the grid, so the page never sends anyone to another
+// site.
 func (s *Server) continueTo(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	out := map[string]any{"app": nil, "next": "/"}
 	raw := query.Get("next")
+	if strings.HasPrefix(raw, oidcLogin+"?") {
+		out["next"] = raw
+		if client, ok := s.oidcClient(r.Context(), query.Get("app")); ok && client.Title != "" {
+			out["app"] = client.Title
+		}
+		writeJSON(w, http.StatusOK, out)
+		return
+	}
 	if strings.HasPrefix(raw, "/") && !strings.HasPrefix(raw, "//") && !strings.HasPrefix(raw, "/\\") &&
 		!strings.HasPrefix(raw, "/_patai/") {
 		out["next"] = raw
@@ -396,6 +405,7 @@ func (s *Server) ownPassword(w http.ResponseWriter, r *http.Request, p *Principa
 	ended, err := s.Store.EndSessionsOf(p.UserID, p.Session, out)
 	if err == nil {
 		s.signins.ended(ended...)
+		s.oidcEverywhere(p.UID, false, "")
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -451,6 +461,7 @@ func (s *Server) signOutEverywhere(w http.ResponseWriter, r *http.Request, p *Pr
 		return
 	}
 	s.signins.ended(ended...)
+	s.oidcEverywhere(p.UID, false, "")
 	if !others {
 		clearSession(w)
 	}

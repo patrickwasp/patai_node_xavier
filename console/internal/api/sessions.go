@@ -40,6 +40,8 @@ type heldOn struct {
 }
 
 type signins struct {
+	// onEnded hears of every session that ended, after it's gone: back-channel logout (oidc_logout.go).
+	onEnded func(hashes []string)
 	mu      sync.Mutex
 	touched map[string]store.Touch
 	held    map[string]map[uint64]heldOn
@@ -108,6 +110,9 @@ func (b *signins) hold(ctx context.Context, hash, app string) (context.Context, 
 
 // ended forgets sessions and closes everything open on them: an event stream, a WebSocket, a download.
 func (b *signins) ended(hashes ...string) {
+	if b.onEnded != nil && len(hashes) > 0 {
+		go b.onEnded(slices.Clone(hashes))
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.init()
@@ -156,6 +161,7 @@ func (b *signins) takeTouched() map[string]store.Touch {
 // and closes what's held open on a session that's gone from disk, ended by another process.
 func (s *Server) KeepSessions(ctx context.Context) {
 	s.signins.loops.Do(func() {
+		s.oidcAfterRestore()
 		go func() {
 			flush := time.NewTicker(flushEvery)
 			sweep := time.NewTicker(sweepHeld)

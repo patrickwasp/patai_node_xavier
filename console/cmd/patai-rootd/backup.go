@@ -249,9 +249,11 @@ func snapshot(staging string, data bool) ([]backup.Source, []backup.App, error) 
 		return nil
 	}
 	// The console's database is the copy the console made, not the file it's writing. The claim code isn't kept by a
-	// claimed unit, and the rest is the release's or made again.
+	// claimed unit, and the rest is the release's or made again. The OpenID provider's key is left out, so a restore
+	// makes a new one and nothing an app was given before it still checks (patai_docs notes/app-sign-in.md, Security).
 	if err := part("unit/console", "/persist/console", func(name string) bool {
 		return !strings.HasPrefix(name, "console.db") && name != "claim-code" && name != "state-format" &&
+			name != "oidc-key.pem" &&
 			!strings.HasSuffix(name, ".tmp") && !strings.HasPrefix(name, ".") && !slices.Contains(unitOnly, name)
 	}); err != nil {
 		return nil, nil, err

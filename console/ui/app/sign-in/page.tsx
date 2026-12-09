@@ -145,6 +145,11 @@ export default function SignInPage() {
           setStep("choose")
           return
         }
+        // An upstream app asked for the password again (prompt=login, oidc.go): the form, even signed in.
+        if (query.get("again") === "1") {
+          setStep("sign-in")
+          return
+        }
         if (me.two_step_setup) {
           await startSetup()
           return

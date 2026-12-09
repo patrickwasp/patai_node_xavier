@@ -689,6 +689,43 @@ those who have the app, and `/people/{id}`, one with `has_app`, or `404` for som
 `GET /people/events`, server-sent events `added`, `changed`, `got_app`, `lost_app` and `removed`. An app deletes someone's
 data on `removed`, or on a `404` when it checks those it knows at start, never because a list came back short.
 
+### Upstream apps: OpenID Connect
+
+An upstream app whose manifest has `people.sign_in` `oidc` signs its people in with the node as its OpenID provider
+(patai_docs `notes/app-sign-in.md`, 2), and the proxy passes its requests as they are, taking off only the node's cookie
+and cookies it doesn't name. The provider is the console's (`internal/provider`, `internal/api/oidc.go` on zitadel/oidc):
+
+- **Where:** `/_patai/oidc/` at the node's address only, never an app's origin, so the node's password is never typed
+  where the app's own scripts run. The issuer is `https://<name>.local/_patai/oidc`, with discovery under it. An app's
+  containers reach it by a hosts entry for `<name>.local` and trust the node's certificate.
+- **Its client,** `people.oidc`, made when the app is installed: `redirects`, the app's paths, allowed at each of the
+  node's names on its own port, or its phone app's own scheme, exactly; `post_logout` the same; `backchannel`, a path of
+  its server; `public` for a client held to its request by PKCE alone, or `secret`, one of its made secrets, which
+  `patai-workload show` reports to the console by its SHA-256 (`oidc`); `auth`, `basic` or `post`; and `roles`, claims of
+  its own by role, such as `{"immich_role": {"owner": "admin", "member": "user"}}`, a `groups` one as a list.
+- **Signing in:** the node's session at the browser's name signs the request in with no page. Signed out, the node's
+  one sign-in page, "to continue to" the app's title, then back. `prompt=none` answers `login_required`; `prompt=login` and `max_age`
+  ask for the password again. Someone without the app gets "You don't have Home." and a refusal in the trail. The code
+  flow only; a public client needs PKCE, and PKCE is S256 only.
+- **Tokens:** codes good once for a minute, kept as their SHA-256; access tokens are JWTs for 5 minutes; refresh tokens
+  random, kept as their SHA-256, rotated on each use, and one used twice ends its chain. A refresh token belongs to the
+  node's session that signed its person in and ends with it, and with the app taken away or the person removed.
+- **What an app learns:** `sub`, the person's id, the same in every app; `preferred_username`, `name` and `patai_role`
+  with `profile`; `<username>@<name>.invalid` with `email`; and its `roles`.
+- **The key** is RS256, `/persist/console/oidc-key.pem`, made on the node. Backups leave it out, and their database
+  leaves out refresh tokens, so a restore signs everyone out of upstream apps too.
+- **An app's sign-out** (RP-initiated logout) signs the browser out of the node at that name.
+- **Signing out reaches apps** (patai_docs `notes/app-sign-in.md`, decision 6). When a node session ends, however it
+  ends, each app it signed in to that has a `backchannel` gets a logout token (Back-Channel Logout 1.0: `typ`
+  `logout+jwt`, RS256, `sid` and `sub`), posted to its server with a 5-second wait. Signed out everywhere, a new
+  password, a reset, a set-up code, removal, or the app taken away: one by `sub` alone. An app with no back-channel
+  hears of those through its adapter (`OIDCAdapter`), such as Home Assistant's turning its person off; one browser's
+  sign-out doesn't reach it. After a restore, every person's `sub`, once, for up to 10 minutes while the apps start.
+  The trail has each: `sign-out`, target `app`, the app, and whether it answered. A sign-out never waits for an app.
+  Which apps a session signed in to is in its `apps`, read again at start, so this outlives a restart.
+- **Conformance:** `scripts/oidc-conformance` runs the OpenID Foundation's suite, Basic OP, Config OP, RP-initiated
+  logout and back-channel logout, against the console's harness, and CI runs it at every push to main.
+
 ## The Chat app
 
 `apps/chat`: [patai_chat](https://github.com/patrickwasp/patai_chat), patai's own chat app, for each person on the

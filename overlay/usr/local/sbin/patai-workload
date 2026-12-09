@@ -480,6 +480,25 @@ def app_keys():
     return keys
 
 
+def oidc_secrets():
+    """Each app's OpenID client secret, as its SHA-256, once it's been made: the made secret its manifest's people.oidc
+    names (patai_docs notes/app-sign-in.md, 2). The console checks a client's secret against it, never seeing the
+    secret itself."""
+    kept = load_secrets()
+    hashes = {}
+    for app in app_names():
+        found = app_manifest(app)
+        people = found.get("people") if isinstance(found.get("people"), dict) else {}
+        client = people.get("oidc") if isinstance(people.get("oidc"), dict) else {}
+        name = client.get("secret")
+        if not isinstance(name, str) or name not in found["secrets"]:
+            continue
+        secret = kept_for(kept, f"app:{app}").get(name)
+        if isinstance(secret, str) and SECRET_VALUE.fullmatch(secret):
+            hashes[app] = hashlib.sha256(secret.encode()).hexdigest()
+    return hashes
+
+
 def set_secret(app, name):
     """One of the service's secrets, from stdin, or none if it's empty. A service that runs starts again with it. Only
     root reads secrets.json, and nothing else keeps a copy."""
@@ -1593,7 +1612,7 @@ def show():
     for service, person, computer in people(running=True):
         running.setdefault(service, []).append(f"{person}/{computer}")
     print(json.dumps({"chosen": state["chosen"], "apis": apis, "services": wanted(state), "models": models,
-                      "settings": settings, "secrets": secret_state, "used": used, "keys": app_keys(),
+                      "settings": settings, "secrets": secret_state, "used": used, "keys": app_keys(), "oidc": oidc_secrets(),
                       "people": running, "memory": {"budget": BUDGET_MIB, "services": needs(state)}}))
 
 

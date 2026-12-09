@@ -85,6 +85,8 @@ func persistUsable(dir string) error {
 }
 
 func main() {
+	// The OpenID library logs apps' whole requests by default: only its errors' kinds (privacy audit, gap 81).
+	api.QuietLibraryLog()
 	dir := env("PATAI_CONSOLE_DIR", "/persist/console")
 	httpsAddr := env("PATAI_HTTPS_ADDR", ":443")
 	httpAddr := env("PATAI_HTTP_ADDR", ":80")
@@ -137,6 +139,7 @@ func main() {
 		cfg.BackupPath = filepath.Join(dir, "backup.json")
 		cfg.NodeKey = &certs.KeyFile{Path: filepath.Join(dir, "node-key.pem")}
 		cfg.PeopleKey = &certs.KeyFile{Path: filepath.Join(dir, "people-key.pem")}
+		cfg.OIDCKeyPath = filepath.Join(dir, "oidc-key.pem")
 		account := &certs.KeyFile{Path: filepath.Join(dir, "acme-account.pem")}
 		cfg.DomainPath = filepath.Join(dir, "domain.json")
 		cfg.Issuer = &acme.Client{

@@ -278,6 +278,7 @@ func (s *Server) resetPassword(w http.ResponseWriter, r *http.Request, p *Princi
 		return
 	}
 	s.signins.ended(ended...)
+	s.oidcEverywhere(person.UID, false, "")
 	writeJSON(w, http.StatusOK, map[string]any{"person": changed, "password": password})
 }
 
@@ -300,6 +301,7 @@ func (s *Server) setupCode(w http.ResponseWriter, r *http.Request, p *Principal)
 		return
 	}
 	s.signins.ended(ended...)
+	s.oidcEverywhere(person.UID, false, "")
 	code, err := s.newCode(r, changed, true)
 	if err != nil {
 		fail(w, http.StatusBadGateway, "node", "can't show a code now")
@@ -346,6 +348,7 @@ func (s *Server) removePerson(w http.ResponseWriter, r *http.Request, p *Princip
 		return
 	}
 	s.signins.ended(ended...)
+	s.oidcEverywhere(person.UID, true, "")
 	s.forgetCodes(person.ID)
 	s.peopleRemoved(person)
 	w.WriteHeader(http.StatusNoContent)
@@ -436,5 +439,6 @@ func (s *Server) signOutPerson(w http.ResponseWriter, r *http.Request, p *Princi
 		return
 	}
 	s.signins.ended(ended...)
+	s.oidcEverywhere(person.UID, false, "")
 	w.WriteHeader(http.StatusNoContent)
 }

@@ -22,6 +22,7 @@ import (
 	"patai/console/internal/auth"
 	"patai/console/internal/certs"
 	"patai/console/internal/jobs"
+	idp "patai/console/internal/provider"
 	"patai/console/internal/rootd"
 	"patai/console/internal/store"
 )
@@ -54,6 +55,15 @@ type Config struct {
 	// The key the node signs people's assertions to apps with (assertion.go), made the first time one's needed; nil in
 	// recovery mode.
 	PeopleKey *certs.KeyFile
+	// The node's OpenID provider (oidc.go): its key's file, its issuer if not the node's .local name, and clients
+	// a test adds beside those apps' manifests make.
+	OIDCKeyPath     string
+	OIDCIssuer      string
+	OIDCTestClients []idp.Client
+	// OIDCLogoutClient sends logout tokens, if not a plain one; OIDCAdapters end a person's sessions in an app that
+	// takes none, by app.
+	OIDCLogoutClient *http.Client
+	OIDCAdapters     map[string]OIDCAdapter
 
 	TLS           *certs.Selector
 	OwnerCertPath string // where an owner's certificate is kept; empty in recovery mode
@@ -95,18 +105,22 @@ type Config struct {
 
 type Server struct {
 	Config
-	signins   signins
-	codes     codes
-	feed      peopleFeed
-	asserted  assertions
-	refusals  refusals
-	keyUses   keyUses
-	throttle  *auth.Throttle
-	uploading sync.Mutex
-	clockLock sync.Mutex
-	certLock  sync.Mutex
-	bundling  sync.Mutex
-	follows   follows
+	signins  signins
+	codes    codes
+	feed     peopleFeed
+	asserted assertions
+	refusals refusals
+	oidc     oidcState
+	// oidcTestSignIn signs someone in at an app's sign-in, for the conformance harness only.
+	// fresh asks for the password again; done says it answered the request itself.
+	oidcTestSignIn func(w http.ResponseWriter, r *http.Request, fresh bool) (who *Principal, done bool)
+	keyUses        keyUses
+	throttle       *auth.Throttle
+	uploading      sync.Mutex
+	clockLock      sync.Mutex
+	certLock       sync.Mutex
+	bundling       sync.Mutex
+	follows        follows
 
 	// The gateway's (gateway.go, images.go).
 	views    views
@@ -128,7 +142,9 @@ type Server struct {
 }
 
 func New(c Config) *Server {
-	return &Server{Config: c, throttle: auth.NewThrottle()}
+	s := &Server{Config: c, throttle: auth.NewThrottle()}
+	s.signins.onEnded = s.oidcSessionsEnded
+	return s
 }
 
 // Principal is who a request is acting as: a person, by a session, or a program, by a token.
@@ -441,6 +457,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/session", s.openLogin(s.login))
 	mux.HandleFunc("POST /api/v1/recover", s.open(s.recover))
 	mux.Handle("/_patai/", s.personal(true, nil))
+	mux.Handle(oidcPrefix+"/", s.oidcHandler())
 
 	mux.HandleFunc("GET /api/v1/session", s.need(store.RoleMember, s.whoami))
 	mux.HandleFunc("DELETE /api/v1/session", s.need(store.RoleMember, s.logout))
