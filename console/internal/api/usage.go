@@ -127,8 +127,8 @@ func (s *Server) usageQuery(r *http.Request) (store.UsageQuery, error) {
 	if m := q.Get("months"); out.From == "" && m != "" {
 		// Whole months, this one so far and the ones before it.
 		n, err := strconv.Atoi(m)
-		if err != nil || n < 1 || n > 13 {
-			return out, errors.New("months is 1 to 13")
+		if err != nil || n < 1 || n > store.UsageMonths {
+			return out, fmt.Errorf("months is 1 to %d", store.UsageMonths)
 		}
 		at, _ := time.ParseInLocation("2006-01-02", today, s.loc())
 		out.From = time.Date(at.Year(), at.Month()-time.Month(n-1), 1, 0, 0, 0, 0, s.loc()).Format("2006-01-02")

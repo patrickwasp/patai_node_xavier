@@ -236,8 +236,9 @@ it. A model's name isn't routed on: each service runs one model.
     its cost: what the service says it charged (OpenRouter's `usage.cost`), or worked out from the model's prices when
     it was chosen, or unknown. Searches, files and code containers are in the log only.
   - **The day** is the node's, in its time zone: the first owner's browser's at claim, then `PUT /api/v1/zone`.
-  - **Kept** 400 days, at most 60,000 rows, the oldest days first. A removed person's rows join one row of removed
-    people, with no name. Owners read them at `GET /api/v1/usage?days=|months=|from=&to=&by=day,month,app,who,part,
+  - **Kept** 13 months, this one and the 12 before it, at most 60,000 rows, the oldest days first, dropped at start and
+    every hour. A removed person's rows join one row of removed people, with no name, and so does a request of theirs
+    still under way when they were removed. Owners read them at `GET /api/v1/usage?days=|months=|from=&to=&by=day,month,app,who,part,
     model,where&app=&who=&model=&where=node|outside|<service>`, and each person their own at `GET /_patai/api/usage`.
     Rows name people and keys as they are now, local models as their recipe does, and outside ones and their service
     as the owner chose them, with the model's price.

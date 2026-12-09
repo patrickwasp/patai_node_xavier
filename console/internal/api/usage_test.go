@@ -126,7 +126,7 @@ func TestAnAppSaysWhoACallIsForAndWhichPart(t *testing.T) {
 	}
 
 	// On 443 nobody can say a call is someone else's: an owner's own call is theirs.
-	r.person(owner, "dee", store.RoleOwner)
+	dee := r.person(owner, "dee", store.RoleOwner)
 	signed := r.do("POST", "/api/v1/session", map[string]string{"name": "dee", "password": password}, opts{})
 	want(t, signed, 200)
 	member := cookieOf(t, signed)
@@ -139,6 +139,25 @@ func TestAnAppSaysWhoACallIsForAndWhichPart(t *testing.T) {
 	rows443 := usageOf(t, r, owner, "by=who,part&app=ai-api").Rows
 	if len(rows443) != 1 || rows443[0].Who.Name != "dee" || *rows443[0].Part != "answer" {
 		t.Fatalf("%+v", rows443)
+	}
+
+	// Removed while their requests are still to be written: those are removed people's, with no name or id.
+	ask(ben, "answer")
+	want(t, r.do("POST", "/v1/chat/completions", map[string]any{"messages": []any{}}, opts{cookie: member}), 200)
+	<-got
+	for _, who := range []struct{ uid, name string }{{ben, "ben"}, {dee, "dee"}} {
+		want(t, r.do("DELETE", "/api/v1/people/"+who.uid, map[string]string{"username": who.name, "current_password": password},
+			opts{cookie: owner}), 204)
+	}
+	for _, row := range usageOf(t, r, owner, "by=who").Rows {
+		if row.Who.Kind == "person" || strings.Contains(row.Who.Ref, ben) || strings.Contains(row.Who.Ref, dee) {
+			t.Fatalf("a removed person is still named: %+v", row)
+		}
+	}
+	for _, line := range r.logged() {
+		if line.Person != "" || line.Key == "dee" {
+			t.Fatalf("the log still names them: %+v", line)
+		}
 	}
 }
 
