@@ -1268,14 +1268,28 @@ func (b *book) add(r store.APIRequest) {
 	}
 }
 
-// KeepRequestLog writes the gateway's request log to the store, every few seconds, for as long as the console runs.
+// KeepRequestLog writes the gateway's request log to the store, every few seconds, for as long as the console runs,
+// and drops what's past keeping at start and every hour.
 func (s *Server) KeepRequestLog() { s.book.keep(s.Store) }
+
+const pruneEvery = time.Hour
 
 func (b *book) keep(st *store.Store) {
 	b.once.Do(func() {
 		go func() {
+			prune := func() {
+				if err := st.PruneUse(); err != nil {
+					log.Printf("request log: %v", err)
+				}
+			}
+			prune()
+			pruned := time.Now()
 			for range time.Tick(bookEvery) {
 				b.flush(st)
+				if time.Since(pruned) >= pruneEvery {
+					prune()
+					pruned = time.Now()
+				}
 			}
 		}()
 	})

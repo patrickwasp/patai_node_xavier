@@ -59,60 +59,107 @@ const (
 	CostUnknown  = "unknown"  // an outside model with no price known
 )
 
-// The log is kept for 30 days, and to this many lines, about 12 MB. Totals are kept 400 days, to a number of rows, about
-// 10 MB: a node with many people, apps and models keeps fewer days.
+// The log is kept for 30 days, and to this many lines, about 12 MB. Totals are kept 13 months, this one and the 12
+// before it, to a number of rows, about 10 MB: a node with many people, apps and models keeps fewer days. UsageDays is
+// the most days a question asks for, which 13 months always hold.
 const (
 	RequestDays  = 30
 	requestsKeep = 60000
-	UsageDays    = 400
+	UsageMonths  = 13
+	UsageDays    = 366
 	usageKeep    = 60000
 )
 
 // Day is the day a moment counts towards, in the node's time zone.
 func Day(at time.Time, zone *time.Location) string { return at.In(zone).Format("2006-01-02") }
 
+// PruneUse drops what's past keeping. The gateway runs it at start and every hour, so a node that's stopped using AI
+// still forgets on time.
+func (s *Store) PruneUse() error {
+	zone, _ := s.Zone()
+	return s.tx(func(tx *sql.Tx) error { return pruneUse(tx, zone, 0) })
+}
+
+// pruneUse drops what's past keeping, with room for adding more lines: the log's oldest past 30 days or its lines, and
+// totals before this month 12 months ago, in the node's time zone, or past their rows, the oldest days first, whole.
+func pruneUse(tx *sql.Tx, zone *time.Location, adding int) error {
+	now := time.Now()
+	if _, err := tx.Exec(`DELETE FROM ai_requests WHERE id <= (SELECT COALESCE(MAX(id), 0) FROM ai_requests) - ?`,
+		requestsKeep-adding); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM ai_requests WHERE at < ?`, now.UTC().AddDate(0, 0, -RequestDays).Format(time.RFC3339)); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM ai_usage WHERE day < ?`, usageFrom(now, zone)); err != nil {
+		return err
+	}
+	var rows int64
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM ai_usage`).Scan(&rows); err != nil {
+		return err
+	}
+	for rows > usageKeep-int64(adding) {
+		res, err := tx.Exec(`DELETE FROM ai_usage WHERE day = (SELECT MIN(day) FROM ai_usage)`)
+		if err != nil {
+			return err
+		}
+		n, _ := res.RowsAffected()
+		if n == 0 {
+			break
+		}
+		rows -= n
+	}
+	return nil
+}
+
+// usageFrom is the first day totals are kept for: the first of the month 12 months before this one.
+func usageFrom(now time.Time, zone *time.Location) string {
+	at := now.In(zone)
+	return time.Date(at.Year(), at.Month()-(UsageMonths-1), 1, 0, 0, 0, 0, zone).Format("2006-01-02")
+}
+
 // AddAPIRequests records a batch of requests, oldest first, with the totals they add to, after dropping what's past
-// keeping, in a transaction of its own: a store that's full can still make room.
+// keeping, in a transaction of its own: a store that's full can still make room. A line for someone removed since its
+// request began, such as an answer still streaming, is written as removed people's, with no name or id, as removing
+// them did to what was written before (forgetUse).
 func (s *Store) AddAPIRequests(list []APIRequest) error {
 	if len(list) == 0 {
 		return nil
 	}
-	if err := s.tx(func(tx *sql.Tx) error {
-		now := time.Now().UTC()
-		if _, err := tx.Exec(`DELETE FROM ai_requests WHERE id <= (SELECT COALESCE(MAX(id), 0) FROM ai_requests) - ?`,
-			requestsKeep-len(list)); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(`DELETE FROM ai_requests WHERE at < ?`, now.AddDate(0, 0, -RequestDays).Format(time.RFC3339)); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(`DELETE FROM ai_usage WHERE day < ?`, now.AddDate(0, 0, -UsageDays).Format("2006-01-02")); err != nil {
-			return err
-		}
-		// Past its rows, the oldest days go first, whole.
-		var rows int64
-		if err := tx.QueryRow(`SELECT COUNT(*) FROM ai_usage`).Scan(&rows); err != nil {
-			return err
-		}
-		for rows > usageKeep-int64(len(list)) {
-			res, err := tx.Exec(`DELETE FROM ai_usage WHERE day = (SELECT MIN(day) FROM ai_usage)`)
-			if err != nil {
-				return err
-			}
-			n, _ := res.RowsAffected()
-			if n == 0 {
-				break
-			}
-			rows -= n
-		}
-		return nil
-	}); err != nil {
+	zone, _ := s.Zone()
+	if err := s.tx(func(tx *sql.Tx) error { return pruneUse(tx, zone, len(list)) }); err != nil {
 		return err
 	}
 	return s.tx(func(tx *sql.Tx) error {
+		here := map[string]bool{}
+		gone := func(uid string) (bool, error) {
+			if known, ok := here[uid]; ok {
+				return !known, nil
+			}
+			var n int
+			if err := tx.QueryRow(`SELECT COUNT(*) FROM people WHERE uid = ?`, uid).Scan(&n); err != nil {
+				return false, err
+			}
+			here[uid] = n > 0
+			return n == 0, nil
+		}
 		for _, r := range list {
 			if r.Day == "" {
 				r.Day = r.At[:min(len(r.At), 10)]
+			}
+			if uid, ok := strings.CutPrefix(r.Who, WhoPerson); ok {
+				if g, err := gone(uid); err != nil {
+					return err
+				} else if g {
+					r.Who, r.WhoName = WhoGone, ""
+				}
+			}
+			if r.Person != "" {
+				if g, err := gone(r.Person); err != nil {
+					return err
+				} else if g {
+					r.Person, r.Key = "", ""
+				}
 			}
 			if r.Cost == "" {
 				r.Cost = CostNone
