@@ -201,7 +201,9 @@ are patai_docs `notes/people.md` (agreed 2026-11-30).
     away, and taken only with the next code at the same offset, which is kept for the person until the clock syncs.
   - **Passkeys** sign in on their own, at a name browsers trust the node's certificate at: the tailnet name or the
     owner's domain, never `.local` or an address. Each belongs to the name it was made at; adding one takes the
-    password. `/_patai/api/passkeys` and `/_patai/api/passkey`.
+    password. What's kept is what signing in reads (its id, public key, flags, the authenticator's model and sign
+    count), with the name, the browser's words and the dates; never the registration's attestation or client data.
+    `/_patai/api/passkeys` and `/_patai/api/passkey`.
   - **Owners may require it**, of owners or everyone (`PUT /api/v1/two-step`), once they've set up their own. Required
     means an authenticator, since `.local` has no passkeys. A browser of someone without one sets it up before
     anything else; their phones stay signed in, and a phone's new sign-in waits until it's set up.
