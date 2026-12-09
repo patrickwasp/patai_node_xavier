@@ -161,9 +161,9 @@ export function Account() {
         </div>
       </Panel>
 
-      <TwoStepRow />
-
       <OwnUsage />
+
+      <TwoStepRow />
 
       <Panel
         title="Connect phone"
