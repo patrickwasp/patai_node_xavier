@@ -7,6 +7,7 @@ import {
 	appState,
 	choicesOf,
 	fetching,
+	keysOf,
 	limitWords,
 	optionWords,
 	partState,
@@ -14,7 +15,7 @@ import {
 	settingOptions,
 	shown,
 } from "./apps.ts"
-import type { App, WorkloadFetch, WorkloadSetting, WorkloadStack, WorkloadStatus } from "./types.ts"
+import type { APIKey, App, WorkloadFetch, WorkloadSetting, WorkloadStack, WorkloadStatus } from "./types.ts"
 
 function stack(name: string, over: Partial<WorkloadStack> = {}): WorkloadStack {
 	return {
@@ -131,4 +132,15 @@ test("an app's memory counts its own services, not every app's that's on", () =>
 	const api = app({ name: "ai-api", running: ["llm"] })
 	assert.deepEqual(appMemory(api, info), { parts: [["llm", 16000]], total: 16000 })
 	assert.equal(appMemory(chat, status([])), null)
+})
+
+test("an app's Keys are those that reach its APIs", () => {
+	const limits = { max_concurrent: 0, max_body: 0, tokens_per_day: 0, images_per_day: 0 }
+	const key = (id: number, apis: string[]): APIKey =>
+		({ id, name: `k${id}`, scope: "key", created_by: "ada", created_at: "", expires_at: null, last_used_at: null, limits: { apis, ...limits }, today: null }) as unknown as APIKey
+	const aiApi = app({ name: "ai-api", apis: [{ name: "chat", title: "Chat" }, { name: "images", title: "Images" }] as App["apis"] })
+	const keys = [key(1, []), key(2, ["chat"]), key(3, ["search"]), key(4, ["images", "search"])]
+	assert.deepEqual(keysOf(aiApi, keys).map((k) => k.id), [1, 2, 4])
+	const search = app({ name: "search", apis: [{ name: "search", title: "Search" }] as App["apis"] })
+	assert.deepEqual(keysOf(search, keys).map((k) => k.id), [1, 3, 4])
 })

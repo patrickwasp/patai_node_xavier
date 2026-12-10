@@ -1,4 +1,4 @@
-<!-- The API platform's keys: made with limits, shown once, revoked at once. -->
+<!-- An app's API keys, those that reach its APIs: made with limits, shown once, revoked at once. -->
 <script lang="ts">
 	import Pencil from "@lucide/svelte/icons/pencil"
 	import Plus from "@lucide/svelte/icons/plus"
@@ -16,7 +16,7 @@
 	import { Button } from "#lib/components/ui/button/index.ts"
 	import * as Dialog from "#lib/components/ui/dialog/index.ts"
 	import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.ts"
-	import { expired, KEYS, limitWords, MB } from "#lib/apps.ts"
+	import { expired, KEYS, keysOf, limitWords, MB } from "#lib/apps.ts"
 	import { when } from "#lib/format.ts"
 	import { api, FormError } from "#lib/state/api.ts"
 	import { need, resource } from "#lib/state/cache.svelte.ts"
@@ -147,7 +147,7 @@
 	<DataTable
 		id="api-keys"
 		label="API keys"
-		data={keys.data}
+		data={keysOf(app, keys.data)}
 		{columns}
 		rowId={(key) => String(key.id)}
 		empty="No keys yet."

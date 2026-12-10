@@ -173,6 +173,13 @@ export function optionWords(setting: WorkloadSetting, option: SettingOption): st
 	return option.over ? `${shown(setting, option.value)} (over this model's limit)` : shown(setting, option.value)
 }
 
+/** The keys that reach an app's APIs: those limited to one of them, and those with no limit on APIs, which reach every
+ * API, this app's included. Another app's keys aren't this app's. */
+export function keysOf(app: App, keys: APIKey[]): APIKey[] {
+	const mine = new Set(app.apis.map((item) => item.name))
+	return keys.filter((key) => key.limits.apis.length === 0 || key.limits.apis.some((name) => mine.has(name)))
+}
+
 /** A request's size is set in MB, as the console shows every size. */
 export const MB = 1_000_000
 
