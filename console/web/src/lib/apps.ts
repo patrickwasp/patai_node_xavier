@@ -53,6 +53,16 @@ export function stacksOf(app: App, info: WorkloadStatus): WorkloadStack[] {
 	return app.running.map((name) => info.stacks.find((stack) => stack.name === name)).filter((stack) => stack !== undefined)
 }
 
+/** What an app's own services need now, by their measured peaks in MiB, in the app's order: none of another app's. */
+export function appMemory(app: App, info: WorkloadStatus): { parts: [string, number][]; total: number } | null {
+	const memory = info.memory
+	if (!memory) return null
+	const parts = app.running
+		.filter((service) => service in memory.services)
+		.map((service): [string, number] => [service, memory.services[service]])
+	return { parts, total: parts.reduce((sum, [, mib]) => sum + mib, 0) }
+}
+
 /** What an app is doing, from its services as they run now. */
 export function appState(app: App, info: WorkloadStatus): { text: string; level: Level } {
 	if (fetching(info.fetch, app.running)) return { text: "Downloading", level: "unknown" }

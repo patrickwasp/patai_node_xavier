@@ -3,6 +3,7 @@ import { test } from "node:test"
 
 import {
 	accountFor,
+	appMemory,
 	appState,
 	choicesOf,
 	fetching,
@@ -120,4 +121,14 @@ test("a choice setting keeps the value it has, even over this model's limit, and
 	assert.deepEqual(values(settingOptions(context, null, 16384)), [null, 4096, 8192, 16384])
 	// Not a choice setting.
 	assert.equal(settingOptions({ ...context, type: "int", choices: undefined }, 5, 10), null)
+})
+
+test("an app's memory counts its own services, not every app's that's on", () => {
+	const info = { ...status([stack("llm"), stack("search"), stack("images")]), memory: { budget: 28000, services: { llm: 16000, search: 170, images: 9000 } } }
+	const chat = app({ running: ["llm", "search"] })
+	assert.deepEqual(appMemory(chat, info), { parts: [["llm", 16000], ["search", 170]], total: 16170 })
+	// A service it shares with another app is its own too.
+	const api = app({ name: "ai-api", running: ["llm"] })
+	assert.deepEqual(appMemory(api, info), { parts: [["llm", 16000]], total: 16000 })
+	assert.equal(appMemory(chat, status([])), null)
 })
