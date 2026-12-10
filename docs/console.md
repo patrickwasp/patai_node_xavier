@@ -17,13 +17,18 @@ Docker is down, only workload operations stop, and they report that.
 | `patai-link` | Its own account, off until linked | The cloud connection. No access to `patai-rootd` |
 
 **Go** for the daemons: no runtime to carry on a frozen Python 3.8, one static file, TLS in the standard
-library, and a much smaller tree than Node's on a process this close to root. **The UI** is the usual stack,
-TypeScript, Next.js and shadcn/ui, as a static export embedded in the binary. There's no Node on the unit
-and nothing loads from outside it, so it works offline. All of it ships in the image, so nothing installs
-at runtime. Its words are short and clinical: labels, states and a line where one is needed, and how things work
-stays in these docs. Lists of records (people, tokens, keys, jobs, installs, usage, requests, the audit log) are
-TanStack Table data tables: a filter, a menu of values for columns like role or state, sorting, pages, and a choice of
-columns that each browser keeps for itself. The Status page has a banner only when something needs attention. Each
+library, and a much smaller tree than Node's on a process this close to root. **The UI** (`console/web`) is
+TypeScript, SvelteKit with Svelte 5 and shadcn-svelte, built to static files with a Brotli and a gzip copy of each and
+embedded in the binary. There's no Node on the unit and nothing loads from outside it, so it works offline. All of it
+ships in the image, so nothing installs at runtime. Every page is one HTML file with that page's first data in it,
+made by the API's own handlers, so it paints whole with no request first; moving between pages keeps the bar and the
+console's list and swaps only the page, once its data is in. The helper's slow reads (rauc, the apps, the network,
+power, clock and data disk) are kept in memory: warmed at start, asked again every 5–30 s while someone has the console
+open, and forgotten by any change made through the helper, so no page waits on a script. `GET /api/events` tells open
+pages which of them changed and how jobs are going. Its words are short and clinical: labels, states and a line where
+one is needed, and how things work stays in these docs. Lists of records (people, tokens, keys, jobs, installs, usage,
+requests, the audit log) are data tables: a filter, a menu of values for columns like role or state, sorting, pages,
+and a choice of columns that each browser keeps for itself. The Status page has a banner only when something needs attention. Each
 card on it links to where its facts are managed, and its Load card reads CPU, GPU and memory every 3 s through `patai-rootd`'s `resources`, which needs root for nvmap's
 counts. Memory in use there leaves out nvmap's pool, as `apps.md` measures it.
 

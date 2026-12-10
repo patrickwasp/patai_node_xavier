@@ -16,7 +16,7 @@ optional client of the node's API.
 
 ```
 overlay/          the OS's own files, applied by docker/bin/build-rootfs
-console/          the node's console and API (Go, with a Next.js UI embedded), and the update channel's checker
+console/          the node's console and API (Go, with a SvelteKit UI embedded), and the update channel's checker
 bundle/hook       RAUC's hook: points a slot at its own root partition, keeps the node's machine-id
 apps/             what an owner turns on: each app's manifest, naming its APIs and the services behind them
 workloads/        the services: Compose recipes, each with the manifest pinning its image and models
