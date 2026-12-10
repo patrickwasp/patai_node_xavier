@@ -6,6 +6,7 @@
 	import {
 		chartOf,
 		groupBy,
+		peopleByApp,
 		modelItems,
 		PERIOD_WORDS,
 		plural,
@@ -40,14 +41,12 @@
 		const rows = list.data?.rows ?? []
 		const tab = view.shown.tab
 		if (tab === "app") {
+			const whom = peopleByApp(rows)
 			return groupBy(rows, (row) => row.app ?? "").map((g) => {
-				const whom = new Set(
-					rows.filter((row) => row.app === g.key && row.who?.kind === "person").map((row) => row.who?.ref),
-				)
 				return {
 					key: g.key,
 					name: g.first.app_title || g.key,
-					sub: plural(whom.size, "person", "people"),
+					sub: plural(whom.get(g.key) ?? 0, "person", "people"),
 					row: g.total,
 					href: `/usage/view/?app=${encodeURIComponent(g.key)}`,
 				}

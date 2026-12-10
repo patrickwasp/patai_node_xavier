@@ -2,7 +2,20 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 
 import type { UsageAnswer, UsageRow } from "./types.ts"
-import { chartOf, compact, DEFAULT_VIEW, dollars, groupBy, readView, splitBy, sum, totalsGrid, viewHref, whoOf } from "./usage.ts"
+import {
+	chartOf,
+	compact,
+	DEFAULT_VIEW,
+	dollars,
+	groupBy,
+	peopleByApp,
+	readView,
+	splitBy,
+	sum,
+	totalsGrid,
+	viewHref,
+	whoOf,
+} from "./usage.ts"
 
 const row = (fields: Partial<UsageRow>): UsageRow => ({
 	requests: 0,
@@ -93,4 +106,20 @@ test("the totals fill their row, whatever their number: no empty columns on a de
 	assert.deepEqual([0, 1].map(totalsGrid(2).cell), ["", "border-l"])
 	assert.deepEqual([0, 1, 2].map(totalsGrid(3).cell), ["", "border-l", "border-l"])
 	assert.equal(totalsGrid(4).cell(2), "border-t md:border-t-0 md:border-l")
+})
+
+test("each app's people are counted from its own rows, those with no app among them", () => {
+	const person = (ref: string) => ({ kind: "person", ref, id: ref, name: ref }) as UsageRow["who"]
+	const rows = [
+		row({ app: "chat", who: person("ada") }),
+		row({ app: "chat", who: person("ana") }),
+		row({ app: "chat", who: person("ada") }),
+		row({ app: "ai-api", who: { kind: "key", ref: "key:1", name: "laptop" } as UsageRow["who"] }),
+		row({ app: undefined, who: person("ben") }),
+		row({ app: undefined, who: person("kim") }),
+	]
+	const counts = peopleByApp(rows)
+	assert.equal(counts.get("chat"), 2)
+	assert.equal(counts.get("ai-api"), 0)
+	assert.equal(counts.get(""), 2)
 })

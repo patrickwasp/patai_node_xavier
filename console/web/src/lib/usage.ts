@@ -151,6 +151,17 @@ export function appItems(rows: UsageRow[], linked: boolean): Item[] {
 	}))
 }
 
+/** How many people used each app, by the same key appItems groups by: rows with no app make a group of their own. */
+export function peopleByApp(rows: UsageRow[]): Map<string, number> {
+	const people = new Map<string, Set<string>>()
+	for (const row of rows) {
+		const app = row.app ?? ""
+		if (!people.has(app)) people.set(app, new Set())
+		if (row.who?.kind === "person" && row.who.ref) people.get(app)!.add(row.who.ref)
+	}
+	return new Map([...people].map(([app, whom]) => [app, whom.size]))
+}
+
 export function whoItems(rows: UsageRow[], roles: Map<string, string>): Item[] {
 	return groupBy(rows, whoKey).map((g) => ({ key: g.key, ...whoOf(g.first.who!, roles), row: g.total, href: whoHref(g.first) }))
 }
