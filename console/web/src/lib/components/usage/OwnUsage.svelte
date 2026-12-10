@@ -4,7 +4,7 @@
 	import ErrorNote from "#lib/components/ErrorNote.svelte"
 	import { need, resource } from "#lib/state/cache.svelte.ts"
 	import type { UsageAnswer } from "#lib/types.ts"
-	import { appItems, chartOf, compact, dollars, modelItems, number, tokensOf } from "#lib/usage.ts"
+	import { appItems, chartOf, compact, dollars, modelItems, number, tokensOf, type Show } from "#lib/usage.ts"
 	import Empty from "./Empty.svelte"
 	import { all, ownPaths, type Span } from "./paths.ts"
 	import Section from "./Section.svelte"
@@ -14,6 +14,8 @@
 	import UsageList from "./UsageList.svelte"
 	import ZoneNote from "./ZoneNote.svelte"
 
+	/** The chart as bars or as a table, as it was chosen on this page. */
+	let show = $state<Show>("chart")
 	/** The period chosen, and the one whose numbers are on show. */
 	let span = $state<Span>("30")
 	let shown = $state<Span>("30")
@@ -64,7 +66,7 @@
 			{#if shown === "30" && chart?.data}
 				{@const data = chart.data}
 				{#key data.to}
-					<TokenChart data={chartOf(data, false, null)} monthly={false} show="chart" onshow={() => {}} />
+					<TokenChart data={chartOf(data, false, null)} monthly={false} {show} onshow={(next) => (show = next)} />
 				{/key}
 			{/if}
 			<Section title="Apps"><UsageList items={appItems(rows, false)} /></Section>
