@@ -1,6 +1,7 @@
 <!-- Account › Two-step sign-in: the authenticator, recovery codes and passkeys. Account has one row, Two-step sign-in,
      opening this page. Removing a passkey asks no password, as an SSH key's doesn't. -->
 <script lang="ts">
+	import { ask, closed, dismiss, failed, type Confirm } from "#lib/confirm.ts"
 	import CircleAlert from "@lucide/svelte/icons/circle-exclamation-point"
 	import CircleCheck from "@lucide/svelte/icons/circle-check"
 	import KeyRound from "@lucide/svelte/icons/key-round"
@@ -29,8 +30,7 @@
 	const status = resource<TwoStep>("/_patai/api/two-step")
 	let open = $state<Open>(null)
 	let codes = $state<{ title: string; codes: string[] } | null>(null)
-	let removing = $state<Passkey | null>(null)
-	let removeError = $state<string | null>(null)
+	let removing = $state<Confirm<Passkey>>(closed)
 	const reload = () => status.refresh()
 	const host = window.location.hostname
 
@@ -40,13 +40,15 @@
 	const usedWords = (at: string | null) => (at === null ? "never used" : isToday(at) ? "used today" : `used ${dayOf(at)}`)
 
 	async function remove() {
-		removeError = null
+		const key = removing.about
+		if (!key) return
+		removing = { ...removing, error: null }
 		try {
-			await api(`/_patai/api/passkeys/${removing?.id}`, { method: "DELETE" })
-			removing = null
+			await api(`/_patai/api/passkeys/${key.id}`, { method: "DELETE" })
+			removing = dismiss(removing)
 			await reload()
 		} catch (failure) {
-			removeError = plainError(failure)
+			removing = failed(removing, plainError(failure))
 		}
 	}
 </script>
@@ -95,7 +97,7 @@
 						size="icon-sm"
 						variant="ghost"
 						aria-label="Remove {key.device || 'passkey'}"
-						onclick={() => (removing = key)}
+						onclick={() => (removing = ask(key))}
 					>
 						<X aria-hidden="true" />
 					</Button>
@@ -196,18 +198,18 @@
 	</FormDialog>
 	<AlertDialog.Root
 		bind:open={
-			() => removing !== null,
+			() => removing.open,
 			(o) => {
-				if (!o) removing = null
+				if (!o) removing = dismiss(removing)
 			}
 		}
 	>
 		<AlertDialog.Content>
 			<AlertDialog.Header>
 				<AlertDialog.Title>Remove this passkey?</AlertDialog.Title>
-				<AlertDialog.Description>{removing?.device || "Passkey"}, at {removing?.name}.</AlertDialog.Description>
+				<AlertDialog.Description>{removing.about?.device || "Passkey"}, at {removing.about?.name}.</AlertDialog.Description>
 			</AlertDialog.Header>
-			<ErrorNote error={removeError} />
+			<ErrorNote error={removing.error} />
 			<AlertDialog.Footer>
 				<AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
 				<AlertDialog.Action variant="destructive" onclick={remove}>Remove</AlertDialog.Action>
