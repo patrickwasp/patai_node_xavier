@@ -28,9 +28,11 @@ const (
 	uploadStall = time.Minute
 )
 
+// readUpdates is for deciding something, so it asks the helper itself, never a kept answer: what that says can change
+// without the console hearing, with an update the node starts on its own timer, or an uploaded file that runs out.
 func (s *Server) readUpdates(w http.ResponseWriter, r *http.Request) (updates.Status, bool) {
 	var status updates.Status
-	output, ok := s.ask(w, r, rootd.Request{Verb: "update-status"})
+	output, ok := s.ask(w, r.WithContext(rootd.Fresh(r.Context())), rootd.Request{Verb: "update-status"})
 	if !ok {
 		return status, false
 	}

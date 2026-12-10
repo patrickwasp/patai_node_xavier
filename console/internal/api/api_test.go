@@ -929,6 +929,52 @@ func TestInstallingAFileTakesAPassword(t *testing.T) {
 	want(t, r.do("POST", "/api/v1/updates/upload/install", body, opts{cookie: cookie, idem: "c"}), 202)
 }
 
+// On a node the helper's answers are kept (rootd.Kept). A file just checked can still be installed at once, and an
+// update the node started on its own timer, which the console doesn't hear of, still holds off a restart at once.
+func TestKeptUpdatesDecideNothing(t *testing.T) {
+	r := newRig(t)
+	cookie, _ := r.claim()
+	r.s.UploadPath = filepath.Join(r.dir, "update.raucb")
+	// What the helper says now; respond runs under the fake's lock.
+	var uploaded, busy bool
+	r.rootd.respond = func(req rootd.Request) (string, bool) {
+		switch req.Verb {
+		case "update-upload-verify":
+			uploaded = true
+			return `{"version":"v9","size":5}`, true
+		case "update-status":
+			fields := ""
+			if uploaded {
+				fields += `,"upload":{"version":"v9","size":5}`
+			}
+			if busy {
+				fields += `,"busy":true`
+			}
+			return updateStatus(fields), true
+		}
+		return "", false
+	}
+	r.s.Rootd = &rootd.Kept{Inner: r.rootd}
+	want(t, r.do("GET", "/api/v1/updates", nil, opts{cookie: cookie}), 200)
+
+	r.rootd.mu.Lock()
+	busy = true
+	r.rootd.mu.Unlock()
+	want(t, r.do("POST", "/api/v1/reboot", nil, opts{cookie: cookie, idem: "a"}), 409)
+	r.rootd.mu.Lock()
+	busy = false
+	r.rootd.mu.Unlock()
+
+	want(t, r.do("GET", "/api/v1/updates", nil, opts{cookie: cookie}), 200)
+	want(t, r.upload(cookie, "bytes", 5), 200)
+	w := r.do("GET", "/api/v1/updates", nil, opts{cookie: cookie})
+	if !strings.Contains(w.Body.String(), `"upload":{"version":"v9"`) {
+		t.Fatalf("the page isn't offered the file: %s", w.Body.String())
+	}
+	body := map[string]string{"version": "v9", "current_password": password}
+	want(t, r.do("POST", "/api/v1/updates/upload/install", body, opts{cookie: cookie, idem: "b"}), 202)
+}
+
 func TestAnUpdateHoldsOffARestartAndAnUpload(t *testing.T) {
 	r := newRig(t)
 	cookie, _ := r.claim()
