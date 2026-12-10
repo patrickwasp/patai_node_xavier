@@ -24,8 +24,11 @@ func (s *Server) startJob(w http.ResponseWriter, r *http.Request, p *Principal, 
 		s.failStore(w, err)
 		return
 	}
-	if created && s.Jobs != nil {
-		s.Jobs.Wake()
+	if created {
+		s.jobQueued(j)
+		if s.Jobs != nil {
+			s.Jobs.Wake()
+		}
 	}
 	writeJSON(w, http.StatusAccepted, j)
 }

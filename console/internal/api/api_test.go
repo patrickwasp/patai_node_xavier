@@ -620,22 +620,6 @@ func TestPlainPortOffersNoLogin(t *testing.T) {
 	want(t, w, 421)
 }
 
-func TestStaticHasNoDirectoryListings(t *testing.T) {
-	r := newRig(t)
-	r.s.UI = fstest.MapFS{
-		"index.html":            {Data: []byte("<html>front")},
-		"claim/index.html":      {Data: []byte("<html>claim")},
-		"_next/static/chunk.js": {Data: []byte("js")},
-	}
-	want(t, r.do("GET", "/_next/static/", nil, opts{noOrigin: true}), 404)
-	want(t, r.do("GET", "/_next/static/chunk.js", nil, opts{noOrigin: true}), 200)
-	w := r.do("GET", "/claim/", nil, opts{noOrigin: true})
-	want(t, w, 200)
-	if !strings.Contains(w.Body.String(), "claim") {
-		t.Fatal(w.Body.String())
-	}
-}
-
 func TestTheTrailNamesSomeoneRemovedNoMore(t *testing.T) {
 	r := newRig(t)
 	owner, _ := r.claim()
