@@ -153,11 +153,11 @@ func TestKeepWarmsAtStart(t *testing.T) {
 
 func TestUnderWay(t *testing.T) {
 	for out, want := range map[string]bool{
-		`{"busy":true}`:                        true,
-		`{"busy":false,"fetch":null}`:          false,
+		`{"busy":true}`:                         true,
+		`{"busy":false,"fetch":null}`:           false,
 		`{"fetch":{"service":"chat","done":1}}`: true,
-		`{"fetch":null}`:                       false,
-		`not json`:                             false,
+		`{"fetch":null}`:                        false,
+		`not json`:                              false,
 	} {
 		if got := underWay(out); got != want {
 			t.Fatalf("%s: got %v", out, got)
