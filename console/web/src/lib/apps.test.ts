@@ -1,7 +1,18 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
-import { accountFor, appState, choicesOf, fetching, limitWords, partState, serviceTitle, shown } from "./apps.ts"
+import {
+	accountFor,
+	appState,
+	choicesOf,
+	fetching,
+	limitWords,
+	optionWords,
+	partState,
+	serviceTitle,
+	settingOptions,
+	shown,
+} from "./apps.ts"
 import type { App, WorkloadFetch, WorkloadSetting, WorkloadStack, WorkloadStatus } from "./types.ts"
 
 function stack(name: string, over: Partial<WorkloadStack> = {}): WorkloadStack {
@@ -91,4 +102,22 @@ test("a key's limits are in a line, or none", () => {
 		limitWords({ apis: [], max_concurrent: 2, max_body: 5_000_000, tokens_per_day: 0, images_per_day: 0 }),
 		"2 at once · requests to 5.0 MB",
 	)
+})
+
+test("a choice setting keeps the value it has, even over this model's limit, and says so", () => {
+	const context: WorkloadSetting = { name: "ctx", title: "Context", type: "choice", choices: [4096, 8192, 16384, 32768], unit: "tokens", default: null }
+	const values = (o: ReturnType<typeof settingOptions>) => o?.map((option) => option.value)
+	// Set within the limit: the choices up to it.
+	assert.deepEqual(values(settingOptions(context, 8192, 16384)), [4096, 8192, 16384])
+	// Set over it, after a smaller model was chosen: kept, in its place, marked.
+	const over = settingOptions(context, 32768, 16384)
+	assert.deepEqual(values(over), [4096, 8192, 16384, 32768])
+	assert.equal(optionWords(context, over![3]), "32,768 tokens (over this model's limit)")
+	assert.equal(optionWords(context, over![1]), "8,192 tokens")
+	// A value that isn't one of its choices, under the limit: kept too, unmarked.
+	assert.deepEqual(values(settingOptions(context, 6000, 16384)), [4096, 6000, 8192, 16384])
+	// Nothing set: the model's own first.
+	assert.deepEqual(values(settingOptions(context, null, 16384)), [null, 4096, 8192, 16384])
+	// Not a choice setting.
+	assert.equal(settingOptions({ ...context, type: "int", choices: undefined }, 5, 10), null)
 })

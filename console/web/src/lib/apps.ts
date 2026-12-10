@@ -138,6 +138,31 @@ export function choicesOf(setting: WorkloadSetting, limit?: number): (number | s
 	return setting.choices.filter((choice) => typeof choice !== "number" || limit === undefined || choice <= limit)
 }
 
+/** One option of a choice setting: its value, and whether it's more than this model takes. */
+export type SettingOption = { value: SettingValue; over: boolean }
+
+/**
+ * A choice setting's options for this model: its choices up to the model's limit, "Model's" when nothing is set, and
+ * the value it has now, kept in its place even when it's over the limit, so the list always shows what's set.
+ */
+export function settingOptions(setting: WorkloadSetting, value: SettingValue, limit?: number): SettingOption[] | null {
+	const choices = choicesOf(setting, limit)
+	if (!choices) return null
+	const options: SettingOption[] = choices.map((choice) => ({ value: choice, over: false }))
+	if (value === null) return [{ value: null, over: false }, ...options]
+	if (!options.some((option) => option.value === value)) {
+		const kept = { value, over: typeof value === "number" && limit !== undefined && value > limit }
+		const at = typeof value === "number" ? options.findIndex((o) => typeof o.value === "number" && o.value > value) : -1
+		options.splice(at < 0 ? options.length : at, 0, kept)
+	}
+	return options
+}
+
+/** A choice in a list: its value in words, and so if it's more than this model takes. */
+export function optionWords(setting: WorkloadSetting, option: SettingOption): string {
+	return option.over ? `${shown(setting, option.value)} (over this model's limit)` : shown(setting, option.value)
+}
+
 /** A request's size is set in MB, as the console shows every size. */
 export const MB = 1_000_000
 

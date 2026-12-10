@@ -3,7 +3,7 @@
 	import { Checkbox } from "#lib/components/ui/checkbox/index.ts"
 	import { Input } from "#lib/components/ui/input/index.ts"
 	import { Label } from "#lib/components/ui/label/index.ts"
-	import { choicesOf, shown } from "#lib/apps.ts"
+	import { optionWords, settingOptions } from "#lib/apps.ts"
 	import type { SettingValue, WorkloadSetting } from "#lib/types.ts"
 
 	let {
@@ -21,8 +21,8 @@
 	} = $props()
 
 	const id = $props.id()
-	const choices = $derived(choicesOf(setting, limit))
-	const options = $derived(choices && (value === null ? [null, ...choices] : choices))
+	// What's set stays in the list even over this model's limit, marked, so the list never shows another value.
+	const options = $derived(settingOptions(setting, value, limit))
 	const high = $derived(limit ?? setting.max)
 </script>
 
@@ -41,13 +41,13 @@
 			value={String(value)}
 			{disabled}
 			onchange={(event) => {
-				const picked = options.find((option) => String(option) === event.currentTarget.value)
-				onchange(picked === undefined ? null : picked)
+				const picked = options.find((option) => String(option.value) === event.currentTarget.value)
+				onchange(picked === undefined ? null : picked.value)
 			}}
 			class="h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 dark:bg-input/30"
 		>
-			{#each options as option (String(option))}
-				<option value={String(option)}>{shown(setting, option)}</option>
+			{#each options as option (String(option.value))}
+				<option value={String(option.value)}>{optionWords(setting, option)}</option>
 			{/each}
 		</select>
 	</div>
