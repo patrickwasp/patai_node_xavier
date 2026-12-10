@@ -150,3 +150,29 @@ func TestKeepWarmsAtStart(t *testing.T) {
 		}
 	}
 }
+
+func TestUnderWay(t *testing.T) {
+	for out, want := range map[string]bool{
+		`{"busy":true}`:                        true,
+		`{"busy":false,"fetch":null}`:          false,
+		`{"fetch":{"service":"chat","done":1}}`: true,
+		`{"fetch":null}`:                       false,
+		`not json`:                             false,
+	} {
+		if got := underWay(out); got != want {
+			t.Fatalf("%s: got %v", out, got)
+		}
+	}
+}
+
+func TestAgeOfAKeptAnswer(t *testing.T) {
+	k := &Kept{Inner: &counting{}}
+	if k.Age("clock-status") != 0 || k.Age("resources") != 0 {
+		t.Fatal("an answer not asked has an age")
+	}
+	k.Call(context.Background(), Request{Verb: "clock-status"})
+	time.Sleep(20 * time.Millisecond)
+	if age := k.Age("clock-status"); age < 20*time.Millisecond || age > time.Second {
+		t.Fatal(age)
+	}
+}

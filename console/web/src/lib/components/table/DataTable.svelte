@@ -69,13 +69,13 @@
 				if (c?.value && values.length > 0 && !values.includes(text(c.value(row)))) return false
 			}
 			if (!words) return true
-			return columns.some((c) => c.value && text(c.value(row)).toLowerCase().includes(words))
+			return columns.some((c) => c.value && c.searchable !== false && text(c.value(row)).toLowerCase().includes(words))
 		})
 	})
 	const sorted = $derived.by(() => {
 		const c = sorting && columns.find((item) => item.id === sorting!.id)
-		if (!c?.value) return filtered
-		const read = c.value
+		const read = c ? (c.sortBy ?? c.value) : undefined
+		if (!read) return filtered
 		const out = [...filtered].sort((a, b) => compare(read(a), read(b)))
 		return sorting!.desc ? out.reverse() : out
 	})
@@ -98,7 +98,7 @@
 		visibility = { ...visibility, [column]: on }
 		storeColumns(key, visibility)
 	}
-	const canSort = (c: Column<T>) => !c.actions && Boolean(c.value) && c.sortable !== false
+	const canSort = (c: Column<T>) => !c.actions && Boolean(c.sortBy ?? c.value) && c.sortable !== false
 </script>
 
 {#if data.length === 0}
@@ -195,11 +195,13 @@
 										on && "text-foreground",
 									)}
 								>
-									{c.header}
+									{#if c.headerCell}{@render c.headerCell()}{:else}{c.header}{/if}
 									{#if on === "asc"}<ArrowUp aria-hidden="true" class="size-3.5" />
 									{:else if on === "desc"}<ArrowDown aria-hidden="true" class="size-3.5" />
 									{:else}<ChevronsUpDown aria-hidden="true" class="size-3.5 opacity-40" />{/if}
 								</button>
+							{:else if c.headerCell}
+								{@render c.headerCell()}
 							{:else}
 								{c.header}
 							{/if}

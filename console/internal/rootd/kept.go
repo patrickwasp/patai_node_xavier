@@ -2,6 +2,7 @@ package rootd
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"sync"
@@ -52,6 +53,24 @@ var Watched = map[string]time.Duration{
 	"disk-status":     30 * time.Second,
 	"power-status":    30 * time.Second,
 	"clock-status":    30 * time.Second,
+}
+
+// hurry are reads whose answer can say something is under way, a download or an install: while one is, they're asked
+// every hurryEvery while someone's looking, so its progress moves.
+var hurry = []string{"update-status", "workload-status"}
+
+const hurryEvery = 2 * time.Second
+
+// underWay says an answer has something under way: patai-update running, or a download.
+func underWay(output string) bool {
+	var v struct {
+		Busy  bool            `json:"busy"`
+		Fetch json.RawMessage `json:"fetch"`
+	}
+	if json.Unmarshal([]byte(output), &v) != nil {
+		return false
+	}
+	return v.Busy || (len(v.Fetch) > 0 && string(v.Fetch) != "null")
 }
 
 // reads change nothing, so they don't make Kept forget.
@@ -133,6 +152,19 @@ func (k *Kept) changed(verb string) {
 	}
 }
 
+// Age is how old the kept answer to a read is: zero for one not kept, or not yet asked.
+func (k *Kept) Age(verb string) time.Duration {
+	k.init()
+	v, ok := k.answers[verb]
+	if !ok {
+		return 0
+	}
+	if snap := v.Peek(); snap != nil && snap.Err == nil {
+		return time.Since(snap.UpdatedAt)
+	}
+	return 0
+}
+
 // Forget is for a change made other than through the helper, and for tests.
 func (k *Kept) Forget() {
 	k.init()
@@ -158,6 +190,13 @@ func (k *Kept) Keep(ctx context.Context, watched func() bool) {
 	for every, kicks := range byRate {
 		go kept.Every(ctx, every, watched, kicks...)
 	}
+	go kept.Every(ctx, hurryEvery, watched, func() {
+		for _, verb := range hurry {
+			if snap := k.answers[verb].Peek(); snap != nil && snap.Err == nil && underWay(snap.Value.Output) {
+				k.answers[verb].Kick()
+			}
+		}
+	})
 	// With nobody looking, now and then, so the first page after a while shows nothing very old.
 	kept.Every(ctx, idleEvery, nil, all...)
 }

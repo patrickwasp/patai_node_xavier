@@ -6,14 +6,20 @@ export type Value = string | number | boolean | null | undefined
 
 export type Column<T> = {
 	id: string
-	/** Its header. A column of row actions has none to show: ActionsHeader. */
+	/** Its header, and its name in the Columns menu. */
 	header: string
+	/** How its header shows, such as with a tooltip, where it isn't just the words. */
+	headerCell?: Snippet
 	/** What it holds, for sorting, the filter and its facet. Without one, it can't sort. */
 	value?: (row: T) => Value
+	/** What it sorts by, where that isn't its value: a date shown in words, a trail by its order. */
+	sortBy?: (row: T) => Value
 	/** How a cell shows. Without one, the value as text. */
 	cell?: Snippet<[T]>
 	/** It sorts by its value: true by default when it has one. */
 	sortable?: boolean
+	/** The filter box looks in its value: true by default. False for dates, numbers and values only there to sort. */
+	searchable?: boolean
 	/** A number: right-aligned, in tabular figures. */
 	numeric?: boolean
 	/** Filtered from a menu of its values. label puts a value in words. */

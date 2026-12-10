@@ -334,3 +334,25 @@ func TestFillQuery(t *testing.T) {
 		}
 	}
 }
+
+type agedHelper struct {
+	fakeRootd
+	age time.Duration
+}
+
+func (a *agedHelper) Age(string) time.Duration { return a.age }
+
+func TestAKeptClockIsMovedOnToNow(t *testing.T) {
+	out := `{"now_ms":1000,"synced":true}`
+	if got := clockNow(out, &fakeRootd{}); got != out {
+		t.Fatal(got)
+	}
+	var moved struct {
+		Now    int64 `json:"now_ms"`
+		Synced bool  `json:"synced"`
+	}
+	json.Unmarshal([]byte(clockNow(out, &agedHelper{age: 1500 * time.Millisecond})), &moved)
+	if moved.Now != 2500 || !moved.Synced {
+		t.Fatalf("%+v", moved)
+	}
+}

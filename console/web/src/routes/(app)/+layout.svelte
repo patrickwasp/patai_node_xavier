@@ -23,7 +23,8 @@
 	})
 	$effect(() => events.start())
 
-	// A page change that takes over a second says so in the bar's free space, taking none of it.
+	// A page change that takes over a second says so in the bar's free space, taking none of it, as does losing the
+	// node's events for more than a few seconds: what's shown may be out of date until they're back.
 	let slow = $state(false)
 	$effect(() => {
 		if (!navigating.to) {
@@ -31,6 +32,15 @@
 			return
 		}
 		const timer = setTimeout(() => (slow = true), 1000)
+		return () => clearTimeout(timer)
+	})
+	let lost = $state(false)
+	$effect(() => {
+		if (events.state !== "reconnecting") {
+			lost = false
+			return
+		}
+		const timer = setTimeout(() => (lost = true), 5000)
 		return () => clearTimeout(timer)
 	})
 </script>
@@ -45,7 +55,7 @@
 						aria-live="polite"
 						class="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-sm whitespace-nowrap text-muted-foreground"
 					>
-						{slow ? "Loading" : ""}
+						{slow ? "Loading" : lost ? "Reconnecting" : ""}
 					</span>
 				</span>
 				<AccountMenu session={me.data} />

@@ -13,6 +13,8 @@ export class Resource<T> {
 	failure = $state<ApiError | null>(null)
 	/** When the last answer came, ms since the epoch; 0 before any. */
 	at = 0
+	/** When the node last answered this, with data or a refusal: how fresh what's shown is. */
+	checked = 0
 	private asking: Promise<void> | null = null
 
 	constructor(readonly path: string) {}
@@ -31,6 +33,7 @@ export class Resource<T> {
 				this.failure = failure instanceof ApiError ? failure : null
 				this.error = plainError(failure)
 			} finally {
+				this.checked = Date.now()
 				this.asking = null
 			}
 		})()
@@ -42,7 +45,7 @@ export class Resource<T> {
 		this.data = data
 		this.error = null
 		this.failure = null
-		this.at = Date.now()
+		this.at = this.checked = Date.now()
 	}
 
 	get loaded(): boolean {
@@ -62,12 +65,12 @@ function seed() {
 	const now = Date.now()
 	const identity = new Resource<unknown>("/api/identity")
 	identity.data = boot.identity
-	identity.at = now
+	identity.at = identity.checked = now
 	resources.set("/api/identity", identity)
 	for (const [path, data] of Object.entries(boot.data)) {
 		const r = new Resource<unknown>(path)
 		r.data = data
-		r.at = now
+		r.at = r.checked = now
 		resources.set(path, r)
 	}
 	for (const [path, failure] of Object.entries(boot.errors ?? {})) {
@@ -75,6 +78,8 @@ function seed() {
 		const r = new Resource<unknown>(path)
 		r.failure = new ApiError(failure.status, failure.code, failure.code)
 		r.error = plainError(r.failure)
+		// A refusal that came with the page is as fresh as an answer: it isn't asked again at once.
+		r.checked = now
 		resources.set(path, r)
 	}
 }
@@ -102,7 +107,7 @@ export async function need(...paths: string[]): Promise<void> {
 	for (const path of paths) {
 		const r = resource(path)
 		if (!r.loaded) waits.push(r.refresh())
-		else if (Date.now() - r.at > FRESH_MS) void r.refresh()
+		else if (Date.now() - r.checked > FRESH_MS) void r.refresh()
 	}
 	await Promise.all(waits)
 }

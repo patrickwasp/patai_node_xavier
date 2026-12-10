@@ -75,7 +75,11 @@ export async function api<T = void>(path: string, options: Options = {}): Promis
 	}
 	const failure = await response.json().catch(() => null)
 	const error = refusal(response.status, failure, Number(response.headers.get("Retry-After")) || 0)
-	if (error.code === "login" && !anonymous) return leaveForSignIn()
+	// While something holds the sign-in page off (a restart, a network change), the caller hears of it.
+	if (error.code === "login" && !anonymous) {
+		if (holding > 0) throw error
+		return leaveForSignIn()
+	}
 	// The node has gone into recovery since this page came: its page says so.
 	if (error.code === "recovery") window.location.reload()
 	throw error
@@ -87,11 +91,10 @@ export function refusal(status: number, failure: { code?: unknown; error?: unkno
 	return new ApiError(status, code, message, retryAfter)
 }
 
-/** Off to the sign-in page, unless something holds it (holdSignIn). The returned promise never settles: the page is
- * leaving, and nothing should show this as an error on the way out. */
+/** Off to the sign-in page, unless something holds it (holdSignIn), when it stays. The returned promise never settles:
+ * the page is leaving, or waiting for what held it, and nothing should show this as an error meanwhile. */
 export function leaveForSignIn<T>(): Promise<T> {
-	if (holding > 0) return Promise.reject(new ApiError(401, "login", "sign in first"))
-	window.location.assign(signInPage())
+	if (holding === 0) window.location.assign(signInPage())
 	return new Promise<T>(() => {})
 }
 
