@@ -1,0 +1,8 @@
+packages: []
+
+saveExact: true
+
+# runed (in bits-ui) declares SvelteKit 2 for its optional runed/kit helpers, which nothing here uses.
+peerDependencyRules:
+  allowedVersions:
+    runed>@sveltejs/kit: "3"
