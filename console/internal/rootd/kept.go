@@ -61,16 +61,29 @@ var hurry = []string{"update-status", "workload-status"}
 
 const hurryEvery = 2 * time.Second
 
-// underWay says an answer has something under way: patai-update running, or a download.
+// underWay says an answer has something under way: patai-update running, or a download still getting its image or
+// models (workloads.Fetch's steps). A download that's ready, failed or stopped stays in the answer, and isn't.
 func underWay(output string) bool {
 	var v struct {
-		Busy  bool            `json:"busy"`
-		Fetch json.RawMessage `json:"fetch"`
+		Busy  bool `json:"busy"`
+		Fetch *struct {
+			Step string `json:"step"`
+		} `json:"fetch"`
 	}
 	if json.Unmarshal([]byte(output), &v) != nil {
 		return false
 	}
-	return v.Busy || (len(v.Fetch) > 0 && string(v.Fetch) != "null")
+	if v.Busy {
+		return true
+	}
+	if v.Fetch == nil {
+		return false
+	}
+	switch v.Fetch.Step {
+	case "image", "model", "checking", "loading":
+		return true
+	}
+	return false
 }
 
 // reads change nothing, so they don't make Kept forget.
