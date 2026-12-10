@@ -7,14 +7,16 @@
 	import FormDialog from "#lib/components/FormDialog.svelte"
 	import Muted from "#lib/components/Muted.svelte"
 	import Panel from "#lib/components/Panel.svelte"
+	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.ts"
 	import { Button } from "#lib/components/ui/button/index.ts"
 	import { Checkbox } from "#lib/components/ui/checkbox/index.ts"
 	import { OUTSIDE } from "#lib/apps.ts"
+	import { ask, closed, dismiss, failed, type Confirm } from "#lib/confirm.ts"
 	import { api, plainError } from "#lib/state/api.ts"
 	import { resource } from "#lib/state/cache.svelte.ts"
 	import type { App } from "#lib/types.ts"
 	import ChooseModels from "./ChooseModels.svelte"
-	import { dataWords, KINDS, slug, type Outside, type Service } from "./outside.ts"
+	import { dataWords, KINDS, removeWords, slug, type Outside, type Service } from "./outside.ts"
 	import WhatItCanHave from "./WhatItCanHave.svelte"
 
 	let { apps }: { apps: App[] } = $props()
@@ -27,6 +29,21 @@
 	let choosing = $state<Service | null>(null)
 	let keying = $state<Service | null>(null)
 	let sharing = $state<Service | null>(null)
+	// Removing one asks first, in one plain dialog: its key goes with it.
+	let removing = $state<Confirm<Service>>(closed)
+	const removal = $derived(removing.about ? removeWords(removing.about) : null)
+
+	async function remove() {
+		const service = removing.about
+		if (!service) return
+		removing = { ...removing, error: null }
+		try {
+			res.set(await api<Outside>(`/api/v1/outside/services/${service.id}`, { method: "DELETE" }))
+			removing = dismiss(removing)
+		} catch (failure) {
+			removing = failed(removing, plainError(failure))
+		}
+	}
 
 	async function change(path: string, method: "PUT" | "DELETE", body?: unknown) {
 		error = null
@@ -67,6 +84,27 @@
 	])
 </script>
 
+<AlertDialog.Root
+	bind:open={
+		() => removing.open,
+		(o) => {
+			if (!o) removing = dismiss(removing)
+		}
+	}
+>
+	<AlertDialog.Content>
+		<AlertDialog.Header>
+			<AlertDialog.Title>{removal?.title}</AlertDialog.Title>
+			{#if removal?.text}<AlertDialog.Description>{removal.text}</AlertDialog.Description>{/if}
+		</AlertDialog.Header>
+		<ErrorNote error={removing.error} />
+		<AlertDialog.Footer>
+			<AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
+			<AlertDialog.Action variant="destructive" onclick={remove}>Remove</AlertDialog.Action>
+		</AlertDialog.Footer>
+	</AlertDialog.Content>
+</AlertDialog.Root>
+
 <Panel title="Models from services">
 	<Muted>Chat models of services such as OpenRouter. What an app sends them leaves the node.</Muted>
 	<ErrorNote error={error ?? res.error} />
@@ -86,9 +124,7 @@
 				<Button size="sm" variant="outline" onclick={() => (choosing = service)}>Choose models</Button>
 				<Button size="sm" variant="outline" onclick={() => (sharing = service)}>What it can have</Button>
 				<Button size="sm" variant="outline" onclick={() => (keying = service)}>Change key</Button>
-				<Button size="sm" variant="ghost" onclick={() => change(`/api/v1/outside/services/${service.id}`, "DELETE")}>
-					Remove
-				</Button>
+				<Button size="sm" variant="ghost" onclick={() => (removing = ask(service))}>Remove</Button>
 			</div>
 		</div>
 	{/each}

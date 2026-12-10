@@ -32,6 +32,12 @@ export type Data = "node" | string[]
 export type Service = { id: string; kind: string; title: string; base: string; has_key: boolean; models: Model[]; data: Data }
 export type Outside = { providers: Service[]; apps: string[] }
 
+/** What removing a service asks (Patrick's decision 3, 2026-12-07: one plain dialog naming what happens, no password,
+ * as a service can be added again): its name, and that its key goes, when it has one. */
+export function removeWords(service: Pick<Service, "title" | "has_key">): { title: string; text: string | null } {
+	return { title: `Remove ${service.title}?`, text: service.has_key ? "Its key goes with it." : null }
+}
+
 export const DATA_KINDS = [
 	{ value: "about", label: "About you", hint: "Their name and what they wrote about themselves" },
 	{ value: "memories", label: "Memories", hint: "What patai remembers about them" },
