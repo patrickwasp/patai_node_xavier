@@ -352,6 +352,7 @@
 						autocomplete="one-time-code"
 						autocapitalize="characters"
 						spellcheck={false}
+						class="font-mono"
 						required
 					/>
 					<Field
