@@ -73,7 +73,7 @@ func TestUsageGroupsByAppWhoModelAndDay(t *testing.T) {
 	}
 	// By month: both days are December's. And one model alone.
 	rows, _, _ = s.Usage(UsageQuery{From: d1, To: d2, By: []string{"month", "who"}, Model: "gemma"})
-	if len(rows) != 4 || rows[0].Month != "2026-12" || rows[0].Day != "" || rows[0].Who != min(adaWho, benWho) {
+	if len(rows) != 4 || rows[0].Month != "2026-12" || rows[0].Day != "" || rows[0].Who != adaWho { // most tokens first (ORDER BY SUM(tokens) DESC): ada's 385
 		t.Fatalf("by month %+v", rows)
 	}
 	if _, _, err := s.Usage(UsageQuery{From: d1, To: d2, By: []string{"content"}}); err != ErrBadQuery {
