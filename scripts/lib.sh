@@ -56,7 +56,7 @@ build_tailscale() {
 # The console for the unit. As with RAUC, this sends its own build context.
 console_image=patai/console:build
 build_console() {
-  tar -C "$repo" --exclude=console/ui --exclude=console/web/node_modules --exclude=console/web/.svelte-kit \
-    --exclude=console/web/build --exclude='console/internal/web/dist/*' -cf - docker/console.Dockerfile console workloads apps \
+  tar -C "$repo" --exclude=console/web/node_modules --exclude=console/web/.svelte-kit --exclude=console/web/build \
+    --exclude='console/internal/web/dist/*' -cf - docker/console.Dockerfile console workloads apps \
     | docker build -q -t "$console_image" -f docker/console.Dockerfile -
 }
