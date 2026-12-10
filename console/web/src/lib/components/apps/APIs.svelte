@@ -68,5 +68,5 @@
 			{/if}
 		</li>
 	{/each}
-	{#if job?.kind.startsWith("app-api-") && job.target.startsWith(`${app.name}/`)}<JobResult {job} />{/if}
 </ul>
+{#if job?.kind.startsWith("app-api-") && job.target.startsWith(`${app.name}/`)}<JobResult {job} />{/if}
