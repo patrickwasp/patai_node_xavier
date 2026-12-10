@@ -307,3 +307,17 @@ export function splitBy(split: Split): (row: UsageRow) => [string, string] {
 		? (row) => [row.app ?? "", row.app_title || row.app || ""]
 		: (row) => [whoKey(row), whoOf(row.who!).name]
 }
+
+/**
+ * The totals' grid for so many cells: one row of them on a desktop, with no empty columns, and two to a row on a phone
+ * when there are four. Each cell's borders go between cells only.
+ */
+export function totalsGrid(count: number): { grid: string; cell: (i: number) => string } {
+	if (count === 4) {
+		const cell = (i: number) =>
+			["", "border-l", "border-t md:border-t-0 md:border-l", "border-t border-l md:border-t-0"][i] ?? ""
+		return { grid: "grid-cols-2 md:grid-cols-4", cell }
+	}
+	const cols = ["grid-cols-1", "grid-cols-1", "grid-cols-2", "grid-cols-3"][count] ?? "grid-cols-3"
+	return { grid: cols, cell: (i: number) => (i > 0 ? "border-l" : "") }
+}

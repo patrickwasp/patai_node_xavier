@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 
 import type { UsageAnswer, UsageRow } from "./types.ts"
-import { chartOf, compact, DEFAULT_VIEW, dollars, groupBy, readView, splitBy, sum, viewHref, whoOf } from "./usage.ts"
+import { chartOf, compact, DEFAULT_VIEW, dollars, groupBy, readView, splitBy, sum, totalsGrid, viewHref, whoOf } from "./usage.ts"
 
 const row = (fields: Partial<UsageRow>): UsageRow => ({
 	requests: 0,
@@ -84,4 +84,13 @@ test("a chart has every day, the three biggest on their own and the rest as Othe
 	)
 	assert.deepEqual(chart.values[1], [100, 99, 98, 97 + 96])
 	assert.deepEqual(chart.values[0], [0, 0, 0, 0])
+})
+
+test("the totals fill their row, whatever their number: no empty columns on a desktop", () => {
+	assert.equal(totalsGrid(2).grid, "grid-cols-2")
+	assert.equal(totalsGrid(3).grid, "grid-cols-3")
+	assert.equal(totalsGrid(4).grid, "grid-cols-2 md:grid-cols-4")
+	assert.deepEqual([0, 1].map(totalsGrid(2).cell), ["", "border-l"])
+	assert.deepEqual([0, 1, 2].map(totalsGrid(3).cell), ["", "border-l", "border-l"])
+	assert.equal(totalsGrid(4).cell(2), "border-t md:border-t-0 md:border-l")
 })
