@@ -73,15 +73,22 @@ func TestAChangeForgetsWhatItCanAlter(t *testing.T) {
 	if resp, _ := k.Call(ctx, Request{Verb: "power-status"}); resp.Output != "2" {
 		t.Fatalf("after a change, power-status said %q, from before it", resp.Output)
 	}
-	mu.Lock()
-	n := 0
-	for _, v := range changed {
-		if v == "power-status" {
-			n++
+	// Changed hears of an answer just after it's handed out, so give it a moment.
+	heard := func() int {
+		mu.Lock()
+		defer mu.Unlock()
+		n := 0
+		for _, v := range changed {
+			if v == "power-status" {
+				n++
+			}
 		}
+		return n
 	}
-	mu.Unlock()
-	if n < 2 {
+	for deadline := time.Now().Add(time.Second); heard() < 2 && time.Now().Before(deadline); {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if n := heard(); n < 2 {
 		t.Fatalf("Changed heard power-status %d times, want each new answer", n)
 	}
 	// A read with a target is the helper's to answer, and isn't kept.
@@ -153,11 +160,18 @@ func TestKeepWarmsAtStart(t *testing.T) {
 
 func TestUnderWay(t *testing.T) {
 	for out, want := range map[string]bool{
-		`{"busy":true}`:                         true,
-		`{"busy":false,"fetch":null}`:           false,
-		`{"fetch":{"service":"chat","done":1}}`: true,
-		`{"fetch":null}`:                        false,
-		`not json`:                              false,
+		`{"busy":true}`:                                true,
+		`{"busy":false,"fetch":null}`:                  false,
+		`{"fetch":{"stack":"chat","step":"model"}}`:    true,
+		`{"fetch":{"stack":"chat","step":"image"}}`:    true,
+		`{"fetch":{"stack":"chat","step":"checking"}}`: true,
+		`{"fetch":{"stack":"chat","step":"loading"}}`:  true,
+		// A download that has finished stays in the answer, and isn't under way.
+		`{"fetch":{"stack":"chat","step":"ready"}}`:   false,
+		`{"fetch":{"stack":"chat","step":"failed"}}`:  false,
+		`{"fetch":{"stack":"chat","step":"stopped"}}`: false,
+		`{"fetch":null}`: false,
+		`not json`:       false,
 	} {
 		if got := underWay(out); got != want {
 			t.Fatalf("%s: got %v", out, got)
