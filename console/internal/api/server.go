@@ -144,9 +144,10 @@ type Server struct {
 
 	// The pages' (ui.go, events.go): index.html read once, whether anyone's looking, and the routes, which a page's
 	// first GETs are asked of.
-	ui    uiState
-	watch events.Watch
-	mux   *http.ServeMux
+	ui      uiState
+	watch   events.Watch
+	streams streams
+	mux     *http.ServeMux
 }
 
 // watchedFor is how long after a request the console counts as open, keeping the slow reads fresh.

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strconv"
+	"sync"
 	"time"
 
 	"patai/console/internal/events"
@@ -99,13 +101,87 @@ func topicsFor(p *Principal) func(string) bool {
 	return func(topic string) bool { return memberTopics[topic] }
 }
 
-// followEvents is GET /api/events. It ends when the browser goes, or when the session it came with has ended.
+// streams are the open event streams, by whom they're for: a person, or a token. A change to who that is, a role
+// changed or a token deleted, closes theirs at once; a session that ends closes its own through signins.hold.
+type streams struct {
+	mu   sync.Mutex
+	next uint64
+	open map[string]map[uint64]context.CancelFunc
+}
+
+// add is a stream for these, until the returned func is called; its context ends when closeFor names one of them.
+func (st *streams) add(ctx context.Context, keys ...string) (context.Context, func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	st.mu.Lock()
+	if st.open == nil {
+		st.open = map[string]map[uint64]context.CancelFunc{}
+	}
+	st.next++
+	id := st.next
+	for _, key := range keys {
+		if st.open[key] == nil {
+			st.open[key] = map[uint64]context.CancelFunc{}
+		}
+		st.open[key][id] = cancel
+	}
+	st.mu.Unlock()
+	return ctx, func() {
+		st.mu.Lock()
+		for _, key := range keys {
+			delete(st.open[key], id)
+			if len(st.open[key]) == 0 {
+				delete(st.open, key)
+			}
+		}
+		st.mu.Unlock()
+		cancel()
+	}
+}
+
+// closeFor ends every stream for key at once.
+func (st *streams) closeFor(key string) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	for _, cancel := range st.open[key] {
+		cancel()
+	}
+}
+
+func personStreams(uid string) string { return "person:" + uid }
+func tokenStreams(id int64) string    { return "token:" + strconv.FormatInt(id, 10) }
+
+// sameCaller says whether a request's caller is still who its stream was opened for: the same session or token, with
+// the same role, and nothing to do first that the API would stop them for (a password to choose, two-step sign-in to
+// set up). A role changed, a session ended or revoked, a token deleted or run out: not the same.
+func (s *Server) sameCaller(r *http.Request, p *Principal) bool {
+	now := s.principal(r)
+	return now != nil && now.Kind == p.Kind && now.Session == p.Session && now.TokenID == p.TokenID && now.Role == p.Role &&
+		!now.MustChange && !now.TwoStepSetup
+}
+
+// followEvents is GET /api/events. It ends when the browser goes; when the session it came with ends, is revoked or
+// signs out, or its person's role changes, at once (signins.hold, streams); and when a check before each event or
+// heartbeat finds the caller isn't who the stream was opened for. A signed-out stream hears so first; one whose role
+// changed is just closed, and the page opens another with the topics its role has now.
 func (s *Server) followEvents(w http.ResponseWriter, r *http.Request, p *Principal) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
 		fail(w, http.StatusInternalServerError, "internal", "events can't be sent here")
 		return
 	}
+	ctx := r.Context()
+	var keys []string
+	if p.Kind == "session" {
+		var release func()
+		ctx, release = s.signins.hold(ctx, p.Session, "events")
+		defer release()
+		keys = append(keys, personStreams(p.UID))
+	} else {
+		keys = append(keys, tokenStreams(p.TokenID))
+	}
+	ctx, closed := s.streams.add(ctx, keys...)
+	defer closed()
+
 	wants := topicsFor(p)
 	ch, stop := s.broker().Follow(wants)
 	defer stop()
@@ -121,27 +197,38 @@ func (s *Server) followEvents(w http.ResponseWriter, r *http.Request, p *Princip
 	fmt.Fprintf(w, "retry: 3000\nevent: hello\ndata: %s\n\n", hello)
 	flusher.Flush()
 
+	// end tells a signed-out page so, once, and stops; one whose role changed is just closed.
+	end := func() {
+		if r.Context().Err() != nil {
+			return
+		}
+		if now := s.principal(r); now == nil || now.Session != p.Session || now.TokenID != p.TokenID {
+			fmt.Fprint(w, "event: session\ndata: {\"signed_out\":true}\n\n")
+			flusher.Flush()
+		}
+	}
 	beat := time.NewTicker(heartbeat)
 	defer beat.Stop()
 	for {
 		select {
-		case <-r.Context().Done():
+		case <-ctx.Done():
+			end()
 			return
 		case e, open := <-ch:
 			if !open {
 				// Dropped for falling behind: the page reconnects and asks again.
 				return
 			}
+			if !s.sameCaller(r, p) {
+				end()
+				return
+			}
 			fmt.Fprintf(w, "event: %s\ndata: %s\n\n", e.Topic, e.Data)
 			flusher.Flush()
 		case <-beat.C:
-			// A session that has ended since hears so once, and the stream stops.
-			if p.Kind == "session" {
-				if now := s.principal(r); now == nil || now.Session != p.Session {
-					fmt.Fprint(w, "event: session\ndata: {\"signed_out\":true}\n\n")
-					flusher.Flush()
-					return
-				}
+			if !s.sameCaller(r, p) {
+				end()
+				return
 			}
 			fmt.Fprint(w, ": ping\n\n")
 			flusher.Flush()

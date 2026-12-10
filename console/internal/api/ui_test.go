@@ -13,6 +13,8 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"patai/console/internal/store"
 )
 
 // builtUI is a build as console/web's would be: a page with its boot script and the mark for its data, an asset in its
@@ -359,5 +361,165 @@ func TestAKeptClockIsMovedOnToNow(t *testing.T) {
 	json.Unmarshal([]byte(clockNow(out, &agedHelper{age: 1500 * time.Millisecond})), &moved)
 	if moved.Now != 2500 || !moved.Synced {
 		t.Fatalf("%+v", moved)
+	}
+}
+
+// followAs opens /api/events with a cookie or a bearer token, and gives each event's topic as it comes; the channel
+// closes when the stream ends.
+func followAs(t *testing.T, srv *httptest.Server, cookie, bearer string) (<-chan string, context.CancelFunc) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	req, _ := http.NewRequestWithContext(ctx, "GET", srv.URL+"/api/events", nil)
+	if cookie != "" {
+		req.AddCookie(&http.Cookie{Name: sessionCookie, Value: cookie})
+	}
+	if bearer != "" {
+		req.Header.Set("Authorization", "Bearer "+bearer)
+	}
+	resp, err := srv.Client().Do(req)
+	if err != nil || resp.StatusCode != 200 {
+		t.Fatalf("%v %v", err, resp)
+	}
+	topics := make(chan string, 16)
+	go func() {
+		defer resp.Body.Close()
+		defer close(topics)
+		lines := bufio.NewScanner(resp.Body)
+		for lines.Scan() {
+			if topic, ok := strings.CutPrefix(lines.Text(), "event: "); ok {
+				topics <- topic
+			}
+		}
+	}()
+	if got := nextTopic(t, topics); got != "hello" {
+		t.Fatalf("no hello: %s", got)
+	}
+	return topics, cancel
+}
+
+// endsSoon says how a stream ended, well before its next heartbeat: with a "session" event, or just closed.
+func endsSoon(t *testing.T, topics <-chan string) (signedOut bool) {
+	t.Helper()
+	deadline := time.After(2 * time.Second)
+	for {
+		select {
+		case topic, open := <-topics:
+			if !open {
+				return signedOut
+			}
+			if topic == "session" {
+				signedOut = true
+			}
+		case <-deadline:
+			t.Fatal("the stream is still open")
+		}
+	}
+}
+
+func TestARoleChangeClosesAStreamAtOnce(t *testing.T) {
+	r := newRig(t)
+	ada, _ := r.claim()
+	ben := r.user(ada, "ben", "owner")
+	srv := httptest.NewServer(r.s.Handler())
+	defer srv.Close()
+
+	topics, stop := followAs(t, srv, ben, "")
+	defer stop()
+	person, _ := r.s.Store.PersonByUsername("ben")
+	want(t, r.do("PATCH", "/api/v1/people/"+person.UID, map[string]any{"role": "member", "current_password": password},
+		opts{cookie: ada}), 200)
+	// Closed at once, not at the next heartbeat; still signed in, so not told to sign in.
+	if endsSoon(t, topics) {
+		t.Fatal("a role change said the session ended")
+	}
+	// Opened again, it has a member's topics: no jobs, no network.
+	topics, stop2 := followAs(t, srv, ben, "")
+	defer stop2()
+	r.s.JobChanged(1)
+	r.s.RootdChanged("network-status")
+	r.s.RootdChanged("apps-shown")
+	if got := nextTopic(t, topics); got != "apps" {
+		t.Fatalf("a member heard %s", got)
+	}
+}
+
+func TestSigningOutElsewhereEndsAStreamAtOnce(t *testing.T) {
+	r := newRig(t)
+	ada, _ := r.claim()
+	srv := httptest.NewServer(r.s.Handler())
+	defer srv.Close()
+
+	topics, stop := followAs(t, srv, ada, "")
+	defer stop()
+	other := r.signIn("ada")
+	want(t, r.do("DELETE", "/_patai/api/devices", nil, opts{cookie: other}), 204)
+	if !endsSoon(t, topics) {
+		t.Fatal("a signed-out stream wasn't told so")
+	}
+}
+
+func TestRevokingEndsAStreamAtOnce(t *testing.T) {
+	r := newRig(t)
+	ada, _ := r.claim()
+	ana := r.user(ada, "ana", "member")
+	srv := httptest.NewServer(r.s.Handler())
+	defer srv.Close()
+
+	// An owner signs a person out of every device.
+	topics, stop := followAs(t, srv, ana, "")
+	defer stop()
+	person, _ := r.s.Store.PersonByUsername("ana")
+	want(t, r.do("DELETE", "/api/v1/people/"+person.UID+"/devices", nil, opts{cookie: ada}), 204)
+	if !endsSoon(t, topics) {
+		t.Fatal("a revoked session's stream wasn't told it ended")
+	}
+
+	// A token deleted.
+	secret := r.token(ada, "watcher", "viewer")
+	topics, stop2 := followAs(t, srv, "", secret)
+	defer stop2()
+	tokens := r.do("GET", "/api/v1/tokens", nil, opts{cookie: ada})
+	var list []struct {
+		ID   int64
+		Name string
+	}
+	json.Unmarshal(tokens.Body.Bytes(), &list)
+	var id int64
+	for _, tk := range list {
+		if tk.Name == "watcher" {
+			id = tk.ID
+		}
+	}
+	want(t, r.do("DELETE", "/api/v1/tokens/"+itoa(id), map[string]string{"current_password": password}, opts{cookie: ada}), 204)
+	if !endsSoon(t, topics) {
+		t.Fatal("a deleted token's stream wasn't told it ended")
+	}
+}
+
+func TestEachEventChecksTheCallerFirst(t *testing.T) {
+	r := newRig(t)
+	ada, _ := r.claim()
+	ben := r.user(ada, "ben", "owner")
+	srv := httptest.NewServer(r.s.Handler())
+	defer srv.Close()
+
+	topics, stop := followAs(t, srv, ben, "")
+	defer stop()
+	// The role changes behind the stream's back, with nothing to close it: the next event isn't sent.
+	person, _ := r.s.Store.PersonByUsername("ben")
+	if _, err := r.s.Store.SetRole(person.UID, "member", store.Audit{Action: "person-role", Result: "ok"}); err != nil {
+		t.Fatal(err)
+	}
+	r.s.RootdChanged("network-status")
+	select {
+	case topic := <-topics:
+		if topic == "network" {
+			t.Fatal("an owner's event went to a member")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the stream is still open")
+	}
+	if endsSoon(t, topics) {
+		t.Fatal("told to sign in")
 	}
 }
