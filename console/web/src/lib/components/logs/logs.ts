@@ -20,19 +20,8 @@ export async function needFresh(path: string): Promise<void> {
 	if (!r.loaded || Date.now() - r.checked > 2_000) await r.refresh()
 }
 
-export const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" })
-const dayFormat = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" })
-
-export function bootLabel(boot: LogBoot): string {
-	if (boot.index === 0) return "This start"
-	const from = boot.first ? new Date(boot.first) : null
-	const to = boot.last ? new Date(boot.last) : null
-	const span =
-		from && to && !Number.isNaN(from.getTime())
-			? ` · ${dayFormat.format(from)} ${timeFormat.format(from)} to ${timeFormat.format(to)}`
-			: ""
-	return `${boot.index === -1 ? "The start before" : `${-boot.index} starts ago`}${span}`
-}
+// A start's label and a line's time are lib/boots.ts's, which node --test can load.
+export { bootLabel, timeFormat } from "#lib/boots.ts"
 
 /** What a look is, besides its log and how many lines. */
 export type Look = { important: boolean; output: boolean; stack: string | null; boot: string }
