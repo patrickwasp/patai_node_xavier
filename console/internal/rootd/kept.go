@@ -86,16 +86,46 @@ func underWay(output string) bool {
 	return false
 }
 
-// reads change nothing, so they don't make Kept forget.
-var reads = map[string]bool{"ping": true, "resources": true, "logs": true, "workload-logs": true, "person-list": true,
-	"backup-disk-files": true, "backup-disk-read": true, "update-upload-verify": true}
+// What each verb the helper answers does to the kept reads. Each one is in keptFor, reads, changes or staleBy, and
+// TestEveryVerbIsClassified fails on a verb that isn't, so a new one is thought about here. One that's missing anyway
+// forgets everything.
 
-// partly are changes known to touch only some reads. person-sweep runs on a timer and only removes people's computers,
-// so it marks what it touches stale, to ask again, rather than forgetting it.
-var partly = map[string][]string{
+// reads change nothing a kept read says, so they don't make Kept forget. A kept read with a target is one too.
+var reads = map[string]bool{"ping": true, "resources": true, "logs": true, "workload-logs": true, "person-list": true,
+	"backup-disk-files": true, "backup-disk-read": true}
+
+// everything is what most changes can alter: every kept read.
+var everything []string
+
+// changes are what each change can alter: the kept reads named, or every one.
+var changes = map[string][]string{
+	// A person's computers, which only workload-status and apps-shown show.
 	"person-start": {"workload-status", "apps-shown"},
 	"person-stop":  {"workload-status", "apps-shown"},
+	// Checking an uploaded file puts it in place, as the release waiting to be installed; discarding takes it away.
+	"update-upload-verify":  {"update-status"},
+	"update-upload-discard": {"update-status"},
+
+	"reboot": everything, "shutdown": everything, "rename": everything, "factory-reset": everything,
+	"clock-set": everything, "power-mode": everything,
+	"workload-start": everything, "workload-stop": everything, "workload-fetch": everything,
+	"workload-fetch-cancel": everything, "app-api-on": everything, "app-api-off": everything,
+	"person-delete": everything, "service-settings": everything, "service-secret": everything,
+	"model-use": everything, "model-fetch": everything, "model-remove": everything, "model-add-url": everything,
+	"model-upload-open": everything, "model-upload-take": everything, "model-upload-discard": everything,
+	"update-check": everything, "update-install": everything, "update-upload": everything, "update-settings": everything,
+	"disk-keep": everything, "disk-erase": everything,
+	"tailscale-on": everything, "tailscale-off": everything, "tailscale-sync": everything,
+	"ssh-key-add": everything, "ssh-key-remove": everything,
+	"network-try": everything, "network-keep": everything, "network-undo": everything,
+	"backup-open": everything, "backup-finish": everything, "backup-disk-format": everything,
+	"backup-disk-write": everything, "backup-disk-commit": everything, "backup-disk-abort": everything,
+	"backup-disk-delete": everything, "restore-open": everything, "restore-check-open": everything,
+	"restore-finish": everything, "restore-apply": everything, "restore-discard": everything,
 }
+
+// staleBy are changes that make what they touch stale, to ask again, rather than forgotten. person-sweep runs on a
+// timer and only removes people's computers, so a page shouldn't wait on it.
 var staleBy = map[string][]string{"person-sweep": {"workload-status", "apps-shown"}}
 
 func (k *Kept) init() {
@@ -122,7 +152,8 @@ var errNoPipes = errors.New("the helper here can't hand over a file")
 
 type freshKey struct{}
 
-// Fresh asks the helper itself, not a kept answer: for something that watches a change happen, like an install.
+// Fresh asks the helper itself, not a kept answer: for something that watches a change happen, like an install, or
+// decides something on what it hears.
 func Fresh(ctx context.Context) context.Context { return context.WithValue(ctx, freshKey{}, true) }
 
 func (k *Kept) Call(ctx context.Context, req Request) (Response, error) {
@@ -140,7 +171,7 @@ func (k *Kept) Call(ctx context.Context, req Request) (Response, error) {
 
 // changed forgets what a change can alter and asks for it again.
 func (k *Kept) changed(verb string) {
-	if reads[verb] {
+	if _, kept := keptFor[verb]; kept || reads[verb] {
 		return
 	}
 	if verbs, ok := staleBy[verb]; ok {
@@ -150,8 +181,8 @@ func (k *Kept) changed(verb string) {
 		}
 		return
 	}
-	verbs, ok := partly[verb]
-	if !ok {
+	verbs := changes[verb]
+	if len(verbs) == 0 {
 		verbs = make([]string, 0, len(k.answers))
 		for v := range k.answers {
 			verbs = append(verbs, v)

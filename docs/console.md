@@ -164,8 +164,10 @@ were, which hid each page until its slowest request was in and ran a script per 
   and apps) or 30 s (disk, power, clock) while someone has the console open (a request in the last 2 minutes, or an
   event stream), every 5 minutes otherwise, and every 2 s while an install or a download is under way. One ask is shared
   by everyone asking. Any change made through the helper forgets what it can alter and asks again, and an answer asked
-  for before the change is thrown away. An install's watcher asks the helper itself, and a kept clock answer's time is
-  moved on by how long it was kept.
+  for before the change is thrown away. Each verb the helper answers is classed in `kept.go` as a read or by what it
+  can alter, and a test fails on one that isn't. What decides something asks the helper itself: an install's watcher,
+  and the check that no update is running before a change one holds off, since an update the node starts on its own
+  timer changes that unheard. A kept clock answer's time is moved on by how long it was kept.
 - **Events** (`GET /api/events`, `internal/events`). Server-sent events that tell open pages which answers are new
   (`updates`, `apps`, `network`, `power`, `clock`, `disk`, `status`, `backup-disks`, `ssh-keys`, `logs`, as `{"v":n}`),
   and each job's state as it changes, so pages ask again only for what changed and don't poll. A member hears only
