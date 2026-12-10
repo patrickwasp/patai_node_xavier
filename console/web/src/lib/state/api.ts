@@ -9,14 +9,16 @@ export function signInPage(next = window.location.pathname + window.location.sea
 }
 
 export class ApiError extends Error {
-	constructor(
-		readonly status: number,
-		readonly code: string,
-		message: string,
-		/** Seconds the node said to wait, from Retry-After. */
-		readonly retryAfter = 0,
-	) {
+	readonly status: number
+	readonly code: string
+	/** Seconds the node said to wait, from Retry-After. */
+	readonly retryAfter: number
+
+	constructor(status: number, code: string, message: string, retryAfter = 0) {
 		super(message)
+		this.status = status
+		this.code = code
+		this.retryAfter = retryAfter
 	}
 }
 
