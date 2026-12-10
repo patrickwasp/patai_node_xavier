@@ -53,8 +53,9 @@ type uiState struct {
 
 // uiRoutes is routes.json: GETs every signed-in page shows first, those only an owner's do (the bar's count and the
 // network banner), and each page's own, by its path with a trailing slash. A {name} in a GET is the page's query
-// parameter of that name.
+// parameter of that name. Fonts are those every page uses at once, which go with the page.
 type uiRoutes struct {
+	Fonts  []string            `json:"fonts"`
 	All    []string            `json:"all"`
 	Owner  []string            `json:"owner"`
 	Pages  map[string][]string `json:"pages"`
@@ -71,11 +72,21 @@ func (s *Server) loadUI() *uiState {
 			log.Printf("ui: %v", err)
 			return
 		}
-		// Fonts are asked for before the CSS that names them is in, so text never changes face after it's drawn.
+		if data, err := fs.ReadFile(s.UI, routesFile); err == nil {
+			if err := json.Unmarshal(data, &u.routes); err != nil {
+				log.Printf("ui: %s: %v", routesFile, err)
+			}
+		}
+		// The fonts every page uses at once are asked for before the CSS that names them is in, so text never changes
+		// face after it's drawn. Only those the build names, and that it has.
 		var preload strings.Builder
-		if fonts, err := fs.Glob(s.UI, appDir+"immutable/assets/*.woff2"); err == nil {
-			for _, font := range fonts {
-				preload.WriteString(`<link rel="preload" href="/` + font + `" as="font" type="font/woff2" crossorigin>`)
+		for _, font := range u.routes.Fonts {
+			name := strings.TrimPrefix(font, "/")
+			if !strings.HasPrefix(name, appDir) || !strings.HasSuffix(name, ".woff2") {
+				continue
+			}
+			if _, err := fs.Stat(s.UI, name); err == nil {
+				preload.WriteString(`<link rel="preload" href="/` + name + `" as="font" type="font/woff2" crossorigin>`)
 			}
 		}
 		head, tail, found := bytes.Cut(index, []byte(bootstrapMark))
@@ -93,11 +104,6 @@ func (s *Server) loadUI() *uiState {
 			hashes.WriteString(" 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'")
 		}
 		u.csp = strings.Replace(pageCSP, "%s", hashes.String(), 1)
-		if data, err := fs.ReadFile(s.UI, routesFile); err == nil {
-			if err := json.Unmarshal(data, &u.routes); err != nil {
-				log.Printf("ui: %s: %v", routesFile, err)
-			}
-		}
 	})
 	return u
 }

@@ -33,6 +33,7 @@ func builtUI(routes string) fstest.MapFS {
 }
 
 const testRoutes = `{
+	"fonts": ["/_patai/app/immutable/assets/Geist-x1.woff2", "/_patai/app/immutable/assets/Gone-x3.woff2", "/elsewhere.woff2"],
 	"all": ["/api/v1/session"],
 	"owner": ["/api/v1/capabilities"],
 	"pages": {"/status/": ["/api/v1/status"], "/people/": ["/api/v1/people"], "/apps/app/": ["/api/v1/jobs/{id}"]},
@@ -150,8 +151,9 @@ func TestPagesComeWithTheirFirstData(t *testing.T) {
 	if h.Get("Cache-Control") != "no-store" || h.Get("X-Frame-Options") != "DENY" || h.Get("Content-Type") != "text/html; charset=utf-8" {
 		t.Fatal(h)
 	}
-	// The fonts are asked for with the page.
-	if !strings.Contains(body, `<head><link rel="preload" href="/_patai/app/immutable/assets/Geist-x1.woff2" as="font" type="font/woff2" crossorigin>`) {
+	// The fonts routes.json names are asked for with the page, if the build has them; no other.
+	if !strings.Contains(body, `<head><link rel="preload" href="/_patai/app/immutable/assets/Geist-x1.woff2" as="font" type="font/woff2" crossorigin><meta`) ||
+		strings.Count(body, `rel="preload"`) != 1 {
 		t.Fatal(body)
 	}
 	// Gzipped for a browser that takes it.
