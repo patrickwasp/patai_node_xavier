@@ -19,7 +19,9 @@ func (s *Server) getClock(w http.ResponseWriter, r *http.Request, p *Principal) 
 }
 
 // aged is a helper that keeps its answers (rootd.Kept) and says how old one is.
-type aged interface{ Age(verb string) time.Duration }
+type aged interface {
+	Age(verb string) time.Duration
+}
 
 // clockNow is a kept clock-status answer with its time moved on by how long it was kept, so the node's time is now's.
 func clockNow(output string, helper rootd.Caller) string {
