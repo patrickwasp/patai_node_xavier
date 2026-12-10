@@ -110,7 +110,7 @@
 		</Notice>
 		<Card.Root>
 			<Card.Content>
-				<CodeList {codes} name={name ?? ""} />
+				<CodeList {codes} />
 			</Card.Content>
 		</Card.Root>
 		<SavedThem ondone={saved} />

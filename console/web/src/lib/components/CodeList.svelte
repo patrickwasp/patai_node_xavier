@@ -1,23 +1,16 @@
-<!-- Recovery codes, which the node shows once: one to a line so none breaks in the middle, and ways to keep them. -->
+<!-- Recovery codes, which the node shows once: one to a line so none breaks in the middle, and ways to keep them. The
+     file is named for the node, whatever address the page was reached at. -->
 <script lang="ts">
 	import Download from "@lucide/svelte/icons/download"
 	import { Button } from "#lib/components/ui/button/index.ts"
 	import { downloadText } from "#lib/browser.ts"
+	import { codesFile, codesFileName } from "#lib/codes.ts"
+	import { identity } from "#lib/state/node.svelte.ts"
 	import CopyButton from "./CopyButton.svelte"
 
-	let { codes, name }: { codes: string[]; name: string } = $props()
+	let { codes }: { codes: string[] } = $props()
+	const node = $derived(identity().data?.name)
 	const plain = $derived(codes.join("\n"))
-	const file = $derived(
-		[
-			`Recovery codes for ${name}`,
-			"",
-			"Each code works once, in place of your password or a two-step code.",
-			"Keep them somewhere safe. The node can't show them again.",
-			"",
-			plain,
-			"",
-		].join("\n"),
-	)
 </script>
 
 <div class="grid gap-4">
@@ -26,7 +19,7 @@
 	</ol>
 	<div class="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] gap-2">
 		<CopyButton text={plain} label="Copy codes" />
-		<Button type="button" variant="outline" onclick={() => downloadText(`${name}-recovery-codes.txt`, file)}>
+		<Button type="button" variant="outline" onclick={() => downloadText(codesFileName(node), codesFile(node, codes))}>
 			<Download aria-hidden="true" />
 			Download as a file
 		</Button>

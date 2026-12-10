@@ -448,14 +448,14 @@
 			{#if step === "codes"}
 				<div class="grid gap-5">
 					<Muted>Shown once. Each one stands in for your password or a code, once.</Muted>
-					<CodeList {codes} name={node || "node"} />
+					<CodeList {codes} />
 					<SavedThem ondone={() => go(then, typed)} class="rounded-full" />
 				</div>
 			{/if}
 
 			{#if step === "setup-codes"}
 				<div class="grid gap-5">
-					<CodeList {codes} name={node || "node"} />
+					<CodeList {codes} />
 					<SavedThem ondone={leave} class="rounded-full" />
 				</div>
 			{/if}

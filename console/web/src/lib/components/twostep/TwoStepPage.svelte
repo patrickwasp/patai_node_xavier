@@ -32,6 +32,7 @@
 	let codes = $state<{ title: string; codes: string[] } | null>(null)
 	let removing = $state<Confirm<Passkey>>(closed)
 	const reload = () => status.refresh()
+	// A passkey belongs to the name the page was reached at.
 	const host = window.location.hostname
 
 	const day = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" })
@@ -225,7 +226,7 @@
 						<Dialog.Title>{shown.title}</Dialog.Title>
 						<Dialog.Description>Shown once. Each one stands in for your password or a code, once.</Dialog.Description>
 					</Dialog.Header>
-					<CodeList codes={shown.codes} name={host.split(".")[0] ?? "node"} />
+					<CodeList codes={shown.codes} />
 					<SavedThem
 						ondone={() => {
 							codes = null
