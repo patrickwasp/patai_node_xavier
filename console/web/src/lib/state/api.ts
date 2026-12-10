@@ -1,6 +1,7 @@
 // The node's API: one thin wrapper around fetch, the same-origin cookie, and failures in a person's words.
 import { sentence } from "../format.ts"
 import type { Job } from "../types.ts"
+import { bootstrap } from "./bootstrap.ts"
 
 /** The node's sign-in page, at its own address, which comes back to where it was sent from. */
 export function signInPage(next = window.location.pathname + window.location.search): string {
@@ -80,8 +81,9 @@ export async function api<T = void>(path: string, options: Options = {}): Promis
 		if (holding > 0) throw error
 		return leaveForSignIn()
 	}
-	// The node has gone into recovery since this page came: its page says so.
-	if (error.code === "recovery") window.location.reload()
+	// The node has gone into recovery since this page came: its page says so. A page that came in recovery already
+	// says so, and doesn't ask again.
+	if (error.code === "recovery" && bootstrap()?.identity.state !== "recovery") window.location.reload()
 	throw error
 }
 

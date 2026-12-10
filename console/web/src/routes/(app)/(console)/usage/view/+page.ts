@@ -1,4 +1,5 @@
 import { all, detailPaths } from "#lib/components/usage/paths.ts"
+import { usable } from "#lib/state/node.svelte.ts"
 import { need } from "#lib/state/cache.svelte.ts"
 import { readSubject, readView } from "#lib/usage.ts"
 
@@ -22,6 +23,7 @@ export const _gets = [
 ]
 
 export async function load({ url }: { url: URL }) {
+	if (!usable()) return {}
 	await need(...all(detailPaths(readSubject(url.searchParams), readView(url.searchParams))))
 	return {}
 }

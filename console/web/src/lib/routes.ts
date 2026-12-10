@@ -2,11 +2,12 @@
 // for them, from memory when it has them. scripts/routes.mjs reads the same lists into the build's routes.json, from
 // which patai-api puts their answers in the page itself (internal/api/ui.go), so a page's first paint is whole.
 import { need } from "./state/cache.svelte.ts"
+import { usable } from "./state/node.svelte.ts"
 
 /** A page's load: its GETs, filled from its query, waited for. */
 export function loadGets(gets: string[]) {
 	return async ({ url }: { url: URL }) => {
-		await need(...fillAll(gets, url.searchParams))
+		if (usable()) await need(...fillAll(gets, url.searchParams))
 		return {}
 	}
 }

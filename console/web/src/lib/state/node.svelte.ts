@@ -8,6 +8,10 @@ export const SESSION = "/api/v1/session"
 /** The node's name, release and state. */
 export const identity = () => resource<Identity>(IDENTITY)
 
+/** Whether the node is claimed and running normally: the only state in which its pages ask it anything. In recovery,
+ * or before a claim, they show what the node said in its page instead. */
+export const usable = () => identity().data?.state === "claimed"
+
 /** The person signed in. */
 export const session = () => resource<Session>(SESSION)
 

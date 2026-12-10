@@ -203,7 +203,11 @@ func setPageHeaders(w http.ResponseWriter) {
 // health is open: the node's id, so a phone knows each address it has is the same node, its name, and the restore id,
 // made at each restore, so a phone signed out by one can tell (patai_docs notes/people.md, 4).
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
-	restore, _ := s.Store.Meta("restore_id")
+	// In recovery mode there's no state to read the restore from.
+	restore := ""
+	if s.Store != nil {
+		restore, _ = s.Store.Meta("restore_id")
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "id": s.NodeID, "name": s.Hostname, "restore": restore})
 }
 

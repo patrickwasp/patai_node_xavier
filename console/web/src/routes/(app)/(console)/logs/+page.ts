@@ -1,4 +1,5 @@
 import { firstLines, needFresh } from "#lib/components/logs/logs.ts"
+import { usable } from "#lib/state/node.svelte.ts"
 import { fillAll } from "#lib/routes.ts"
 import { need, resource } from "#lib/state/cache.svelte.ts"
 
@@ -12,6 +13,7 @@ export const _gets = [
 ]
 
 export async function load({ url }: { url: URL }) {
+	if (!usable()) return {}
 	await need(...fillAll(_gets, url.searchParams))
 	// An app's output with no ?app= is the running app's, which only the status says.
 	const lines = firstLines(url.searchParams, resource("/api/v1/status").data)

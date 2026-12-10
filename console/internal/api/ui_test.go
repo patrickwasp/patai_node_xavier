@@ -227,6 +227,9 @@ func TestARecoveryPageHasNoData(t *testing.T) {
 	if boot.Identity["state"] != "recovery" || boot.Identity["fault"] != "state can't be read" || len(boot.Data) != 0 {
 		t.Fatalf("%v %v", boot.Identity, boot.Data)
 	}
+	// With no state to read, the open health check still answers.
+	r.s.Store = nil
+	want(t, get(r, "/_patai/api/health", "", ""), 200)
 }
 
 // follow opens /api/events as cookie, and gives each event's topic as it comes.
