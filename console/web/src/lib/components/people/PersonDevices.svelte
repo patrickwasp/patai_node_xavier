@@ -8,6 +8,7 @@
 	import * as Dialog from "#lib/components/ui/dialog/index.ts"
 	import { api, plainError } from "#lib/state/api.ts"
 	import { resource } from "#lib/state/cache.svelte.ts"
+	import { showing } from "#lib/showing.ts"
 	import type { Device, Person } from "#lib/types.ts"
 	import DeviceTable from "./DeviceTable.svelte"
 
@@ -53,11 +54,13 @@
 		<ErrorNote error={error ?? list.error} />
 		{#if list.data}
 			<DeviceTable id="person-devices" devices={list.data} onsignout={signOut} />
-		{:else}
+		{:else if showing(list) === "loading"}
 			<div role="status" class="flex justify-center py-12">
 				<Spinner />
 				<span class="sr-only">Loading</span>
 			</div>
+		{:else}
+			<Button variant="outline" class="justify-self-start" onclick={() => list.refresh()}>Try again</Button>
 		{/if}
 		<Dialog.Footer>
 			{#if list.data && list.data.length > 0}
