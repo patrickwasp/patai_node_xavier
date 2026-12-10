@@ -14,8 +14,39 @@ import (
 
 func (s *Server) getClock(w http.ResponseWriter, r *http.Request, p *Principal) {
 	if output, ok := s.ask(w, r, rootd.Request{Verb: "clock-status"}); ok {
-		writeJSON(w, http.StatusOK, json.RawMessage(output))
+		writeJSON(w, http.StatusOK, json.RawMessage(clockNow(output, s.Rootd)))
 	}
+}
+
+// aged is a helper that keeps its answers (rootd.Kept) and says how old one is.
+type aged interface {
+	Age(verb string) time.Duration
+}
+
+// clockNow is a kept clock-status answer with its time moved on by how long it was kept, so the node's time is now's.
+func clockNow(output string, helper rootd.Caller) string {
+	k, ok := helper.(aged)
+	if !ok {
+		return output
+	}
+	age := k.Age("clock-status")
+	if age <= 0 {
+		return output
+	}
+	var fields map[string]json.RawMessage
+	if json.Unmarshal([]byte(output), &fields) != nil {
+		return output
+	}
+	var now int64
+	if json.Unmarshal(fields["now_ms"], &now) != nil || now == 0 {
+		return output
+	}
+	fields["now_ms"] = json.RawMessage(strconv.FormatInt(now+age.Milliseconds(), 10))
+	out, err := json.Marshal(fields)
+	if err != nil {
+		return output
+	}
+	return string(out)
 }
 
 // setClock is for a unit that no time server reaches, and the time is the owner's browser's as it sent it.
@@ -36,7 +67,8 @@ func (s *Server) setClock(w http.ResponseWriter, r *http.Request, p *Principal) 
 		fail(w, http.StatusBadRequest, "bad-time", "that isn't a time")
 		return
 	}
-	output, ok := s.ask(w, r, rootd.Request{Verb: "clock-status"})
+	// The clock as it is now, not a kept answer: what's done next depends on how far it moves.
+	output, ok := s.ask(w, r.WithContext(rootd.Fresh(r.Context())), rootd.Request{Verb: "clock-status"})
 	if !ok {
 		return
 	}

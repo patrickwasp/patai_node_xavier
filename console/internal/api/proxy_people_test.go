@@ -141,10 +141,10 @@ func TestTheProxySignsPeopleInToAnApp(t *testing.T) {
 	// The app's own links to /_patai/sign-in go there too, and never somewhere else.
 	r.s.UI = mapFS("sign-in/index.html", "<html>sign in")
 	for path, loc := range map[string]string{
-		"/_patai/sign-in?next=%2Fsettings":              "https://10.0.0.5/_patai/sign-in/?app=chat&next=https%3A%2F%2F10.0.0.5%3A8443%2Fsettings",
-		"/_patai/sign-in/?switch=1":                     "https://10.0.0.5/_patai/sign-in/?app=chat&next=https%3A%2F%2F10.0.0.5%3A8443%2F&switch=1",
+		"/_patai/sign-in?next=%2Fsettings":                "https://10.0.0.5/_patai/sign-in/?app=chat&next=https%3A%2F%2F10.0.0.5%3A8443%2Fsettings",
+		"/_patai/sign-in/?switch=1":                       "https://10.0.0.5/_patai/sign-in/?app=chat&next=https%3A%2F%2F10.0.0.5%3A8443%2F&switch=1",
 		"/_patai/sign-in?next=https%3A%2F%2Fevil.test%2F": "https://10.0.0.5/_patai/sign-in/?app=chat&next=https%3A%2F%2F10.0.0.5%3A8443%2F",
-		"/_patai/sign-in?next=%2F%2Fevil.test%2F":       "https://10.0.0.5/_patai/sign-in/?app=chat&next=https%3A%2F%2F10.0.0.5%3A8443%2F",
+		"/_patai/sign-in?next=%2F%2Fevil.test%2F":         "https://10.0.0.5/_patai/sign-in/?app=chat&next=https%3A%2F%2F10.0.0.5%3A8443%2F",
 	} {
 		w = callApp(h, appReq{path: path})
 		if w.Code != 303 || w.Header().Get("Location") != loc {
@@ -152,7 +152,7 @@ func TestTheProxySignsPeopleInToAnApp(t *testing.T) {
 		}
 	}
 	// It isn't served on an app's origin, and neither is anything that takes a password or a code.
-	for _, path := range []string{"/_patai/_next/static/x.js", "/_patai/api/continue?app=chat"} {
+	for _, path := range []string{"/_patai/app/immutable/x.js", "/_patai/api/continue?app=chat"} {
 		want(t, callApp(h, appReq{path: path}), 404)
 	}
 	for _, path := range []string{"/_patai/api/sign-in", "/_patai/api/password", "/_patai/api/recover", "/_patai/api/pair"} {
@@ -361,16 +361,16 @@ func TestTheSignInPageContinuesToTheApp(t *testing.T) {
 		return out
 	}
 	for query, wanted := range map[string][2]any{
-		"app=chat&next=https%3A%2F%2F10.0.0.5%3A8443%2Fc%2F1":  {"Chat", "https://10.0.0.5:8443/c/1"},
+		"app=chat&next=https%3A%2F%2F10.0.0.5%3A8443%2Fc%2F1": {"Chat", "https://10.0.0.5:8443/c/1"},
 		"app=chat&next=https%3A%2F%2F10.0.0.5%3A9999%2F":      {nil, "/"},
 		"app=chat&next=https%3A%2F%2Fevil.test%3A8443%2F":     {nil, "/"},
 		"app=chat&next=http%3A%2F%2F10.0.0.5%3A8443%2F":       {nil, "/"},
 		"app=chat&next=https%3A%2F%2Fu%4010.0.0.5%3A8443%2F":  {nil, "/"},
 		"app=ai-api&next=https%3A%2F%2F10.0.0.5%3A8443%2F":    {nil, "https://10.0.0.5:8443/"},
-		"next=%2Fpeople%2F":                                   {nil, "/people/"},
-		"next=%2F%2Fevil.test":                                {nil, "/"},
-		"next=%2F_patai%2Fapi%2Fsign-out":                     {nil, "/"},
-		"app=chat&next=javascript%3Aalert(1)":                 {nil, "/"},
+		"next=%2Fpeople%2F":                   {nil, "/people/"},
+		"next=%2F%2Fevil.test":                {nil, "/"},
+		"next=%2F_patai%2Fapi%2Fsign-out":     {nil, "/"},
+		"app=chat&next=javascript%3Aalert(1)": {nil, "/"},
 	} {
 		got := cont("10.0.0.5", query)
 		if got["app"] != wanted[0] || got["next"] != wanted[1] {

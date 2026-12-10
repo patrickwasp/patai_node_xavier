@@ -465,5 +465,7 @@ func (s *Server) deleteToken(w http.ResponseWriter, r *http.Request, p *Principa
 		s.failStore(w, err)
 		return
 	}
+	// Anything it had open stops now: an event stream.
+	s.streams.closeFor(tokenStreams(id))
 	w.WriteHeader(http.StatusNoContent)
 }

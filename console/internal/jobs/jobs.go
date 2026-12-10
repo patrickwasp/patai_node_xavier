@@ -33,6 +33,9 @@ type Runner struct {
 	InstallPoll time.Duration
 	wake        chan struct{}
 
+	// Changed hears of each job whose state changes, so open pages can follow it (GET /api/events).
+	Changed func(id int64)
+
 	// Aside are kinds the console does itself, beside the queue rather than in it, one at a time: a backup sending
 	// for an hour mustn't hold up a restart. What each returns is its result.
 	Aside map[string]func(context.Context, store.Job) (string, error)
@@ -97,9 +100,18 @@ func (r *Runner) Reconcile() error {
 }
 
 func (r *Runner) finish(j store.Job, state, result string) {
-	if err := r.Store.SetJob(j.ID, state, result, r.BootID); err != nil {
+	r.set(j, state, result)
+}
+
+// set records a job's state and tells whoever's following.
+func (r *Runner) set(j store.Job, state, result string) error {
+	err := r.Store.SetJob(j.ID, state, result, r.BootID)
+	if err != nil {
 		log.Printf("job %d: %v", j.ID, err)
+	} else if r.Changed != nil {
+		r.Changed(j.ID)
 	}
+	return err
 }
 
 // Run works through the queue until ctx ends.
@@ -134,8 +146,7 @@ func (r *Runner) Run(ctx context.Context) {
 }
 
 func (r *Runner) runAside(ctx context.Context, j store.Job, work func(context.Context, store.Job) (string, error)) {
-	if err := r.Store.SetJob(j.ID, store.JobRunning, "", r.BootID); err != nil {
-		log.Printf("job %d: %v", j.ID, err)
+	if err := r.set(j, store.JobRunning, ""); err != nil {
 		r.aside.Store(false)
 		return
 	}
@@ -154,8 +165,7 @@ func (r *Runner) runAside(ctx context.Context, j store.Job, work func(context.Co
 }
 
 func (r *Runner) run(ctx context.Context, j store.Job) {
-	if err := r.Store.SetJob(j.ID, store.JobRunning, "", r.BootID); err != nil {
-		log.Printf("job %d: %v", j.ID, err)
+	if err := r.set(j, store.JobRunning, ""); err != nil {
 		return
 	}
 	req := rootd.Request{Verb: j.Kind, Target: j.Target, Job: j.ID}
@@ -190,7 +200,8 @@ func (r *Runner) waitForInstall(ctx context.Context, j store.Job) {
 			return
 		case <-time.After(r.InstallPoll):
 		}
-		resp, err := r.Rootd.Call(ctx, rootd.Request{Verb: "update-status"})
+		// Asked of the helper itself: a kept answer may be from before the install began.
+		resp, err := r.Rootd.Call(rootd.Fresh(ctx), rootd.Request{Verb: "update-status"})
 		if err != nil {
 			continue
 		}

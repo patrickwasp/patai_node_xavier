@@ -98,12 +98,14 @@ func main() {
 	if err != nil {
 		hostname = "patai"
 	}
+	// The helper's slow reads are kept in memory (rootd.Kept), so no page waits on a script.
+	kept := &rootd.Kept{Inner: rootd.Client{Path: env("PATAI_ROOTD_SOCKET", rootd.Socket)}}
 	cfg := api.Config{
 		Hostname:      hostname,
 		Release:       firstLine("/etc/patai-version", "development"),
 		BootID:        firstLine("/proc/sys/kernel/random/boot_id", "unknown"),
 		Mode:          api.ModeNormal,
-		Rootd:         rootd.Client{Path: env("PATAI_ROOTD_SOCKET", rootd.Socket)},
+		Rootd:         kept,
 		UI:            web.UI(),
 		ReportPath:    env("PATAI_REPORT", "/run/patai/report.json"),
 		ClaimPath:     filepath.Join(dir, "claim-code"),
@@ -196,10 +198,14 @@ func main() {
 		}
 	}
 	server := api.New(cfg)
+	kept.Changed = server.RootdChanged
 	if cfg.Jobs != nil {
 		cfg.Jobs.Aside = server.BackupJobs()
+		cfg.Jobs.Changed = server.JobChanged
 		go cfg.Jobs.Run(ctx)
 	}
+	go kept.Keep(ctx, server.Watched)
+	go server.WatchReport(ctx)
 	if cfg.Mode == api.ModeNormal {
 		server.KeepRequestLog()
 		server.KeepSessions(ctx)

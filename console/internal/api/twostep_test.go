@@ -349,8 +349,16 @@ func TestACodeFindsTheClockWhenItIsntSynced(t *testing.T) {
 	if a, _ := r.s.Store.AuthenticatorOf(person.ID); a.Offset != ahead {
 		t.Fatalf("offset %d, want %d", a.Offset, ahead)
 	}
-	if _, w := signInWith(t, r, "ben", totpAt(secret, now+ahead+1), false); w.Code != 401 {
-		t.Fatalf("a code worked twice: %d", w.Code)
+	// Spent, it signs nobody in. While the clock isn't synced the node looks for a code 30 days either side, so a
+	// spent one can match another step by chance, about one time in twenty, and the node asks for the next code: that's
+	// no sign-in either.
+	third := ticket()
+	w = r.do("POST", "/_patai/api/sign-in/code", map[string]string{"ticket": third, "code": totpAt(secret, now+ahead+1)}, opts{})
+	if strings.Contains(w.Header().Get("Set-Cookie"), sessionCookie) {
+		t.Fatalf("a code worked twice: %d %s", w.Code, w.Body.String())
+	}
+	if w.Code != 401 && !(w.Code == 200 && strings.Contains(w.Body.String(), `"second_step":"next_code"`)) {
+		t.Fatalf("a spent code: %d %s", w.Code, w.Body.String())
 	}
 }
 

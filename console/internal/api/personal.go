@@ -2,7 +2,6 @@ package api
 
 import (
 	"errors"
-	"io/fs"
 	"net"
 	"net/http"
 	"net/url"
@@ -51,9 +50,9 @@ func (s *Server) personal(node bool, app *workloads.AppManifest) http.Handler {
 	mux.HandleFunc("POST /_patai/api/passkeys", own(s.addPasskey))
 	mux.HandleFunc("DELETE /_patai/api/passkeys/{id}", own(s.removePasskey))
 	if node {
-		mux.HandleFunc("GET /_patai/sign-in", s.signInPage)
-		mux.HandleFunc("GET /_patai/sign-in/", s.signInPage)
-		mux.HandleFunc("GET /_patai/_next/", s.uiAsset)
+		mux.HandleFunc("GET /_patai/sign-in", s.page)
+		mux.HandleFunc("GET /_patai/sign-in/", s.page)
+		mux.HandleFunc("GET /_patai/app/", s.uiAsset)
 		mux.HandleFunc("GET /_patai/apps/{app}/icon.svg", s.appIcon)
 		mux.HandleFunc("GET /_patai/api/continue", s.continueTo)
 		mux.HandleFunc("POST /_patai/api/sign-in", s.openLogin(s.signInHere))
@@ -192,30 +191,6 @@ func (s *Server) ownOnly(node bool, next authed) authed {
 	}
 }
 
-// signInPage is the node's one sign-in page, the console UI's, at its own address.
-func (s *Server) signInPage(w http.ResponseWriter, r *http.Request) {
-	setPageHeaders(w)
-	for _, path := range []string{"sign-in/index.html", "sign-in.html"} {
-		if _, err := fs.Stat(s.UI, path); err == nil {
-			http.ServeFileFS(w, r, s.UI, path)
-			return
-		}
-	}
-	http.NotFound(w, r)
-}
-
-// uiAsset is the console UI's files under /_patai/_next/, its asset prefix, which keeps them clear of anything an app
-// serves at the same name.
-func (s *Server) uiAsset(w http.ResponseWriter, r *http.Request) {
-	path := strings.TrimPrefix(r.URL.Path, "/_patai/")
-	if info, err := fs.Stat(s.UI, path); err != nil || info.IsDir() {
-		http.NotFound(w, r)
-		return
-	}
-	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-	http.ServeFileFS(w, r, s.UI, path)
-}
-
 func setPageHeaders(w http.ResponseWriter) {
 	h := w.Header()
 	h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; "+
@@ -228,7 +203,11 @@ func setPageHeaders(w http.ResponseWriter) {
 // health is open: the node's id, so a phone knows each address it has is the same node, its name, and the restore id,
 // made at each restore, so a phone signed out by one can tell (patai_docs notes/people.md, 4).
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
-	restore, _ := s.Store.Meta("restore_id")
+	// In recovery mode there's no state to read the restore from.
+	restore := ""
+	if s.Store != nil {
+		restore, _ = s.Store.Meta("restore_id")
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "id": s.NodeID, "name": s.Hostname, "restore": restore})
 }
 

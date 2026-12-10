@@ -17,15 +17,15 @@ Docker is down, only workload operations stop, and they report that.
 | `patai-link` | Its own account, off until linked | The cloud connection. No access to `patai-rootd` |
 
 **Go** for the daemons: no runtime to carry on a frozen Python 3.8, one static file, TLS in the standard
-library, and a much smaller tree than Node's on a process this close to root. **The UI** is the usual stack,
-TypeScript, Next.js and shadcn/ui, as a static export embedded in the binary. There's no Node on the unit
-and nothing loads from outside it, so it works offline. All of it ships in the image, so nothing installs
-at runtime. Its words are short and clinical: labels, states and a line where one is needed, and how things work
-stays in these docs. Lists of records (people, tokens, keys, jobs, installs, usage, requests, the audit log) are
-TanStack Table data tables: a filter, a menu of values for columns like role or state, sorting, pages, and a choice of
-columns that each browser keeps for itself. The Status page has a banner only when something needs attention. Each
-card on it links to where its facts are managed, and its Load card reads CPU, GPU and memory every 3 s through `patai-rootd`'s `resources`, which needs root for nvmap's
-counts. Memory in use there leaves out nvmap's pool, as `apps.md` measures it.
+library, and a much smaller tree than Node's on a process this close to root. **The pages** are TypeScript, built
+to static files and embedded in the binary (The pages, below). There's no Node on the unit and nothing loads from
+outside it, so it works offline. All of it ships in the image, so nothing installs at runtime. Its words are short and
+clinical: labels, states and a line where one is needed, and how things work stays in these docs. Lists of records
+(people, tokens, keys, jobs, installs, usage, requests, the audit log) are data tables: a filter, a menu of values for
+columns like role or state, sorting, pages, and a choice of columns that each browser keeps for itself. The Status page
+has a banner only when something needs attention. Each card on it links to where its facts are managed, and its Load
+card reads CPU, GPU and memory every 3 s through `patai-rootd`'s `resources`, which needs root for nvmap's counts.
+Memory in use there leaves out nvmap's pool, as `apps.md` measures it.
 
 These services get CPU weight, OOM protection and memory the kernel doesn't take back (Memory, below), because
 workloads share 32 GB with everything else and the console has to answer when the unit is struggling.
@@ -135,6 +135,50 @@ were protected then, so something on that path waited on what hung. SSH couldn't
 couldn't reboot the unit. A reservation can't keep a node off that
 floor; admission's margin does (`apps.md`, Memory).
 
+## The pages
+
+The grid, the sign-in page, Account and the console, at the node's address (`console/web`). Patrick's rules for them
+bind: a page appears whole, with its first data and no layout shift; moving between pages never blanks, and only the
+page changes, never the bar or the console's list; motion stays flat. Rebuilt 2026-12-10 from the Next.js export they
+were, which hid each page until its slowest request was in and ran a script per request (patai_docs
+`design/node-ui/plan.md`).
+
+- **What they are.** SvelteKit as a static single-page app (adapter-static), Svelte 5, Tailwind 4 and shadcn-svelte's
+  components on bits-ui, owned in the tree with patai's sizes. Geist and Geist Mono come by script: Latin on every
+  page, other scripts only when a page's text has them. `docker/console.Dockerfile` builds them with Node, checks and
+  tests them, and embeds `build/` in `patai-api` (`internal/web`). Each file has a Brotli and a gzip copy beside it.
+- **Serving** (`internal/api/ui.go`). The build's own files are under `/_patai/app/`, sent Brotli or gzip as the browser
+  takes them, the hashed ones cached for good. Every other address is `index.html` with that page's first data in it:
+  who the node is, and the answers to the GETs the page shows first, made by the API's own handlers in the same process
+  with the visitor's cookie, so a page and the API can't disagree. Each page names those GETs in its `+page.ts`, and the
+  build writes them into `routes.json`. An unclaimed node sends every page to its claim, and a signed-out visitor goes
+  to the sign-in page, before any script runs. Scripts are allowed by the hash of the one inline script that starts the
+  app; the data is JSON, which never runs. The fonts every page uses are asked for with the page.
+- **On a page.** What a page has heard is kept between pages: a page it has seen shows at once and asks again in the
+  background. A page change keeps the page shown until the next one's GETs are in, from memory when they are, then
+  swaps it in a short crossfade, none with reduced motion. While the node is meant to be away (a restart, a restore,
+  a factory reset's claim code, a network change being tried), the page stays off the sign-in page.
+- **Kept reads** (`rootd.Kept`, `internal/kept`). The helper's slow reads, `update-status`, `workload-status`,
+  `apps-shown`, `network-status`, `disk-status`, `power-status`, `clock-status`, `backup-disks`, `ssh-keys-list` and
+  `log-boots`, are answered from memory. They're asked once at start, then again every 5 s (network), 10 s (updates
+  and apps) or 30 s (disk, power, clock) while someone has the console open (a request in the last 2 minutes, or an
+  event stream), every 5 minutes otherwise, and every 2 s while an install or a download is under way. One ask is shared
+  by everyone asking. Any change made through the helper forgets what it can alter and asks again, and an answer asked
+  for before the change is thrown away. An install's watcher asks the helper itself, and a kept clock answer's time is
+  moved on by how long it was kept.
+- **Events** (`GET /api/events`, `internal/events`). Server-sent events that tell open pages which answers are new
+  (`updates`, `apps`, `network`, `power`, `clock`, `disk`, `status`, `backup-disks`, `ssh-keys`, `logs`, as `{"v":n}`),
+  and each job's state as it changes, so pages ask again only for what changed and don't poll. A member hears only
+  `apps`. A stream that falls behind is dropped and reconnects. It ends at once when its session ends (a sign-out, a
+  device signed out, a new password, its person removed), when its person's role changes, or when its token is
+  deleted, and each event and heartbeat checks first that the caller is still the same session or token with the same
+  role. A signed-out page is told so; one whose role changed reopens with its new role's topics.
+- **Measured** (2026-12-09, on the PC with the helper slowed to patai-dev's times):
+  - The slow GETs answer in under 1 ms, from 0.1–0.65 s.
+  - A page's HTML with its first data is made in 2–3 ms and is 1–7 KB gzipped.
+  - A cold load is whole at 143–257 ms in one paint, and moves 270–320 KB: 117–166 KB of script and 51 KB of fonts.
+  - A page change is whole in 50–113 ms, with no blank and no layout shift.
+
 ## API
 
 JSON REST under `/api/v1`, described by OpenAPI, with a generated TypeScript client and server-sent events
@@ -144,6 +188,8 @@ for progress and log tails. Management is kept apart from the workload API at `/
   Changes take an idempotency key. Installing, switching slots and rebooting are serialised. After a crash
   or reboot, jobs are reconciled against RAUC, the boot id and Docker. A reboot job finishes when that boot
   is seen.
+- **Events.** `GET /api/events` is the pages' server-sent events (The pages, above): which answers changed, and jobs'
+  states, for a signed-in person or a token, scoped by role.
 - **Versions.** `GET /api/v1/capabilities` gives the API version, state format, release and features. v1
   only ever gains things. The API ships in the signed OS, so the cloud has to cope with every release in
   the field: it hides what a unit lacks. A small identity document outside the versioned API (name, release,
@@ -432,7 +478,7 @@ out a Wasupu VPN to units.
 
 ### Your own domain
 
-Agreed 2026-11-21, built the same day (`internal/acme`, `internal/api/domain.go`, `ui/components/domain.tsx`). Under More,
+Agreed 2026-11-21, built the same day (`internal/acme`, `internal/api/domain.go`, `web/src/lib/components/system/DomainSection.svelte`). Under More,
 on the Remote access card, for an owner with a domain at a DNS provider that has an API.
 
 - **Setting it up.** The owner gives one name, such as `patai.example.com`, the provider, its credentials, and accepts

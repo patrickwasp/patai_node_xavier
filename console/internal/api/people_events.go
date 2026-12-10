@@ -84,6 +84,10 @@ func (s *Server) peopleAdded(p store.Person) {
 // peopleChanged tells apps what changed of someone, and closes what's open on their sessions for an app they lost.
 func (s *Server) peopleChanged(before, after store.Person) {
 	s.forgetAssertions()
+	// Their event streams were opened with their old role's topics: they close at once, and reopen with the new.
+	if before.Role != after.Role {
+		s.streams.closeFor(personStreams(after.UID))
+	}
 	was, now := s.appsOf(before), s.appsOf(after)
 	var lost []string
 	for _, app := range was {

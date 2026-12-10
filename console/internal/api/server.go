@@ -5,7 +5,6 @@ package api
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"io/fs"
 	"log"
 	"net"
@@ -21,6 +20,7 @@ import (
 	"patai/console/internal/acme"
 	"patai/console/internal/auth"
 	"patai/console/internal/certs"
+	"patai/console/internal/events"
 	"patai/console/internal/jobs"
 	idp "patai/console/internal/provider"
 	"patai/console/internal/rootd"
@@ -72,6 +72,8 @@ type Config struct {
 	Rootd rootd.Caller
 	Jobs  *jobs.Runner
 	UI    fs.FS
+	// Events tells open pages what changed (events.go); New makes one if this is nil.
+	Events *events.Broker
 
 	ReportPath    string // written by patai-report
 	ClaimPath     string // the claim code; its presence is what makes a unit claimable
@@ -139,11 +141,25 @@ type Server struct {
 	// Two-step sign-in's (twostep.go): the node's own key for sealing, and second steps under way.
 	sealing sealer
 	steps   secondSteps
+
+	// The pages' (ui.go, events.go): index.html read once, whether anyone's looking, and the routes, which a page's
+	// first GETs are asked of.
+	ui      uiState
+	watch   events.Watch
+	streams streams
+	mux     *http.ServeMux
 }
+
+// watchedFor is how long after a request the console counts as open, keeping the slow reads fresh.
+const watchedFor = 2 * time.Minute
 
 func New(c Config) *Server {
 	s := &Server{Config: c, throttle: auth.NewThrottle()}
 	s.signins.onEnded = s.oidcSessionsEnded
+	if s.Events == nil {
+		s.Events = &events.Broker{}
+	}
+	s.watch.For = watchedFor
 	return s
 }
 
@@ -281,7 +297,7 @@ func (s *Server) principal(r *http.Request) *Principal {
 // polling is the console's own background refresh, which isn't a person doing something. Following a log is
 // that too, or a tab left open would keep its login alive.
 func polling(r *http.Request) bool {
-	return r.Method == http.MethodGet && (r.URL.Path == "/api/v1/status" || r.URL.Path == "/api/v1/updates" ||
+	return r.Method == http.MethodGet && (r.URL.Path == "/api/events" || r.URL.Path == "/api/v1/status" || r.URL.Path == "/api/v1/updates" ||
 		r.URL.Path == "/api/v1/workloads/status" || r.URL.Path == "/api/v1/network" || r.URL.Path == "/api/v1/clock" ||
 		r.URL.Path == "/api/v1/power-mode" || r.URL.Path == "/api/v1/resources" || r.URL.Path == "/api/v1/tailscale" || r.URL.Path == "/api/v1/backups" || strings.HasPrefix(r.URL.Path, "/api/v1/jobs") ||
 		r.URL.Path == "/api/v1/audit/follow" ||
@@ -315,6 +331,7 @@ func (s *Server) need(role string, next authed) http.HandlerFunc {
 			fail(w, http.StatusForbidden, "forbidden", "your role can't do that")
 			return
 		}
+		s.watch.Seen()
 		if p.Kind == "session" && !polling(r) {
 			s.signins.touch(p.Session, "console")
 		}
@@ -460,6 +477,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("/_patai/", s.personal(true, nil))
 	mux.Handle(oidcPrefix+"/", s.oidcHandler())
 
+	mux.HandleFunc("GET /api/events", s.need(store.RoleMember, s.followEvents))
 	mux.HandleFunc("GET /api/v1/session", s.need(store.RoleMember, s.whoami))
 	mux.HandleFunc("DELETE /api/v1/session", s.need(store.RoleMember, s.logout))
 
@@ -578,43 +596,9 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("/api/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusNotFound, "not-found", "no such route")
 	}))
-	mux.Handle("/", s.static())
+	mux.Handle("/", s.pages())
+	s.mux = mux
 	return s.guard(mux)
-}
-
-// static serves the exported UI. A path with no file gets its .html page, then the grid.
-func (s *Server) static() http.Handler {
-	files := http.FileServerFS(s.UI)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h := w.Header()
-		h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; "+
-			"style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'")
-		path := strings.Trim(r.URL.Path, "/")
-		if path == "" {
-			files.ServeHTTP(w, r)
-			return
-		}
-		info, err := fs.Stat(s.UI, path)
-		if err == nil && info.IsDir() {
-			// A page is a directory with an index. Any other directory isn't for browsing.
-			if _, err := fs.Stat(s.UI, path+"/index.html"); err != nil {
-				http.NotFound(w, r)
-				return
-			}
-		}
-		if errors.Is(err, fs.ErrNotExist) {
-			if _, err := fs.Stat(s.UI, path+".html"); err == nil {
-				r2 := r.Clone(r.Context())
-				r2.URL.Path = "/" + path + ".html"
-				// FileServer would redirect a .html path back to itself.
-				http.ServeFileFS(w, r2, s.UI, path+".html")
-				return
-			}
-			http.ServeFileFS(w, r, s.UI, "index.html")
-			return
-		}
-		files.ServeHTTP(w, r)
-	})
 }
 
 // healthz is the boot health check's question, asked over loopback (overlay/usr/sbin/
@@ -675,15 +659,7 @@ func (s *Server) ClaimCode() string {
 }
 
 func (s *Server) identity(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{
-		"product":      "patai",
-		"name":         s.Hostname,
-		"release":      s.Release,
-		"api_versions": []string{"v1"},
-		"state":        s.State(),
-		"fault":        s.Fault,
-		"fingerprint":  s.Fingerprint,
-	})
+	writeJSON(w, http.StatusOK, s.identityOf())
 }
 
 func (s *Server) capabilities(w http.ResponseWriter, r *http.Request, p *Principal) {

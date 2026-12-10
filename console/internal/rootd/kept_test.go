@@ -1,0 +1,178 @@
+package rootd
+
+import (
+	"context"
+	"sync"
+	"testing"
+	"time"
+)
+
+// counting is a helper that answers each verb with how many times it's been asked, slowly.
+type counting struct {
+	mu    sync.Mutex
+	asked map[string]int
+}
+
+func (c *counting) Call(ctx context.Context, req Request) (Response, error) {
+	time.Sleep(10 * time.Millisecond)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.asked == nil {
+		c.asked = map[string]int{}
+	}
+	c.asked[req.Verb]++
+	return Response{OK: true, Output: string(rune('0' + c.asked[req.Verb]))}, nil
+}
+
+func (c *counting) count(verb string) int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.asked[verb]
+}
+
+func TestKeptAnswersReadsFromMemory(t *testing.T) {
+	c := &counting{}
+	k := &Kept{Inner: c}
+	ctx := context.Background()
+	var wg sync.WaitGroup
+	for range 10 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			k.Call(ctx, Request{Verb: "update-status"})
+		}()
+	}
+	wg.Wait()
+	if n := c.count("update-status"); n != 1 {
+		t.Fatalf("asked %d times", n)
+	}
+	start := time.Now()
+	if resp, _ := k.Call(ctx, Request{Verb: "update-status"}); resp.Output != "1" || time.Since(start) > 5*time.Millisecond {
+		t.Fatalf("%q after %v", resp.Output, time.Since(start))
+	}
+	// Reads that aren't kept go to the helper each time, and change nothing.
+	k.Call(ctx, Request{Verb: "resources"})
+	k.Call(ctx, Request{Verb: "resources"})
+	if c.count("resources") != 2 || c.count("update-status") != 1 {
+		t.Fatal("resources was kept, or forgot update-status")
+	}
+}
+
+func TestAChangeForgetsWhatItCanAlter(t *testing.T) {
+	var changed []string
+	var mu sync.Mutex
+	c := &counting{}
+	k := &Kept{Inner: c, Changed: func(verb string) {
+		mu.Lock()
+		changed = append(changed, verb)
+		mu.Unlock()
+	}}
+	ctx := context.Background()
+	k.Call(ctx, Request{Verb: "power-status"})
+	k.Call(ctx, Request{Verb: "power-mode", Target: "2"})
+	if resp, _ := k.Call(ctx, Request{Verb: "power-status"}); resp.Output != "2" {
+		t.Fatalf("after a change, power-status said %q, from before it", resp.Output)
+	}
+	mu.Lock()
+	n := 0
+	for _, v := range changed {
+		if v == "power-status" {
+			n++
+		}
+	}
+	mu.Unlock()
+	if n < 2 {
+		t.Fatalf("Changed heard power-status %d times, want each new answer", n)
+	}
+	// A read with a target is the helper's to answer, and isn't kept.
+	k.Call(ctx, Request{Verb: "power-status", Target: "x"})
+	if c.count("power-status") != 3 {
+		t.Fatalf("asked %d times", c.count("power-status"))
+	}
+}
+
+func TestPersonChangesForgetOnlyApps(t *testing.T) {
+	c := &counting{}
+	k := &Kept{Inner: c}
+	ctx := context.Background()
+	k.Call(ctx, Request{Verb: "apps-shown"})
+	k.Call(ctx, Request{Verb: "clock-status"})
+	k.Call(ctx, Request{Verb: "person-start", Target: "chat/ana"})
+	k.Call(ctx, Request{Verb: "apps-shown"})
+	k.Call(ctx, Request{Verb: "clock-status"})
+	if c.count("apps-shown") != 2 || c.count("clock-status") != 1 {
+		t.Fatalf("apps-shown %d, clock-status %d", c.count("apps-shown"), c.count("clock-status"))
+	}
+	// The hourly sweep only makes them ask again, keeping the answer to serve meanwhile.
+	k.Call(ctx, Request{Verb: "person-sweep"})
+	start := time.Now()
+	k.Call(ctx, Request{Verb: "apps-shown"})
+	if time.Since(start) > 5*time.Millisecond {
+		t.Fatal("the sweep made a page wait")
+	}
+}
+
+func TestFreshAsksTheHelper(t *testing.T) {
+	c := &counting{}
+	k := &Kept{Inner: c}
+	ctx := context.Background()
+	k.Call(ctx, Request{Verb: "update-status"})
+	if resp, _ := k.Call(Fresh(ctx), Request{Verb: "update-status"}); resp.Output != "2" {
+		t.Fatalf("got %q", resp.Output)
+	}
+	// And keeps what it heard.
+	if resp, _ := k.Call(ctx, Request{Verb: "update-status"}); resp.Output != "2" {
+		t.Fatalf("got %q", resp.Output)
+	}
+}
+
+func TestKeepWarmsAtStart(t *testing.T) {
+	c := &counting{}
+	k := &Kept{Inner: c}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go k.Keep(ctx, func() bool { return false })
+	warm := func() bool {
+		for verb := range Watched {
+			if c.count(verb) == 0 {
+				return false
+			}
+		}
+		return true
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for !warm() && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	for verb := range Watched {
+		if c.count(verb) != 1 {
+			t.Fatalf("%s asked %d times at start", verb, c.count(verb))
+		}
+	}
+}
+
+func TestUnderWay(t *testing.T) {
+	for out, want := range map[string]bool{
+		`{"busy":true}`:                        true,
+		`{"busy":false,"fetch":null}`:          false,
+		`{"fetch":{"service":"chat","done":1}}`: true,
+		`{"fetch":null}`:                       false,
+		`not json`:                             false,
+	} {
+		if got := underWay(out); got != want {
+			t.Fatalf("%s: got %v", out, got)
+		}
+	}
+}
+
+func TestAgeOfAKeptAnswer(t *testing.T) {
+	k := &Kept{Inner: &counting{}}
+	if k.Age("clock-status") != 0 || k.Age("resources") != 0 {
+		t.Fatal("an answer not asked has an age")
+	}
+	k.Call(context.Background(), Request{Verb: "clock-status"})
+	time.Sleep(20 * time.Millisecond)
+	if age := k.Age("clock-status"); age < 20*time.Millisecond || age > time.Second {
+		t.Fatal(age)
+	}
+}

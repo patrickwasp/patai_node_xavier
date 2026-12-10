@@ -1,0 +1,49 @@
+<!-- The list down the side of every console page, on a desktop. Its highlight moves at once on a click: it's outside
+     the page, so it never waits for one. -->
+<script lang="ts">
+	import { page } from "$app/state"
+	import BackLink from "#lib/components/BackLink.svelte"
+	import NeedsBadge from "#lib/components/NeedsBadge.svelte"
+	import { consolePageOf, findPages } from "#lib/console.ts"
+	import { ICONS } from "#lib/console-nav.ts"
+	import { needsCount } from "#lib/state/needs.svelte.ts"
+	import { cn } from "#lib/utils.ts"
+	import Find from "./Find.svelte"
+
+	let query = $state("")
+	const path = $derived(page.url.pathname.replace(/(.)\/$/, "$1"))
+	const here = $derived(consolePageOf(path))
+	const groups = $derived(findPages(query))
+	const needs = $derived(needsCount())
+</script>
+
+<nav aria-label="Console" class="sticky top-[calc(3.5rem+env(safe-area-inset-top)+1.5rem)] hidden content-start gap-3 self-start md:grid">
+	<BackLink href="/">Apps</BackLink>
+	<Find bind:query />
+	{#if groups.length === 0}
+		<p class="px-3 text-sm text-muted-foreground">No match.</p>
+	{:else}
+		{#each groups as group (group[0].href)}
+			<ul class="grid gap-0.5">
+				{#each group as item (item.href)}
+					{@const Icon = ICONS[item.href]}
+					{@const current = here?.href === item.href}
+					<li>
+						<a
+							href={item.href}
+							aria-current={current ? (path === item.href.slice(0, -1) ? "page" : "true") : undefined}
+							class={cn(
+								"flex min-h-10 items-center gap-3 rounded-md px-3 text-sm text-muted-foreground hover:bg-muted hover:text-foreground",
+								current && "bg-muted font-medium text-foreground",
+							)}
+						>
+							<Icon aria-hidden="true" class="size-4 shrink-0" />
+							{item.label}
+							{#if item.href === "/status/" && needs > 0}<NeedsBadge count={needs} class="ml-auto" />{/if}
+						</a>
+					</li>
+				{/each}
+			</ul>
+		{/each}
+	{/if}
+</nav>
