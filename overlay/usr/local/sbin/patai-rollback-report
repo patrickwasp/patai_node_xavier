@@ -9,8 +9,14 @@ A slot too damaged to mount is reported as that.
 It also reports a switch the firmware never made: tegra-slots notes the slot it queued, and if this
 boot isn't from it and the slot isn't bad, UEFI didn't even try it (docs/updates.md, The UEFI
 variable store).
+
+The lines it keeps say <address> for every IP address, and then it empties the other slot's journal,
+bad or not, unless that slot boots next: the journal names people's addresses, and nothing else
+would ever age it out (privacy audit, gap 105). Factory reset empties it the same way.
 """
+import fcntl
 import glob
+import ipaddress
 import json
 import os
 import re
@@ -20,6 +26,8 @@ import time
 
 RESULTS = "/persist/report"
 SWITCHED = "/persist/rauc/switch-queued"
+# patai-update's: an install writes the other slot, so nothing here mounts it meanwhile.
+UPDATE_LOCK = "/run/patai/update.lock"
 KEEP = 5
 MAX_BYTES = 1024 * 1024
 TAIL_LINES = 200
@@ -30,12 +38,13 @@ def run(*cmd):
 
 
 def other_slot():
+    """(the slot this boot isn't from, whether it boots next), or (None, False)."""
     status = json.loads(run("rauc", "status", "--output-format=json").stdout)
     for entry in status.get("slots", []):
-        for slot in entry.values():
+        for name, slot in entry.items():
             if slot.get("bootname") != status.get("booted"):
-                return slot
-    return None
+                return slot, name == status.get("boot_primary")
+    return None, False
 
 
 def slots():
@@ -91,7 +100,7 @@ def write_report(version, slot, reason, log=""):
     if os.path.exists(name + ".json"):
         return False
     with open(name + ".log", "w") as f:
-        f.write(log[-MAX_BYTES // KEEP:])
+        f.write(without_addresses(log)[-MAX_BYTES // KEEP:])
     with open(name + ".json", "w") as f:
         json.dump({"version": version, "slot": slot, "reason": reason,
                    "time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}, f)
@@ -122,6 +131,96 @@ def read_slot(device):
             run("umount", mount)
 
 
+# The console's withoutAddresses (console/internal/api/serverlog.go), with the same cases
+# (console/internal/api/testdata/addresses.json): IPv6 in brackets, then bare, then IPv4, each with its port, and
+# only what parses and isn't part of something longer.
+WORDY = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_"
+ADDRESSES = [
+    (re.compile(r"\[[0-9A-Fa-f:.]+(?:%[0-9A-Za-z_.-]+)?\](?::\d{1,5})?", re.ASCII), "", "0123456789"),
+    (re.compile(r"[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){1,6}:(?:\d{1,3}(?:\.\d{1,3}){3}|[0-9A-Fa-f]{0,4})"
+                r"(?:%[0-9A-Za-z_-]+)?", re.ASCII), WORDY + ".:", WORDY + ":"),
+    (re.compile(r"\d{1,3}(?:\.\d{1,3}){3}(?::\d{1,5})?", re.ASCII), WORDY + ".", WORDY),
+]
+
+
+def is_address(text):
+    host, port = text, None
+    if text.startswith("["):
+        host, _, rest = text[1:].partition("]")
+        if rest:
+            if not rest.startswith(":"):
+                return False
+            port = rest[1:]
+    elif text.count(":") == 1 and "." in text:
+        host, port = text.split(":")
+    if port is not None and not (port.isdigit() and int(port) <= 65535):
+        return False
+    host, _, zone = host.partition("%")
+    if zone and ":" not in host:
+        return False
+    if ":" not in host and any(len(part) > 1 and part.startswith("0") for part in host.split(".")):
+        return False
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return True
+
+
+def without_addresses(text):
+    """text with "<address>" for each IP address in it, with its port if it has one."""
+    for pattern, before, following in ADDRESSES:
+        out, last = [], 0
+        for m in pattern.finditer(text):
+            start, end = m.span()
+            if (start > 0 and text[start - 1] in before) or (end < len(text) and text[end] in following) \
+                    or (end + 1 < len(text) and text[end] == "." and text[end + 1].isdigit()) \
+                    or not is_address(m.group()):
+                continue
+            out += [text[last:start], "<address>"]
+            last = end
+        if last:
+            text = "".join(out) + text[last:]
+    return text
+
+
+def journal_files(root):
+    """The journal's files under a slot mounted at root: regular files only, and only on that slot, as a link
+    there could name a path on this one."""
+    inside = os.path.realpath(root) + "/"
+    found = []
+    for directory, _, names in os.walk(f"{root}/var/log/journal"):
+        for name in names:
+            path = os.path.join(directory, name)
+            if (name.endswith(".journal") or name.endswith(".journal~")) and os.path.isfile(path) \
+                    and not os.path.islink(path) and os.path.realpath(path).startswith(inside):
+                found.append(path)
+    return found
+
+
+def empty_journal(device):
+    """Removes the journal's files from a slot that isn't running. Writable only if there are some."""
+    with tempfile.TemporaryDirectory() as mount:
+        if run("mount", "-o", "ro,noload", device, mount).returncode != 0:
+            return 0
+        try:
+            if not journal_files(mount):
+                return 0
+        finally:
+            run("umount", mount)
+        if run("mount", "-o", "noatime,nosuid,nodev,noexec", device, mount).returncode != 0:
+            print(f"couldn't mount {device} to empty its journal")
+            return 0
+        try:
+            files = journal_files(mount)
+            for path in files:
+                os.remove(path)
+            run("sync", "-f", mount)
+            return len(files)
+        finally:
+            run("umount", mount)
+
+
 def prune():
     reports = sorted(glob.glob(f"{RESULTS}/rollback-*.json"), key=os.path.getmtime)
     for path in reports[:-KEEP]:
@@ -133,6 +232,17 @@ def prune():
 
 
 def main():
+    os.makedirs(os.path.dirname(UPDATE_LOCK), exist_ok=True)
+    with open(UPDATE_LOCK, "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            print("an update is running, so the other slot is left for the next boot")
+            return
+        report()
+
+
+def report():
     dropped = dropped_switch()
     if dropped:
         slot, version = dropped
@@ -140,13 +250,19 @@ def main():
         if write_report(version, slot, reason):
             print(f"slot {slot} with {version} was never started: {reason}")
             prune()
-    slot = other_slot()
-    if not slot or slot.get("boot_status") != "bad":
+    slot, primary = other_slot()
+    if not slot:
         return
-    version, reason, log = read_slot(slot["device"])
-    if write_report(version, slot.get("bootname"), reason, log):
-        print(f"slot {slot.get('bootname')} failed on {version}: {reason}")
-        prune()
+    if slot.get("boot_status") == "bad":
+        version, reason, log = read_slot(slot["device"])
+        if write_report(version, slot.get("bootname"), reason, log):
+            print(f"slot {slot.get('bootname')} failed on {version}: {reason}")
+            prune()
+    # The slot that boots next is a release waiting for a restart, with nothing of anyone's on it yet.
+    if not primary:
+        removed = empty_journal(slot["device"])
+        if removed:
+            print(f"emptied slot {slot.get('bootname')}'s journal, {removed} files")
 
 
 if __name__ == "__main__":

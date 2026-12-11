@@ -19,6 +19,7 @@
 	import { every } from "#lib/state/work.svelte.ts"
 	import { tones } from "#lib/tones.ts"
 	import type { Resources } from "#lib/types.ts"
+	import { checkShown } from "#lib/updates.ts"
 	import { cn } from "#lib/utils.ts"
 
 	// A node takes a little while to reach a time server after a boot, and that isn't worth a warning.
@@ -97,6 +98,7 @@
 				: `Mode ${report.powerModeId}`}
 		{@const switching = report.primarySlot && report.bootedSlot && report.primarySlot !== report.bootedSlot}
 		{@const check = report.lastCheck}
+		{@const checked = checkShown(report.channel, check)}
 		<div class="grid items-start gap-4 md:grid-cols-2">
 			<div class="grid content-start gap-4">
 				<Rollbacks {report} />
@@ -124,17 +126,19 @@
 								>
 							</Row>
 						{/each}
-						<Row label="Last check">{check ? (when(check.time) ?? "Time unknown") : MISSING}</Row>
-						{#if check}
-							<Row label="Result">
-								{#if check.ok === false}
-									<span class="text-warn-text">{check.detail ? `Failed: ${check.detail}` : "Failed"}</span>
-								{:else}
-									{check.detail ? capitalise(check.detail) : check.ok ? "OK" : MISSING}
-								{/if}
-							</Row>
+						{#if checked.kind === "no-channel"}
+							<Row label="Updates"><span class="text-muted-foreground">No update channel set</span></Row>
+						{:else}
+							<Row label="Last check">{check ? (when(check.time) ?? "Time unknown") : MISSING}</Row>
 						{/if}
-						{#if check?.ok === false && report.lastSuccess}<Row label="Last worked">{when(report.lastSuccess)}</Row>{/if}
+						{#if checked.kind === "failed"}
+							<Row label="Result">
+								<span class="text-warn-text">{checked.detail ? `Failed: ${checked.detail}` : "Failed"}</span>
+							</Row>
+							{#if report.lastSuccess}<Row label="Last worked">{when(report.lastSuccess)}</Row>{/if}
+						{:else if checked.kind === "ok"}
+							<Row label="Result">{checked.detail ? capitalise(checked.detail) : check?.ok ? "OK" : MISSING}</Row>
+						{/if}
 					</dl>
 				</Panel>
 			</div>

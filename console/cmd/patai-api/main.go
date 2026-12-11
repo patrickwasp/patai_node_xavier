@@ -218,7 +218,7 @@ func main() {
 
 	tlsConfig := cfg.TLS.Config()
 	serve := func(addr string, h http.Handler, conf *tls.Config) {
-		srv := &http.Server{Addr: addr, Handler: h, TLSConfig: conf, ReadHeaderTimeout: 10 * time.Second}
+		srv := api.HTTPServer(addr, h, conf)
 		ln, err := net.Listen("tcp", addr)
 		if err != nil {
 			log.Fatalf("%s: %v", addr, err)

@@ -167,12 +167,14 @@ func (s *Server) makeBundle(ctx context.Context) ([]byte, int, error) {
 	return archive.Bytes(), len(b.files) + 1, nil
 }
 
-// journalText is a boot's journal as a person reads it, the newest bundleJournal of it.
+// journalText is a boot's journal as a person reads it, the newest bundleJournal of it. Every IP address in it is
+// <address>: tailscaled names its peers' direct addresses, a phone's public one when it's away, and sign-ins' lines
+// that get past the filter would name where they came from (privacy audit, gap 105).
 func journalText(page diag.Page, boot diag.Boot) []byte {
 	lines := make([]string, len(page.Entries))
 	size := 0
 	for i, entry := range page.Entries {
-		lines[i] = entry.Text() + "\n"
+		lines[i] = withoutAddresses(entry.Text()) + "\n"
 		size += len(lines[i])
 	}
 	start := 0
@@ -222,7 +224,7 @@ func (s *Server) addRollbacks(b *bundle) {
 			b.add("rollbacks/"+base+".json", data)
 		}
 		if data, err := readSmall(filepath.Join(s.ResultsDir, base+".log"), 1<<20); err == nil {
-			b.add("rollbacks/"+base+".log", []byte(dropSignIns(string(data))))
+			b.add("rollbacks/"+base+".log", []byte(withoutAddresses(dropSignIns(string(data)))))
 		}
 	}
 }
@@ -289,9 +291,9 @@ func (s *Server) readme(b *bundle, made time.Time, clock string) []byte {
   power-mode.json          The power mode and the modes this release has
   workloads.json           The workloads, their images and models, and any download
   boots.json               This slot's boots
-  journal/this-boot.txt    This boot's journal, newest 3 MiB, with sign-ins left out
+  journal/this-boot.txt    This boot's journal, newest 3 MiB, with sign-ins left out and IP addresses as <address>
   journal/boot-before.txt  The boot before on this slot, the same way
-  rollbacks/               Why releases that didn't work went back, and lines saved from their slot
+  rollbacks/               Why releases that didn't work went back, and lines saved from their slot, the same way
   thermal.csv              Peak temperatures and the fan, a line a minute
 
 What isn't

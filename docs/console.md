@@ -668,6 +668,10 @@ message at 4 KiB. Sign-in lines are dropped from every source but their own, by 
 sign-ins themselves, and everything, are picked out of the whole journal. Credentials are taken out before anything
 leaves the helper.
 
+What `patai-api` writes to the journal names nobody's address. Go's HTTP server logs nothing for a browser that refuses
+the unit's certificate, and its other errors, a panic serving someone or HTTP/2's connection errors, say `<address>`
+where the client's would be (`ServerLog`). The OpenID library's errors are cut to their kind.
+
 `workload-logs` asks Docker nothing. It finds the workload's container by its Compose labels in Docker's records on the
 data disk and reads Docker's own file for it, back from the end: the local log driver keeps each line with its length
 before and after it. Docker 26 writes a warning to the journal for every request for a container's logs, so following
@@ -696,7 +700,8 @@ the browser, so nothing is written to the eMMC or kept on the unit. The audit lo
 - **In it:** a README saying what's in it, what isn't, and whether the unit's clock can be trusted; the status report;
   updates, with the slots, the history and the rollback reports, their saved lines less sign-ins; the network, the disk,
   the clock, the power mode and the workloads; the thermal log; this boot's journal and the one before, less sign-ins,
-  newest 3 MiB of each.
+  newest 3 MiB of each. Every IP address in the journal and the saved lines is `<address>`: tailscaled names its peers'
+  direct addresses, a phone's public one when it's away.
 - **Never in it:** workload output, which is the one place a prompt or an output can be; sign-ins; the audit log; the
   database or anything else from `/persist/console`; keys; credentials, taken out as above.
 - **Says who the owner is:** the unit's name and serial, its addresses and channel, and addresses of devices on its
@@ -1204,10 +1209,16 @@ answers. Three changes on the unit go with it:
 
 - **A dead channel isn't a sick unit.** `patai-update` treats a failed fetch as a result: it exits 0 and
   records the time and outcome, so the console shows an overdue check and the unit stays `running`.
-- **A rollback explains itself.** Each slot keeps a persistent journal capped at 64 MB. On boot, seeing the
+- **A rollback explains itself.** Each slot keeps a persistent journal capped at 64 MB and 90 days, since it names
+  people's addresses (tailscaled's peers, where sign-ins came from). journald removes a file once its oldest line is
+  older, when it starts or starts a new file, at 8 MB or a week at most, so no line is kept more than 97 days. Each
+  file takes 8 MB, so the cap keeps about 8 weeks on a quiet unit and less on a busy one. On boot, seeing the
   other slot `bad`, the unit mounts it with `ro,noload`, so nothing is replayed, and copies its failed units
-  and last lines to `/persist/report/`, keeping the last five, up to 1 MB. A slot too damaged to mount is
-  reported as that.
+  and last lines, with `<address>` for each IP address, to `/persist/report/`, keeping the last five, up to 1 MB.
+  A slot too damaged to mount is reported as that. Then it empties the other slot's journal, bad or good, as a
+  factory reset does: nothing else would age it out, since only the running slot's journald does that. It mounts
+  the slot writable only when a read-only look finds files, never while an update holds `patai-update`'s lock, and
+  never the slot that boots next, a release waiting for a restart. So no journal outlives 97 days.
 - **`latest.json` is signed**, with a sequence number the unit won't go below, so a file server can't offer an
   older signed release. Rolling a fleet back on purpose publishes a higher sequence naming the older one
   (`updates.md`, Channels).
