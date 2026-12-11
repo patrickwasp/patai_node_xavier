@@ -4,16 +4,20 @@ a unit's Python 3.8:
 
     python3 tests/patai-rollback-report.py
 """
+import fcntl
 import importlib.machinery
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "..", "overlay/usr/local/sbin/patai-rollback-report")
+# Shared with the console's withoutAddresses, so the two can't drift.
+ADDRESS_CASES = os.path.join(HERE, "..", "console/internal/api/testdata/addresses.json")
 
 
 def load_script():
@@ -30,6 +34,8 @@ class DroppedSwitch(unittest.TestCase):
         self.report = load_script()
         self.report.RESULTS = os.path.join(self.dir.name, "report")
         self.report.SWITCHED = os.path.join(self.dir.name, "switch-queued")
+        self.report.UPDATE_LOCK = os.path.join(self.dir.name, "update.lock")
+        self.report.empty_journal = lambda device: 0
         self.booted, self.b_status, self.free = "A", "good", 4
         self.report.run = self.run_stand_in
         self.report.slot_version = lambda device: {"/dev/b": "2026.11.30-2", "/dev/a": "2026.11.29-1"}[device]
@@ -95,6 +101,145 @@ class DroppedSwitch(unittest.TestCase):
     def test_nothing_queued_reports_nothing(self):
         self.report.main()
         self.assertEqual(self.reports(), {})
+
+
+class Addresses(unittest.TestCase):
+    def test_the_same_cases_as_the_console(self):
+        report = load_script()
+        with open(ADDRESS_CASES) as f:
+            for given, want in json.load(f):
+                self.assertEqual(report.without_addresses(given), want, given)
+
+
+SLOT_LOG = """Dec 11 10:05:01 patai-0001 systemd[1]: Starting patai console...
+Dec 11 10:05:02 patai-0001 tailscaled[812]: magicsock: disco: node [AbCdE] d:5e1e3f now using 198.51.100.23:41641 mtu=1360
+Dec 11 10:05:03 patai-0001 sshd[99]: Connection closed by authenticating user admin 2001:db8::7 port 51234 [preauth]
+Dec 11 10:05:04 patai-0001 systemd[1]: patai-api.service: Failed with result 'exit-code'.
+Dec 11 10:05:04 patai-0001 systemd[1]: Failed to start patai console.
+"""
+
+
+class OtherSlot(unittest.TestCase):
+    """The other slot as a folder: mount copies it in, umount after a writable mount copies it back."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.report = load_script()
+        self.report.RESULTS = os.path.join(self.dir.name, "report")
+        self.report.SWITCHED = os.path.join(self.dir.name, "switch-queued")
+        self.report.UPDATE_LOCK = os.path.join(self.dir.name, "update.lock")
+        self.report.run = self.run_stand_in
+        self.slot = os.path.join(self.dir.name, "slot-b")
+        self.journal = os.path.join(self.slot, "var/log/journal/0053fc2d31bcc96ca3a2d1766b1c14d0")
+        os.makedirs(self.journal)
+        os.makedirs(os.path.join(self.slot, "etc"))
+        with open(os.path.join(self.slot, "etc/patai-version"), "w") as f:
+            f.write("2026.12.11-1\n")
+        for name in ("system.journal", "system@0123-0001-0002.journal", "user-1000.journal~"):
+            with open(os.path.join(self.journal, name), "w") as f:
+                f.write("journal")
+        self.b_status, self.primary = "bad", "rootfs.0"
+        self.mounts, self.mounted = [], {}
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def run_stand_in(self, *cmd):
+        out = ""
+        if cmd[0] == "rauc":
+            out = json.dumps({"booted": "A", "boot_primary": self.primary, "slots": [
+                {"rootfs.0": {"bootname": "A", "device": "/dev/a", "boot_status": "good"}},
+                {"rootfs.1": {"bootname": "B", "device": "/dev/b", "boot_status": self.b_status}}]})
+        elif cmd[0] == "mount":
+            options, device, mount = cmd[2], cmd[3], cmd[4]
+            self.assertEqual(device, "/dev/b")
+            self.mounts.append(options)
+            shutil.copytree(self.slot, mount, symlinks=True, dirs_exist_ok=True)
+            self.mounted[mount] = "ro" not in options.split(",")
+        elif cmd[0] == "umount":
+            mount = cmd[1]
+            if self.mounted.pop(mount):
+                shutil.rmtree(self.slot)
+                shutil.copytree(mount, self.slot, symlinks=True)
+            for name in os.listdir(mount):
+                path = os.path.join(mount, name)
+                shutil.rmtree(path) if os.path.isdir(path) else os.remove(path)
+        elif cmd[0] == "journalctl":
+            out = "patai-api.service: Failed with result 'exit-code'.\n" if "--grep" in cmd else SLOT_LOG
+        elif cmd[0] != "sync":
+            raise AssertionError(cmd)
+        return subprocess.CompletedProcess(cmd, 0, out, "")
+
+    def journal_left(self):
+        return sorted(os.listdir(self.journal))
+
+    def saved(self):
+        with open(os.path.join(self.report.RESULTS, "rollback-2026.12.11-1.log")) as f:
+            return f.read()
+
+    def test_a_failed_slot_keeps_its_lines_without_addresses_then_its_journal_goes(self):
+        self.report.main()
+        with open(os.path.join(self.report.RESULTS, "rollback-2026.12.11-1.json")) as f:
+            self.assertEqual(json.load(f)["reason"], "failed units: patai-api.service")
+        log = self.saved()
+        for line in ("tailscaled[812]: magicsock: disco: node [AbCdE] d:5e1e3f now using <address> mtu=1360",
+                     "Connection closed by authenticating user admin <address> port 51234 [preauth]",
+                     "Dec 11 10:05:04 patai-0001 systemd[1]: Failed to start patai console."):
+            self.assertIn(line, log)
+        self.assertNotIn("198.51.100.23", log)
+        self.assertNotIn("2001:db8", log)
+        # Read without replaying anything, looked at, then emptied: nothing else on the slot changes.
+        self.assertEqual(self.mounts, ["ro,noload", "ro,noload", "noatime,nosuid,nodev,noexec"])
+        self.assertEqual(self.journal_left(), [])
+        with open(os.path.join(self.slot, "etc/patai-version")) as f:
+            self.assertEqual(f.read(), "2026.12.11-1\n")
+        # The next boot reads it again, as before, and finds nothing to empty: it's never writable again.
+        self.mounts = []
+        self.report.main()
+        self.assertEqual(self.mounts, ["ro,noload", "ro,noload"])
+
+    def test_a_good_slot_to_fall_back_to_loses_its_journal_too(self):
+        self.b_status = "good"
+        self.report.main()
+        self.assertFalse(os.path.exists(self.report.RESULTS))
+        self.assertEqual(self.journal_left(), [])
+
+    def test_the_slot_that_boots_next_is_left_alone(self):
+        self.b_status, self.primary = "good", "rootfs.1"
+        self.report.main()
+        self.assertEqual(self.mounts, [])
+        self.assertEqual(len(self.journal_left()), 3)
+
+    def test_nothing_is_mounted_while_an_update_runs(self):
+        with open(self.report.UPDATE_LOCK, "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            self.report.main()
+        self.assertEqual(self.mounts, [])
+        self.assertEqual(len(self.journal_left()), 3)
+        self.assertFalse(os.path.exists(self.report.RESULTS))
+
+    def test_a_journal_folder_that_links_off_the_slot_is_left(self):
+        self.b_status = "good"
+        here = os.path.join(self.dir.name, "this-slot-journal")
+        os.makedirs(here)
+        with open(os.path.join(here, "system.journal"), "w") as f:
+            f.write("this slot's")
+        shutil.rmtree(os.path.join(self.slot, "var/log/journal"))
+        os.symlink(here, os.path.join(self.slot, "var/log/journal"))
+        self.report.main()
+        self.assertEqual(os.listdir(here), ["system.journal"])
+        self.assertEqual(self.mounts, ["ro,noload"])
+
+    def test_a_link_in_the_journal_isnt_followed(self):
+        self.b_status = "good"
+        outside = os.path.join(self.dir.name, "outside.journal")
+        with open(outside, "w") as f:
+            f.write("keep")
+        os.symlink(outside, os.path.join(self.journal, "link.journal"))
+        self.report.main()
+        self.assertEqual(self.journal_left(), ["link.journal"])
+        with open(outside) as f:
+            self.assertEqual(f.read(), "keep")
 
 
 if __name__ == "__main__":

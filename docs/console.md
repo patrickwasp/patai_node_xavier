@@ -1214,8 +1214,11 @@ answers. Three changes on the unit go with it:
   older, when it starts or starts a new file, at 8 MB or a week at most, so no line is kept more than 97 days. Each
   file takes 8 MB, so the cap keeps about 8 weeks on a quiet unit and less on a busy one. On boot, seeing the
   other slot `bad`, the unit mounts it with `ro,noload`, so nothing is replayed, and copies its failed units
-  and last lines to `/persist/report/`, keeping the last five, up to 1 MB. A slot too damaged to mount is
-  reported as that.
+  and last lines, with `<address>` for each IP address, to `/persist/report/`, keeping the last five, up to 1 MB.
+  A slot too damaged to mount is reported as that. Then it empties the other slot's journal, bad or good, as a
+  factory reset does: nothing else would age it out, since only the running slot's journald does that. It mounts
+  the slot writable only when a read-only look finds files, never while an update holds `patai-update`'s lock, and
+  never the slot that boots next, a release waiting for a restart. So no journal outlives 97 days.
 - **`latest.json` is signed**, with a sequence number the unit won't go below, so a file server can't offer an
   older signed release. Rolling a fleet back on purpose publishes a higher sequence naming the older one
   (`updates.md`, Channels).

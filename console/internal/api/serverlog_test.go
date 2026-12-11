@@ -3,10 +3,12 @@ package api
 import (
 	"bytes"
 	"crypto/tls"
+	"encoding/json"
 	"io"
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -81,27 +83,19 @@ func TestAPanicIsLoggedWithoutTheAddress(t *testing.T) {
 	}
 }
 
+// The cases are shared with patai-rollback-report's own copy (tests/patai-rollback-report.py), so the two can't drift.
 func TestWithoutAddresses(t *testing.T) {
-	for in, want := range map[string]string{
-		"http2: server: error reading preface from client 192.0.2.7:51234: read tcp 10.0.0.5:443->192.0.2.7:51234: i/o timeout": "http2: server: error reading preface from client <address>: read tcp <address>-><address>: i/o timeout",
-		"http2: server connection error from [2001:db8::7]:51234: connection error: PROTOCOL_ERROR":                             "http2: server connection error from <address>: connection error: PROTOCOL_ERROR",
-		"timeout waiting for SETTINGS frames from [fe80::1%eth0]:5353":                                                          "timeout waiting for SETTINGS frames from <address>",
-		"http: Accept error: accept tcp [::]:443: too many open files; retrying in 5ms":                                         "http: Accept error: accept tcp <address>: too many open files; retrying in 5ms",
-		"from fe80::1%eth0 and ::ffff:192.0.2.7 and 192.0.2.7.":                                                                 "from <address> and <address> and <address>.",
-		"http: superfluous response.WriteHeader call from patai/console/internal/api.(*Server).ui (ui.go:12)":                   "http: superfluous response.WriteHeader call from patai/console/internal/api.(*Server).ui (ui.go:12)",
-		"at 15:04:05, version 1.2.3, http: tls: x509: deadbeef":                                                                 "at 15:04:05, version 1.2.3, http: tls: x509: deadbeef",
-		// tailscaled's own lines name its peers' direct addresses.
-		"magicsock: disco: node [AbCdE] d:5e1e3f now using 198.51.100.23:41641 mtu=1360":                                     "magicsock: disco: node [AbCdE] d:5e1e3f now using <address> mtu=1360",
-		"[v1] peer [AbCdE] endpoints changed: [198.51.100.23:41641 [2001:db8:85a3::8a2e:370:7334]:41641 192.168.1.23:41641]": "[v1] peer [AbCdE] endpoints changed: [<address> <address> <address>]",
-		"New state: interfaces.State{defaultRoute=eth0 ifs={eth0:[192.168.1.40/24 fe80::4ab0:2dff:fe00:1/64]} v4=true}":      "New state: interfaces.State{defaultRoute=eth0 ifs={eth0:[<address>/24 <address>/64]} v4=true}",
-		// sshd's, where they came from.
-		"Connection closed by authenticating user admin 198.51.100.23 port 51234 [preauth]": "Connection closed by authenticating user admin <address> port 51234 [preauth]",
-		"Accepted publickey for admin from 2001:db8::7 port 51234 ssh2: ED25519 SHA256:x":   "Accepted publickey for admin from <address> port 51234 ssh2: ED25519 SHA256:x",
-		// What only looks like one stays: versions, times, a MAC, std::, a journal time.
-		"v1.2.3.4 1.2.3.4.5 4a:b0:2d:ff:fe:00 std::vector 2026-12-11T15:04:05.000000Z": "v1.2.3.4 1.2.3.4.5 4a:b0:2d:ff:fe:00 std::vector 2026-12-11T15:04:05.000000Z",
-	} {
-		if got := withoutAddresses(in); got != want {
-			t.Errorf("withoutAddresses(%q)\n got %q\nwant %q", in, got, want)
+	data, err := os.ReadFile("testdata/addresses.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases [][2]string
+	if err := json.Unmarshal(data, &cases); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cases {
+		if got := withoutAddresses(c[0]); got != c[1] {
+			t.Errorf("withoutAddresses(%q)\n got %q\nwant %q", c[0], got, c[1])
 		}
 	}
 }
