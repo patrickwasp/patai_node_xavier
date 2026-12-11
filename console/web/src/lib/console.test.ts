@@ -11,12 +11,14 @@ test("the grid and Account are everyone's; the rest is the console", () => {
   assert.equal(inConsole("/"), false)
   assert.equal(inConsole("/account"), false)
   assert.equal(inConsole("/account/two-step"), false)
-  for (const path of ["/status", "/console", "/apps/app", "/audit", "/backups"]) assert.equal(inConsole(path), true)
+  for (const path of ["/status", "/console", "/apps/chat", "/audit", "/backups"]) assert.equal(inConsole(path), true)
 })
 
 test("a path belongs to its page, sub-pages and views included", () => {
   assert.equal(consolePageOf("/backups")?.label, "Backups")
-  assert.equal(consolePageOf("/apps/app")?.label, "Apps")
+  assert.equal(consolePageOf("/apps/chat")?.label, "Apps")
+  assert.equal(consolePageOf("/apps/chat/models/llama-cpp")?.label, "Apps")
+  assert.equal(consolePageOf("/apps/outside")?.label, "Apps")
   assert.equal(consolePageOf("/audit")?.label, "Logs")
   assert.equal(consolePageOf("/console"), null)
 })
@@ -28,5 +30,6 @@ test("Find a setting matches names and what a page holds, every word", () => {
   assert.deepEqual(labels("SSH"), ["Access"])
   assert.deepEqual(labels("factory reset"), ["System"])
   assert.deepEqual(labels("api keys"), ["Apps", "Access"])
+  assert.deepEqual(labels("openrouter"), ["Apps"])
   assert.deepEqual(labels("nothing like this"), [])
 })

@@ -1,7 +1,7 @@
 // Apps in words (components/apps): what each is doing, where to reach it, its services, models, settings and keys, from
 // GET /api/v1/workloads/status.
 import { atPort } from "./browser.ts"
-import { bytes } from "./format.ts"
+import { bytes, capitalise } from "./format.ts"
 import type { Level } from "./health.ts"
 import type {
 	APIKey,
@@ -53,36 +53,109 @@ export function stacksOf(app: App, info: WorkloadStatus): WorkloadStack[] {
 	return app.running.map((name) => info.stacks.find((stack) => stack.name === name)).filter((stack) => stack !== undefined)
 }
 
-/** What an app's own services need now, by their measured peaks in MiB, in the app's order: none of another app's. */
-export function appMemory(app: App, info: WorkloadStatus): { parts: [string, number][]; total: number } | null {
-	const memory = info.memory
-	if (!memory) return null
-	const parts = app.running
-		.filter((service) => service in memory.services)
-		.map((service): [string, number] => [service, memory.services[service]])
-	return { parts, total: parts.reduce((sum, [, mib]) => sum + mib, 0) }
+/** How long a service may be up and not answering before it's the owner's to look at, not still starting. */
+export const SLOW_START_MS = 3 * 60_000
+
+/** An app's status in words, for its row and its page: what it's doing, its level, and, when the owner is needed, what
+ * for (NEEDS YOU, patai_docs design/node-ui/apps-plan.md). "On" says nothing more: all is well. */
+export type AppStatus = { text: string; level: Level; needs?: string; progress?: number }
+
+/** The services an app runs when it's on, as its APIs are now: its own, and those of its APIs that are on. */
+export function servicesOf(app: App): string[] {
+	if (app.on) return app.running
+	const out = [...(app.services ?? [])]
+	for (const api of app.apis) {
+		if ((api.always || app.apis_on.includes(api.name)) && !out.includes(api.service)) out.push(api.service)
+	}
+	return out
 }
 
-/** What an app is doing, from its services as they run now. */
-export function appState(app: App, info: WorkloadStatus): { text: string; level: Level } {
-	if (fetching(info.fetch, app.running)) return { text: "Downloading", level: "unknown" }
-	if (!app.on) return { text: "Off", level: "unknown" }
-	const stacks = stacksOf(app, info)
-	if (stacks.some((stack) => stack.data?.record?.state === "failed")) return { text: "Couldn't start", level: "warn" }
-	const running = stacks.filter((stack) => stack.services.some((service) => service.state === "running"))
-	if (running.length === 0) {
-		if (info.fetch?.step === "failed" && app.running.includes(info.fetch.stack)) return { text: "Couldn't start", level: "warn" }
-		return { text: "Starting", level: "unknown" }
+/** What an app has still to download before it can run: its services' software and the models they keep. */
+export function downloadSize(app: App, info: WorkloadStatus): number {
+	let size = 0
+	for (const name of servicesOf(app)) {
+		const stack = info.stacks.find((item) => item.name === name)
+		if (!stack) continue
+		if (!stack.image.here) size += stack.image.size - (stack.image.partial ?? 0)
+		for (const model of stack.models) if (model.kept && !model.here) size += model.size - (model.partial ?? 0)
 	}
-	if (running.length < app.running.length) {
-		const down = stacks.filter((stack) => !running.includes(stack)).map((stack) => serviceTitle(app, stack.name, info.stacks))
-		return { text: `Partly running: ${down.join(", ")} not yet`, level: "warn" }
-	}
-	if (stacks.some((stack) => stack.services.some((service) => service.healthy === false))) {
-		return { text: "Running, but not answering yet", level: "warn" }
-	}
-	return { text: "Running and answering", level: "good" }
+	return size
 }
+
+export function appStatus(app: App, info: WorkloadStatus, now = Date.now()): AppStatus {
+	const services = servicesOf(app)
+	const fetch = info.fetch && services.includes(info.fetch.stack) ? info.fetch : null
+	const title = (service: string) => serviceTitle(app, service, info.stacks)
+	if (fetch && FETCHING.includes(fetch.step)) {
+		if (fetch.step === "checking" || fetch.step === "loading") return { text: "Getting ready", level: "unknown" }
+		const progress = fetch.total > 0 ? fetch.done / fetch.total : undefined
+		const amount = fetch.total > 0 ? `${bytes(fetch.done)} of ${bytes(fetch.total)}` : `${bytes(fetch.done)} so far`
+		return { text: `Downloading · ${amount}`, level: "unknown", progress }
+	}
+	if (fetch?.step === "failed" && !fetch.adding) {
+		return { text: "Couldn't download", level: "warn", needs: `${title(fetch.stack)} couldn't download. ${capitalise(fetch.detail)}.` }
+	}
+	if (!app.on) {
+		const missing = downloadSize(app, info)
+		return missing > 0 ? { text: `Not downloaded · ${bytes(missing)}`, level: "unknown" } : { text: "Off", level: "unknown" }
+	}
+	const stacks = stacksOf(app, info)
+	const failed = stacks.find((stack) => stack.data?.record?.state === "failed")
+	if (failed) return { text: "Couldn't start", level: "warn", needs: `${title(failed.name)} couldn't start. ${failed.data?.record?.error ?? ""}`.trim() }
+	const up = stacks.flatMap((stack) => stack.services)
+	if (up.length === 0 || up.some((service) => service.state !== "running")) return { text: "Starting", level: "unknown" }
+	const silent = stacks.find((stack) =>
+		stack.services.some(
+			(service) =>
+				service.healthy === false && service.started_at && now - Date.parse(service.started_at) > SLOW_START_MS,
+		),
+	)
+	if (silent) return { text: "Not answering", level: "warn", needs: `${title(silent.name)} is running but not answering.` }
+	if (up.some((service) => service.healthy === false)) return { text: "Starting", level: "unknown" }
+	return { text: "On", level: "unknown" }
+}
+
+/** The other apps that are on and run a service too, by title. */
+export function sharedWith(app: App, service: string, info: WorkloadStatus): string[] {
+	return info.apps.filter((other) => other.on && other.name !== app.name && other.running.includes(service)).map((other) => other.title)
+}
+
+/** What an app's own services take, and what it shares with other apps that are on, by their measured peaks, in bytes. */
+export function memorySplit(app: App, info: WorkloadStatus): { own: number; shared: number } | null {
+	const memory = info.memory
+	if (!memory || !app.on) return null
+	let own = 0
+	let shared = 0
+	for (const service of app.running) {
+		const mib = memory.services[service]
+		if (mib === undefined) continue
+		if (sharedWith(app, service, info).length > 0) shared += mib * MIB
+		else own += mib * MIB
+	}
+	return { own, shared }
+}
+
+const MIB = 1 << 20
+
+/** A job on an app, in the words its row and head say while it runs. */
+export function jobWords(kind: string): string {
+	return (
+		{
+			"workload-start": "Turning on…",
+			"workload-stop": "Turning off…",
+			"workload-fetch": "Starting the download…",
+			"workload-fetch-cancel": "Stopping the download…",
+			"app-api-on": "Turning on…",
+			"app-api-off": "Turning off…",
+			"model-use": "Changing the model…",
+			"model-fetch": "Starting the download…",
+			"model-remove": "Removing…",
+		}[kind] ?? "Working…"
+	)
+}
+
+/** An app's page, and the pages under it. */
+export const appPath = (name: string, rest = "") => `/apps/${encodeURIComponent(name)}/${rest}`
 
 /** A service by what it does for the app: the API it serves, or its own title, from the node's services. Never its
  * recipe's name: a service another app runs is named as that app names it. */

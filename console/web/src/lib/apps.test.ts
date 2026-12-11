@@ -3,8 +3,11 @@ import { test } from "node:test"
 
 import {
 	accountFor,
-	appMemory,
-	appState,
+	appStatus,
+	downloadSize,
+	memorySplit,
+	servicesOf,
+	sharedWith,
 	choicesOf,
 	fetching,
 	keysOf,
@@ -54,23 +57,58 @@ function status(stacks: WorkloadStack[], fetch: WorkloadFetch | null = null): Wo
 
 const download: WorkloadFetch = { stack: "llm", step: "model", total: 10, done: 5, source: "x", detail: "", time: "" }
 
-test("an app that's on and answering says so", () => {
-	assert.deepEqual(appState(app(), status([stack("llm")])), { text: "Running and answering", level: "good" })
+test("an app that's on and answering says On, and nothing more", () => {
+	assert.deepEqual(appStatus(app(), status([stack("llm")])), { text: "On", level: "unknown" })
 })
 
-test("a download comes first, on or off", () => {
-	assert.equal(appState(app({ on: false }), status([stack("llm")], download)).text, "Downloading")
+test("a download comes first, on or off, with how much has come", () => {
+	const off = appStatus(app({ on: false }), status([stack("llm")], download))
+	assert.equal(off.text, "Downloading · 5 B of 10 B")
+	assert.equal(off.progress, 0.5)
+	assert.equal(appStatus(app(), status([stack("llm")], { ...download, step: "checking" })).text, "Getting ready")
 	assert.equal(fetching(download, ["other"]), null)
 	assert.equal(fetching({ ...download, step: "failed" }, ["llm"]), null)
 })
 
-test("a service not running yet makes the app partly running, by the name its API gives it", () => {
-	const down = stack("img", { services: [{ ...stack("img").services[0], state: "exited" }] })
+test("an app that's off says what it would download, or Off", () => {
+	const missing = stack("llm", { image: { name: "llm", size: 4_000_000_000, here: false } })
+	assert.deepEqual(appStatus(app({ on: false }), status([missing])), { text: "Not downloaded · 4.0 GB", level: "unknown" })
+	assert.deepEqual(appStatus(app({ on: false }), status([stack("llm")])), { text: "Off", level: "unknown" })
+	// What it would run: its own services and its APIs that are on, not those that are off.
 	const a = app({
-		running: ["llm", "img"],
-		apis: [{ name: "images", title: "Images", about: "", service: "img", routes: [] }],
+		on: false,
+		services: [],
+		apis_on: ["chat"],
+		apis: [
+			{ name: "chat", title: "Chat", about: "", service: "llm", routes: [] },
+			{ name: "images", title: "Images", about: "", service: "img", routes: [] },
+		],
 	})
-	assert.deepEqual(appState(a, status([stack("llm"), down])), { text: "Partly running: Images not yet", level: "warn" })
+	assert.deepEqual(servicesOf(a), ["llm"])
+	assert.equal(downloadSize(a, status([stack("llm"), stack("img", { image: { name: "img", size: 9, here: false } })])), 0)
+})
+
+test("what needs the owner says so, and what for", () => {
+	const failed = stack("llm", { data: { record: { state: "failed", error: "Its database didn't answer." } as never } })
+	assert.deepEqual(appStatus(app(), status([failed])), {
+		text: "Couldn't start",
+		level: "warn",
+		needs: "LLM couldn't start. Its database didn't answer.",
+	})
+	const broken = appStatus(app({ on: false }), status([stack("llm")], { ...download, step: "failed", detail: "the mirror said 404" }))
+	assert.equal(broken.needs, "LLM couldn't download. The mirror said 404.")
+	// Running but not answering: starting at first, the owner's after a few minutes.
+	const now = Date.parse("2026-12-11T12:00:00Z")
+	const quiet = (since: string) => stack("llm", { services: [{ ...stack("llm").services[0], healthy: false, started_at: since }] })
+	assert.equal(appStatus(app(), status([quiet("2026-12-11T11:59:00Z")]), now).text, "Starting")
+	assert.equal(appStatus(app(), status([quiet("2026-12-11T11:50:00Z")]), now).level, "warn")
+	const down = stack("llm", { services: [{ ...stack("llm").services[0], state: "exited" }] })
+	assert.equal(appStatus(app(), status([down])).text, "Starting")
+})
+
+test("a service is named as its app's API names it", () => {
+	const a = app({ running: ["llm", "img"], apis: [{ name: "images", title: "Images", about: "", service: "img", routes: [] }] })
+	assert.equal(serviceTitle(a, "img", [stack("img")]), "Images")
 	assert.equal(serviceTitle(a, "llm", [stack("llm")]), "LLM")
 	assert.equal(serviceTitle(a, "gone", []), "gone")
 })
@@ -124,14 +162,14 @@ test("a choice setting keeps the value it has, even over this model's limit, and
 	assert.equal(settingOptions({ ...context, type: "int", choices: undefined }, 5, 10), null)
 })
 
-test("an app's memory counts its own services, not every app's that's on", () => {
-	const info = { ...status([stack("llm"), stack("search"), stack("images")]), memory: { budget: 28000, services: { llm: 16000, search: 170, images: 9000 } } }
-	const chat = app({ running: ["llm", "search"] })
-	assert.deepEqual(appMemory(chat, info), { parts: [["llm", 16000], ["search", 170]], total: 16170 })
-	// A service it shares with another app is its own too.
-	const api = app({ name: "ai-api", running: ["llm"] })
-	assert.deepEqual(appMemory(api, info), { parts: [["llm", 16000]], total: 16000 })
-	assert.equal(appMemory(chat, status([])), null)
+test("an app's memory is its own and what it shares with another app that's on", () => {
+	const info = { ...status([stack("llm"), stack("web")]), memory: { budget: 28000, services: { llm: 16000, web: 100 } } }
+	const chat = app({ running: ["llm", "web"] })
+	const api = app({ name: "ai-api", title: "AI API", running: ["llm"] })
+	info.apps = [chat, api]
+	assert.deepEqual(sharedWith(chat, "llm", info), ["AI API"])
+	assert.deepEqual(memorySplit(chat, info), { own: 100 * 2 ** 20, shared: 16000 * 2 ** 20 })
+	assert.equal(memorySplit(app({ on: false }), info), null)
 })
 
 test("an app's Keys are those that reach its APIs", () => {

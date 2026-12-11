@@ -1,8 +1,11 @@
-<!-- A service's models, each to use, download or remove. Adding one is AddModel, beside it. -->
+<!-- A service's models, each to use, download or remove. Adding one is AddModel, beside it. Use asks first: the one model a
+     service runs is every app's that uses it, and its answers pause while it loads. -->
 <script lang="ts">
 	import Muted from "#lib/components/Muted.svelte"
+	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.ts"
 	import { Button } from "#lib/components/ui/button/index.ts"
 	import { modelState } from "#lib/apps.ts"
+	import { bytes } from "#lib/format.ts"
 	import type { JobRun } from "#lib/state/work.svelte.ts"
 	import { tones } from "#lib/tones.ts"
 	import type { WorkloadModel, WorkloadStack } from "#lib/types.ts"
@@ -10,6 +13,8 @@
 	import RemoveModel from "./RemoveModel.svelte"
 
 	let { stack, run }: { stack: WorkloadStack; run: JobRun } = $props()
+
+	let using = $state<WorkloadModel | null>(null)
 
 	const base = $derived(`/api/v1/workloads/${encodeURIComponent(stack.name)}/models`)
 	const path = (model: WorkloadModel) => `${base}/${encodeURIComponent(model.name)}`
@@ -41,7 +46,7 @@
 				{#if !(model.in_use && stack.one_model)}
 					<div class="flex shrink-0 gap-1.5">
 						{#if stack.one_model}
-							<Button size="sm" variant="outline" disabled={run.busy} onclick={() => void run.start(`${path(model)}/use`)}>
+							<Button size="sm" variant="outline" disabled={run.busy} onclick={() => (using = model)}>
 								Use
 							</Button>
 						{/if}
@@ -63,3 +68,25 @@
 		{/each}
 	</ul>
 {/if}
+
+<AlertDialog.Root bind:open={() => using !== null, (open) => !open && (using = null)}>
+	<AlertDialog.Content>
+		<AlertDialog.Header>
+			<AlertDialog.Title>Use {using?.title || using?.name}?</AlertDialog.Title>
+			<AlertDialog.Description>
+				For every app that uses {stack.title}.{using && !using.here ? ` It downloads ${bytes(using.size - (using.partial ?? 0))} first.` : ""} Answers
+				pause while it loads.
+			</AlertDialog.Description>
+		</AlertDialog.Header>
+		<AlertDialog.Footer>
+			<AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
+			<AlertDialog.Action
+				onclick={() => {
+					const model = using
+					using = null
+					if (model) void run.start(`${path(model)}/use`)
+				}}>Use</AlertDialog.Action
+			>
+		</AlertDialog.Footer>
+	</AlertDialog.Content>
+</AlertDialog.Root>
