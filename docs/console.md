@@ -700,7 +700,8 @@ the browser, so nothing is written to the eMMC or kept on the unit. The audit lo
 - **In it:** a README saying what's in it, what isn't, and whether the unit's clock can be trusted; the status report;
   updates, with the slots, the history and the rollback reports, their saved lines less sign-ins; the network, the disk,
   the clock, the power mode and the workloads; the thermal log; this boot's journal and the one before, less sign-ins,
-  newest 3 MiB of each.
+  newest 3 MiB of each. Every IP address in the journal and the saved lines is `<address>`: tailscaled names its peers'
+  direct addresses, a phone's public one when it's away.
 - **Never in it:** workload output, which is the one place a prompt or an output can be; sign-ins; the audit log; the
   database or anything else from `/persist/console`; keys; credentials, taken out as above.
 - **Says who the owner is:** the unit's name and serial, its addresses and channel, and addresses of devices on its

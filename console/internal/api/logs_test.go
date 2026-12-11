@@ -390,3 +390,64 @@ func TestFollowStaysOpenWhenQuietOverHTTP2(t *testing.T) {
 	// Closed before the server, which waits for the stream's handler.
 	resp.Body.Close()
 }
+
+// The support file says <address> for every IP address in the journal: tailscaled names its peers' direct addresses, a
+// phone's public one when it's away, and sshd its clients' (privacy audit, gap 105).
+func TestSupportBundleLeavesOutAddresses(t *testing.T) {
+	r := newRig(t)
+	owner, _ := r.claim()
+	r.s.ResultsDir = filepath.Join(r.dir, "report")
+	os.MkdirAll(r.s.ResultsDir, 0o755)
+	os.WriteFile(filepath.Join(r.s.ResultsDir, "rollback-2026.11.01-1.json"), []byte(`{}`), 0o644)
+	os.WriteFile(filepath.Join(r.s.ResultsDir, "rollback-2026.11.01-1.log"), []byte(
+		"Nov 03 00:42:10 patai-0001 tailscaled[812]: magicsock: now using 203.0.113.9:41641 mtu=1360\n"), 0o644)
+	r.rootd.outputs = map[string]string{
+		"log-boots":    `[{"id":"` + strings.Repeat("a", 32) + `","index":0}]`,
+		"clock-status": `{"synced":true}`,
+	}
+	lines := []diag.Entry{
+		{Ident: "tailscaled", Message: "magicsock: disco: node [AbCdE] d:5e1e3f now using 198.51.100.23:41641 mtu=1360"},
+		{Ident: "tailscaled", Message: "[v1] peer [AbCdE] endpoints changed: [198.51.100.23:41641 [2001:db8::9]:41641 192.168.1.23:41641]"},
+		{Ident: "tailscaled", Message: "LinkChange: major. New state: ifs={eth0:[192.168.1.40/24 fe80::4ab0:2dff:fe00:1/64]}"},
+		{Ident: "sshd-session", Message: "Connection closed by authenticating user admin 198.51.100.23 port 51234 [preauth]"},
+		{Ident: "sshd-session", Message: "Accepted publickey for admin from 2001:db8::7 port 51234 ssh2"},
+	}
+	for i := range lines {
+		lines[i].Cursor, lines[i].Time, lines[i].PID = cursorN(i+1), 1793667065509104, "812"
+	}
+	r.rootd.respond = func(req rootd.Request) (string, bool) {
+		if req.Verb != "logs" {
+			return "", false
+		}
+		return pageJSON(cursorN(len(lines)), lines...), true
+	}
+	w := r.do("POST", "/api/v1/support-bundle", map[string]string{"current_password": password}, opts{cookie: owner})
+	want(t, w, 200)
+	zr, err := zip.NewReader(bytes.NewReader(w.Body.Bytes()), int64(w.Body.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{}
+	for _, f := range zr.File {
+		rc, _ := f.Open()
+		data, _ := io.ReadAll(rc)
+		rc.Close()
+		files[f.Name] = string(data)
+	}
+	journal, rollback := files["journal/this-boot.txt"], files["rollbacks/rollback-2026.11.01-1.log"]
+	for _, address := range []string{"198.51.100.23", "203.0.113.9", "2001:db8", "192.168.1.", "fe80::"} {
+		if strings.Contains(journal, address) || strings.Contains(rollback, address) {
+			t.Errorf("%s is in the support file:\n%s\n%s", address, journal, rollback)
+		}
+	}
+	for _, kept := range []string{"now using <address> mtu=1360", "endpoints changed: [<address> <address> <address>]",
+		"ifs={eth0:[<address>/24 <address>/64]}", "user admin <address> port 51234", "from <address> port 51234 ssh2",
+		"tailscaled[812]: "} {
+		if !strings.Contains(journal, kept) {
+			t.Errorf("the journal lost %q:\n%s", kept, journal)
+		}
+	}
+	if !strings.Contains(rollback, "now using <address> mtu=1360") {
+		t.Errorf("the rollback's lines: %q", rollback)
+	}
+}
