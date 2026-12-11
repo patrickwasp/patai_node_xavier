@@ -1,0 +1,10 @@
+# Started by patai-other-journal.path, after the boot is marked good, so nothing waits on it. It stays active, or the
+# path, still there, would start it again.
+[Unit]
+Description=Empty the other slot's journal
+After=patai-rollback-report.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/patai-rollback-report empty-other
