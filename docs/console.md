@@ -1210,8 +1210,9 @@ answers. Three changes on the unit go with it:
 - **A dead channel isn't a sick unit.** `patai-update` treats a failed fetch as a result: it exits 0 and
   records the time and outcome, so the console shows an overdue check and the unit stays `running`.
 - **A rollback explains itself.** Each slot keeps a persistent journal capped at 64 MB and 90 days, since it names
-  people's addresses (tailscaled's peers, where sign-ins came from); journald removes a file once its oldest line is
-  older, when it next starts or starts a new file, at 8 MB or a month at most. On boot, seeing the
+  people's addresses (tailscaled's peers, where sign-ins came from). journald removes a file once its oldest line is
+  older, when it starts or starts a new file, at 8 MB or a week at most, so no line is kept more than 97 days. Each
+  file takes 8 MB, so the cap keeps about 8 weeks on a quiet unit and less on a busy one. On boot, seeing the
   other slot `bad`, the unit mounts it with `ro,noload`, so nothing is replayed, and copies its failed units
   and last lines to `/persist/report/`, keeping the last five, up to 1 MB. A slot too damaged to mount is
   reported as that.
