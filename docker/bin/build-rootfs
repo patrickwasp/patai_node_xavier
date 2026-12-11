@@ -79,7 +79,7 @@ cp -r /repo/apps rootfs/usr/share/patai/apps
 in_rootfs systemctl enable patai-identity patai-factory-reset patai-restore patai-restore-data patai-network patai-power-mode patai-data-disk \
   patai-data-gate patai-thermal-log \
   patai-workload patai-update.timer patai-screen patai-rootd patai-api patai-report.timer \
-  patai-rollback-report patai-uefi-vars patai-firewall tailscaled \
+  patai-rollback-report patai-other-journal.path patai-uefi-vars patai-firewall tailscaled \
   systemd-networkd systemd-resolved systemd-timesyncd ssh
 in_rootfs systemctl mask apt-daily.timer apt-daily-upgrade.timer
 # Headless, and J3 is a host port after boot, so USB device mode has nothing to do. Its getty goes

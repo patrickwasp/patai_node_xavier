@@ -1,0 +1,12 @@
+# The other slot's journal goes once the health check has marked this boot good, and not before: a release on trial
+# may yet roll back to that slot, which keeps its history until then (patai-rollback-report). Without /persist, as
+# when a unit has a storage fault, it's left for the boot that has it.
+[Unit]
+Description=Empty the other slot's journal once this boot is good
+ConditionPathIsMountPoint=/persist
+
+[Path]
+PathExists=/run/patai/validated
+
+[Install]
+WantedBy=multi-user.target

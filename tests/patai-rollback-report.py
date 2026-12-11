@@ -35,7 +35,6 @@ class DroppedSwitch(unittest.TestCase):
         self.report.RESULTS = os.path.join(self.dir.name, "report")
         self.report.SWITCHED = os.path.join(self.dir.name, "switch-queued")
         self.report.UPDATE_LOCK = os.path.join(self.dir.name, "update.lock")
-        self.report.empty_journal = lambda device: 0
         self.booted, self.b_status, self.free = "A", "good", 4
         self.report.run = self.run_stand_in
         self.report.slot_version = lambda device: {"/dev/b": "2026.11.30-2", "/dev/a": "2026.11.29-1"}[device]
@@ -69,37 +68,37 @@ class DroppedSwitch(unittest.TestCase):
 
     def test_a_switch_the_firmware_never_made_is_reported_once(self):
         self.queue("B")
-        self.report.main()
+        self.report.main([])
         reports = self.reports()
         self.assertEqual(list(reports), ["rollback-2026.11.30-2.json"])
         entry = reports["rollback-2026.11.30-2.json"]
         self.assertEqual(entry["slot"], "B")
         self.assertEqual(entry["reason"], "the firmware didn't switch to it, as its variable store is full")
         self.assertFalse(os.path.exists(self.report.SWITCHED))
-        self.report.main()
+        self.report.main([])
         self.assertEqual(len(self.reports()), 1)
 
     def test_the_store_is_named_only_when_it_is_full(self):
         self.queue("B")
         self.free = 100000
-        self.report.main()
+        self.report.main([])
         self.assertEqual(self.reports()["rollback-2026.11.30-2.json"]["reason"], "the firmware didn't switch to it")
 
     def test_a_switch_that_happened_is_not_reported(self):
         self.queue("B")
         self.booted = "B"
-        self.report.main()
+        self.report.main([])
         self.assertEqual(self.reports(), {})
         self.assertFalse(os.path.exists(self.report.SWITCHED))
 
     def test_a_slot_that_failed_is_reported_as_a_rollback(self):
         self.queue("B")
         self.b_status = "bad"
-        self.report.main()
+        self.report.main([])
         self.assertEqual(self.reports()["rollback-2026.11.30-2.json"]["reason"], "failed units: patai-api.service")
 
     def test_nothing_queued_reports_nothing(self):
-        self.report.main()
+        self.report.main([])
         self.assertEqual(self.reports(), {})
 
 
@@ -128,6 +127,7 @@ class OtherSlot(unittest.TestCase):
         self.report.RESULTS = os.path.join(self.dir.name, "report")
         self.report.SWITCHED = os.path.join(self.dir.name, "switch-queued")
         self.report.UPDATE_LOCK = os.path.join(self.dir.name, "update.lock")
+        self.report.VALIDATED = os.path.join(self.dir.name, "validated")
         self.report.run = self.run_stand_in
         self.slot = os.path.join(self.dir.name, "slot-b")
         self.journal = os.path.join(self.slot, "var/log/journal/0053fc2d31bcc96ca3a2d1766b1c14d0")
@@ -177,8 +177,17 @@ class OtherSlot(unittest.TestCase):
         with open(os.path.join(self.report.RESULTS, "rollback-2026.12.11-1.log")) as f:
             return f.read()
 
-    def test_a_failed_slot_keeps_its_lines_without_addresses_then_its_journal_goes(self):
-        self.report.main()
+    def boot(self):
+        """A boot: the report early on, then, if the health check passes, empty-other."""
+        self.report.main([])
+
+    def marked_good(self):
+        with open(self.report.VALIDATED, "w"):
+            pass
+        self.report.main(["empty-other"])
+
+    def test_a_failed_slot_keeps_its_lines_without_addresses(self):
+        self.boot()
         with open(os.path.join(self.report.RESULTS, "rollback-2026.12.11-1.json")) as f:
             self.assertEqual(json.load(f)["reason"], "failed units: patai-api.service")
         log = self.saved()
@@ -188,32 +197,51 @@ class OtherSlot(unittest.TestCase):
             self.assertIn(line, log)
         self.assertNotIn("198.51.100.23", log)
         self.assertNotIn("2001:db8", log)
-        # Read without replaying anything, looked at, then emptied: nothing else on the slot changes.
-        self.assertEqual(self.mounts, ["ro,noload", "ro,noload", "noatime,nosuid,nodev,noexec"])
+        # The report only reads: nothing is replayed and nothing written.
+        self.assertEqual(self.mounts, ["ro,noload"])
+        self.assertEqual(len(self.journal_left()), 3)
+
+    def test_a_trial_boot_leaves_the_other_slot_alone(self):
+        # This boot is a new release on trial: the other slot, which it would roll back to, keeps its history.
+        self.b_status = "good"
+        self.boot()
+        self.report.main(["empty-other"])
+        self.assertEqual(self.mounts, [])
+        self.assertEqual(len(self.journal_left()), 3)
+
+    def test_after_a_rollback_the_good_slot_empties_the_failed_ones(self):
+        self.boot()
+        self.mounts = []
+        self.marked_good()
+        # Looked at, then emptied: nothing else on the slot changes.
+        self.assertEqual(self.mounts, ["ro,noload", "noatime,nosuid,nodev,noexec"])
         self.assertEqual(self.journal_left(), [])
         with open(os.path.join(self.slot, "etc/patai-version")) as f:
             self.assertEqual(f.read(), "2026.12.11-1\n")
-        # The next boot reads it again, as before, and finds nothing to empty: it's never writable again.
+        # The report was kept first, and the next good boot has nothing to do.
+        self.assertIn("now using <address>", self.saved())
         self.mounts = []
-        self.report.main()
-        self.assertEqual(self.mounts, ["ro,noload", "ro,noload"])
+        self.marked_good()
+        self.assertEqual(self.mounts, ["ro,noload"])
 
-    def test_a_good_slot_to_fall_back_to_loses_its_journal_too(self):
+    def test_after_an_update_the_new_slot_empties_the_old_ones(self):
         self.b_status = "good"
-        self.report.main()
+        self.boot()
+        self.marked_good()
         self.assertFalse(os.path.exists(self.report.RESULTS))
         self.assertEqual(self.journal_left(), [])
 
     def test_the_slot_that_boots_next_is_left_alone(self):
         self.b_status, self.primary = "good", "rootfs.1"
-        self.report.main()
+        self.marked_good()
         self.assertEqual(self.mounts, [])
         self.assertEqual(len(self.journal_left()), 3)
 
     def test_nothing_is_mounted_while_an_update_runs(self):
         with open(self.report.UPDATE_LOCK, "w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            self.report.main()
+            self.boot()
+            self.marked_good()
         self.assertEqual(self.mounts, [])
         self.assertEqual(len(self.journal_left()), 3)
         self.assertFalse(os.path.exists(self.report.RESULTS))
@@ -226,7 +254,7 @@ class OtherSlot(unittest.TestCase):
             f.write("this slot's")
         shutil.rmtree(os.path.join(self.slot, "var/log/journal"))
         os.symlink(here, os.path.join(self.slot, "var/log/journal"))
-        self.report.main()
+        self.marked_good()
         self.assertEqual(os.listdir(here), ["system.journal"])
         self.assertEqual(self.mounts, ["ro,noload"])
 
@@ -236,7 +264,7 @@ class OtherSlot(unittest.TestCase):
         with open(outside, "w") as f:
             f.write("keep")
         os.symlink(outside, os.path.join(self.journal, "link.journal"))
-        self.report.main()
+        self.marked_good()
         self.assertEqual(self.journal_left(), ["link.journal"])
         with open(outside) as f:
             self.assertEqual(f.read(), "keep")

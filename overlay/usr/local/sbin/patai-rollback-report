@@ -10,9 +10,11 @@ It also reports a switch the firmware never made: tegra-slots notes the slot it 
 boot isn't from it and the slot isn't bad, UEFI didn't even try it (docs/updates.md, The UEFI
 variable store).
 
-The lines it keeps say <address> for every IP address, and then it empties the other slot's journal,
-bad or not, unless that slot boots next: the journal names people's addresses, and nothing else
-would ever age it out (privacy audit, gap 105). Factory reset empties it the same way.
+The lines it keeps say <address> for every IP address. And once the health check has marked this boot
+good (/run/patai/validated), `patai-rollback-report empty-other` empties the other slot's journal, bad
+or not, unless that slot boots next: the journal names people's addresses, and nothing else would ever
+age it out (privacy audit, gap 105). Factory reset empties it the same way. A trial boot of a new
+release leaves it, so a release that rolls back finds its slot's history as it was.
 """
 import fcntl
 import glob
@@ -21,6 +23,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -28,6 +31,8 @@ RESULTS = "/persist/report"
 SWITCHED = "/persist/rauc/switch-queued"
 # patai-update's: an install writes the other slot, so nothing here mounts it meanwhile.
 UPDATE_LOCK = "/run/patai/update.lock"
+# The health check makes it once it has marked this boot good.
+VALIDATED = "/run/patai/validated"
 KEEP = 5
 MAX_BYTES = 1024 * 1024
 TAIL_LINES = 200
@@ -231,7 +236,9 @@ def prune():
                 pass
 
 
-def main():
+def main(args):
+    if args not in ([], ["empty-other"]):
+        sys.exit("usage: patai-rollback-report [empty-other]")
     os.makedirs(os.path.dirname(UPDATE_LOCK), exist_ok=True)
     with open(UPDATE_LOCK, "w") as lock:
         try:
@@ -239,7 +246,10 @@ def main():
         except OSError:
             print("an update is running, so the other slot is left for the next boot")
             return
-        report()
+        if args:
+            empty_other()
+        else:
+            report()
 
 
 def report():
@@ -250,20 +260,29 @@ def report():
         if write_report(version, slot, reason):
             print(f"slot {slot} with {version} was never started: {reason}")
             prune()
-    slot, primary = other_slot()
-    if not slot:
+    slot, _ = other_slot()
+    if not slot or slot.get("boot_status") != "bad":
         return
-    if slot.get("boot_status") == "bad":
-        version, reason, log = read_slot(slot["device"])
-        if write_report(version, slot.get("bootname"), reason, log):
-            print(f"slot {slot.get('bootname')} failed on {version}: {reason}")
-            prune()
-    # The slot that boots next is a release waiting for a restart, with nothing of anyone's on it yet.
-    if not primary:
-        removed = empty_journal(slot["device"])
-        if removed:
-            print(f"emptied slot {slot.get('bootname')}'s journal, {removed} files")
+    version, reason, log = read_slot(slot["device"])
+    if write_report(version, slot.get("bootname"), reason, log):
+        print(f"slot {slot.get('bootname')} failed on {version}: {reason}")
+        prune()
+
+
+def empty_other():
+    """Empties the other slot's journal, once this boot is good. Until then this may be a release on trial, and the
+    other slot the one it rolls back to. The slot that boots next is a release waiting for a restart, with nothing of
+    anyone's on it yet."""
+    if not os.path.exists(VALIDATED):
+        print("this boot isn't marked good, so the other slot is left as it is")
+        return
+    slot, primary = other_slot()
+    if not slot or primary:
+        return
+    removed = empty_journal(slot["device"])
+    if removed:
+        print(f"emptied slot {slot.get('bootname')}'s journal, {removed} files")
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1:])
