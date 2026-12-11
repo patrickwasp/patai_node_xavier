@@ -5,7 +5,7 @@
   "apis": [
     {
       "name": "chat",
-      "title": "Chat",
+      "title": "Chat model",
       "about": "Chat, text completions and Responses, streamed or not. With the agentic API off, Responses keeps no state: send the whole conversation.",
       "service": "llama-cpp",
       "always": true,

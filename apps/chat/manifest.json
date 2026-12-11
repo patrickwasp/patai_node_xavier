@@ -6,7 +6,7 @@
   "apis": [
     {
       "name": "chat",
-      "title": "Chat",
+      "title": "Chat model",
       "about": "The AI API's language model.",
       "service": "llama-cpp",
       "always": true,
@@ -14,7 +14,7 @@
     },
     {
       "name": "embeddings",
-      "title": "Documents",
+      "title": "Embeddings",
       "about": "Long documents found by meaning, as well as by their words.",
       "service": "llama-embed",
       "default": true,
@@ -53,7 +53,7 @@
     },
     {
       "name": "terminal",
-      "title": "Computer",
+      "title": "Terminal",
       "about": "A shell and files for each person, in a container of their own, where patai runs the commands they allow, and a terminal they type in. 0.75 GiB for each person using it.",
       "service": "open-terminal",
       "person": true,
@@ -61,7 +61,7 @@
     },
     {
       "name": "code",
-      "title": "Code",
+      "title": "Agentic API",
       "about": "Quick Python, data and charts in the AI API's code interpreter, which starts at once and has no network: a container for each chat. 0.25 GiB while a run goes, one at a time on the node.",
       "service": "agentic-api",
       "default": true,
