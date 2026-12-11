@@ -38,7 +38,8 @@ const testRoutes = `{
 	"fonts": ["/_patai/app/immutable/assets/Geist-x1.woff2", "/_patai/app/immutable/assets/Gone-x3.woff2", "/elsewhere.woff2"],
 	"all": ["/api/v1/session"],
 	"owner": ["/api/v1/capabilities"],
-	"pages": {"/status/": ["/api/v1/status"], "/people/": ["/api/v1/people"], "/apps/app/": ["/api/v1/jobs/{id}"]},
+	"pages": {"/status/": ["/api/v1/status"], "/people/": ["/api/v1/people"], "/apps/app/": ["/api/v1/jobs/{id}"],
+		"/apps/[app]/": ["/api/v1/jobs/{app}"], "/apps/[app]/models/[service]/": ["/api/v1/jobs/{app}-{service}"]},
 	"public": {"/_patai/sign-in/": ["/_patai/api/health", "/_patai/api/me", "/_patai/api/continue?app={app?}&next={next?}"], "/claim/": []}
 }`
 
@@ -171,6 +172,47 @@ func TestPagesComeWithTheirFirstData(t *testing.T) {
 	for path := range boot.Errors {
 		if strings.HasPrefix(path, "/api/v1/jobs/") {
 			t.Fatal(path)
+		}
+	}
+	// A page with a [name] in its path gives that segment to its GETs, over a query parameter of the same name; a page
+	// of the exact path wins over it.
+	boot = bootOf(t, get(r, "/apps/chat/?app=other", owner, ""))
+	if _, asked := boot.Errors["/api/v1/jobs/chat"]; !asked || len(boot.Errors) != 1 {
+		t.Fatalf("%v %v", boot.Data, boot.Errors)
+	}
+	boot = bootOf(t, get(r, "/apps/chat/models/llama-cpp/", owner, ""))
+	if _, asked := boot.Errors["/api/v1/jobs/chat-llama-cpp"]; !asked {
+		t.Fatalf("%v %v", boot.Data, boot.Errors)
+	}
+	for _, path := range []string{"/apps/chat/models/", "/apps/chat/people/x/"} {
+		boot = bootOf(t, get(r, path, owner, ""))
+		for asked := range boot.Errors {
+			if strings.HasPrefix(asked, "/api/v1/jobs/") {
+				t.Fatal(path, asked)
+			}
+		}
+	}
+}
+
+func TestMatchPage(t *testing.T) {
+	for _, c := range []struct {
+		pattern, at string
+		want        map[string]string
+	}{
+		{"/apps/[app]/", "/apps/chat/", map[string]string{"app": "chat"}},
+		{"/apps/[app]/models/[service]/", "/apps/chat/models/llama-cpp/", map[string]string{"app": "chat", "service": "llama-cpp"}},
+		{"/apps/[app]/", "/apps/", nil},
+		{"/apps/[app]/", "/apps/chat/people/", nil},
+		{"/apps/[app]/people/", "/apps/chat/keys/", nil},
+	} {
+		got, ok := matchPage(c.pattern, c.at)
+		if ok != (c.want != nil) || len(got) != len(c.want) {
+			t.Fatal(c, got, ok)
+		}
+		for k, v := range c.want {
+			if got[k] != v {
+				t.Fatal(c, got)
+			}
 		}
 	}
 }
