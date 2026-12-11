@@ -2,7 +2,7 @@
 <script lang="ts">
 	import type { Snippet } from "svelte"
 	import { cn } from "#lib/utils.ts"
-	import { box } from "./box.ts"
+	import { box } from "#lib/components/list/box.ts"
 
 	let { title, children }: { title: string; children?: Snippet } = $props()
 </script>

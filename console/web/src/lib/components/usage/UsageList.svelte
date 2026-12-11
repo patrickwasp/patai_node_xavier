@@ -3,7 +3,7 @@
 	import ChevronRight from "@lucide/svelte/icons/chevron-right"
 	import { dollars, figure, weight, type Item } from "#lib/usage.ts"
 	import { cn } from "#lib/utils.ts"
-	import { box } from "./box.ts"
+	import { box } from "#lib/components/list/box.ts"
 
 	let { items, share = false }: { items: Item[]; share?: boolean } = $props()
 	const top = $derived(Math.max(1, ...items.map((item) => (item.row ? weight(item.row) : 0))))

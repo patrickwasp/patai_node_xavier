@@ -23,7 +23,7 @@
 	import Controls from "./Controls.svelte"
 	import Empty from "./Empty.svelte"
 	import { detailPaths } from "./paths.ts"
-	import Section from "./Section.svelte"
+	import Section from "#lib/components/list/Section.svelte"
 	import TokenChart from "./TokenChart.svelte"
 	import Totals from "./Totals.svelte"
 	import UsageList from "./UsageList.svelte"
@@ -116,7 +116,7 @@
 		{#if kind === "app" && !subject.who}
 			<p class="px-1 text-xs text-muted-foreground">
 				<a
-					href="/apps/app/?name={encodeURIComponent(subject.app ?? '')}&tab=requests"
+					href="/apps/{encodeURIComponent(subject.app ?? '')}/requests/"
 					class="underline underline-offset-4 hover:text-foreground">Requests</a
 				>, a line each, are on {heading.title}'s page.
 			</p>

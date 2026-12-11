@@ -1,4 +1,4 @@
-<!-- A titled part of a usage page: Apps, Who, Models, Parts. -->
+<!-- A titled part of a page, its label in mono capitals above what it holds, as on Usage: APPS, WHO, MODELS. -->
 <script lang="ts">
 	import type { Snippet } from "svelte"
 
