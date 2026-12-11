@@ -668,6 +668,10 @@ message at 4 KiB. Sign-in lines are dropped from every source but their own, by 
 sign-ins themselves, and everything, are picked out of the whole journal. Credentials are taken out before anything
 leaves the helper.
 
+What `patai-api` writes to the journal names nobody's address. Go's HTTP server logs nothing for a browser that refuses
+the unit's certificate, and its other errors, a panic serving someone or HTTP/2's connection errors, say `<address>`
+where the client's would be (`ServerLog`). The OpenID library's errors are cut to their kind.
+
 `workload-logs` asks Docker nothing. It finds the workload's container by its Compose labels in Docker's records on the
 data disk and reads Docker's own file for it, back from the end: the local log driver keeps each line with its length
 before and after it. Docker 26 writes a warning to the journal for every request for a container's logs, so following
