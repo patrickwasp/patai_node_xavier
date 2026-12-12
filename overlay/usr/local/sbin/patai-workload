@@ -335,7 +335,7 @@ def memory_of(app, found, state, models=None):
 
 def reserved(state, models=None):
     """The room kept for a computer of each service run for each person while its API is on, in MiB: one computer's,
-    as one runs at a time, whether it runs or not, so it can always start (Patrick, 2026-12-12)."""
+    as one runs at a time, whether it runs or not, so it can always start."""
     return {name: memory_of(name, manifest(name), state, models) for name in people_services(state)}
 
 
