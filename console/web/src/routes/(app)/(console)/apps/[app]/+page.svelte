@@ -135,8 +135,8 @@
 			<h1 class="text-xl font-semibold">{app.title}</h1>
 			<p class="text-sm text-muted-foreground">{app.about}</p>
 		</div>
-		{#if reach?.open || !app.on || doing || current.text.startsWith("Downloading") || current.text === "Getting ready"}
-		<div class="col-span-2 mt-3 flex min-h-10 flex-wrap items-center gap-2">
+		<!-- Always there and always 44 px, so turning the app off or on changes what's in it, not the page's shape. -->
+		<div class="col-span-2 mt-3 flex min-h-11 flex-wrap items-center gap-2">
 			{#if doing}
 				<span role="status" class="flex items-center gap-2 text-sm text-muted-foreground"
 					><Spinner class="size-4" />{jobWords(doing.kind)}</span
@@ -160,11 +160,16 @@
 						>Download only</Button
 					>
 				{/if}
-			{:else if reach?.open && app.on}
+			{:else if reach?.open}
 				<a href={reach.url} target="_blank" rel="noopener" class={buttonVariants({ class: "min-w-32" })}>Open</a>
+			{:else if reach}
+				<!-- An app with no pages of its own, such as the AI API: its address is what to use it by. -->
+				<code class="min-w-0 font-mono text-sm break-all">{reach.url}</code>
+				<CopyButton text={reach.url} label="Copy the address" compact />
+			{:else}
+				<span class="text-sm text-muted-foreground">On</span>
 			{/if}
 		</div>
-		{/if}
 	</div>
 
 	{#if current.needs && !doing}
@@ -200,7 +205,7 @@
 		</Section>
 	{/if}
 
-	{#if reach}
+	{#if reach?.open}
 		<Section title="Address">
 			<List>
 				<ListRow name={reach.url} mono>

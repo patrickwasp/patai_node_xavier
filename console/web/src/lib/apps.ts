@@ -82,6 +82,17 @@ export function downloadSize(app: App, info: WorkloadStatus): number {
 	return size
 }
 
+/** Whether an app has what it needs to run: each of its services' software, and the model each one-model service runs.
+ * Other models a service keeps may still be to download; Turn on gets them, but the app runs without them. */
+export function runnable(app: App, info: WorkloadStatus): boolean {
+	return servicesOf(app).every((name) => {
+		const stack = info.stacks.find((item) => item.name === name)
+		if (!stack) return true
+		const model = stack.one_model ? stack.models.find((item) => item.in_use) : undefined
+		return stack.image.here && (!model || model.here)
+	})
+}
+
 export function appStatus(app: App, info: WorkloadStatus, now = Date.now()): AppStatus {
 	const services = servicesOf(app)
 	const fetch = info.fetch && services.includes(info.fetch.stack) ? info.fetch : null
@@ -96,8 +107,8 @@ export function appStatus(app: App, info: WorkloadStatus, now = Date.now()): App
 		return { text: "Couldn't download", level: "warn", needs: `${title(fetch.stack)} couldn't download. ${capitalise(fetch.detail)}.` }
 	}
 	if (!app.on) {
-		const missing = downloadSize(app, info)
-		return missing > 0 ? { text: `Not downloaded · ${bytes(missing)}`, level: "unknown" } : { text: "Off", level: "unknown" }
+		if (runnable(app, info)) return { text: "Off", level: "unknown" }
+		return { text: `Not downloaded · ${bytes(downloadSize(app, info))}`, level: "unknown" }
 	}
 	const stacks = stacksOf(app, info)
 	const failed = stacks.find((stack) => stack.data?.record?.state === "failed")
