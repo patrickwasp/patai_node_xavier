@@ -74,6 +74,15 @@ test("an app that's off says what it would download, or Off", () => {
 	const missing = stack("llm", { image: { name: "llm", size: 4_000_000_000, here: false } })
 	assert.deepEqual(appStatus(app({ on: false }), status([missing])), { text: "Not downloaded · 4.0 GB", level: "unknown" })
 	assert.deepEqual(appStatus(app({ on: false }), status([stack("llm")])), { text: "Off", level: "unknown" })
+	// A model it keeps but doesn't run isn't in the way: it's Off, and Turn on gets the model.
+	const kept = stack("llm", { one_model: true, models: [
+		{ name: "a", size: 10, here: true, in_use: true },
+		{ name: "b", size: 20, here: false, kept: true },
+	] })
+	assert.deepEqual(appStatus(app({ on: false }), status([kept])), { text: "Off", level: "unknown" })
+	assert.equal(downloadSize(app({ on: false }), status([kept])), 20)
+	const notYet = stack("llm", { one_model: true, models: [{ name: "a", size: 10, here: false, in_use: true, kept: true }] })
+	assert.equal(appStatus(app({ on: false }), status([notYet])).text, "Not downloaded · 10 B")
 	// What it would run: its own services and its APIs that are on, not those that are off.
 	const a = app({
 		on: false,
