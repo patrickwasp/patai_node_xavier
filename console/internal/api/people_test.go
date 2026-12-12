@@ -257,4 +257,3 @@ func TestAppsGatewaySignsAPersonsWebSocketInWithTheirContainersKey(t *testing.T)
 		t.Fatalf("%v", signIn)
 	}
 }
-

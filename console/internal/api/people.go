@@ -42,7 +42,7 @@ const (
 	personIdle  = 10 * time.Minute
 	personStart = 2 * time.Minute
 	// The longest sign-in message a WebSocket's first frame may be.
-	signInMax = 64 << 10
+	signInMax  = 64 << 10
 	sweepEvery = time.Hour
 )
 
