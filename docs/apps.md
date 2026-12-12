@@ -864,7 +864,7 @@ kinds of data and each person's choice, is patai_chat `docs/outside-data.md`, wi
   - **Like this node:** everything the unit's own model gets in Chat, location included. Only for a `custom` service,
     and only by the owner's word, never from its address: a box on the LAN can be a proxy to a cloud. The page says
     "Everything a person uses patai for on this node can go to this server. Choose it only for a server you run."
-  - **Chosen data:** a box for each of About you, Memories, Project, Connectors and Computer, none ticked at first,
+  - **Chosen data:** a box for each of About you, Memories, Project and Connectors, none ticked at first,
     which is only the chat, as now. Each person then turns on, for themselves, what they want within it.
 - **Kept** in `outside.json` with the service: `"data": "node"`, or `"data": ["memories", ...]`, empty for a new one.
   `PUT /api/v1/outside/services/{id}/data` `{"data": ...}` sets it, and the audit log has it as `outside-service-data`.

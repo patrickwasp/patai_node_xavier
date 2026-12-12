@@ -105,7 +105,7 @@ type providerData struct {
 }
 
 // The kinds a ceiling can name, in the order they're kept.
-var dataKinds = []string{"about", "memories", "project", "connectors", "computer"}
+var dataKinds = []string{"about", "memories", "project", "connectors"}
 
 // It's kept and shown as "node", or as the list of kinds.
 func (d providerData) MarshalJSON() ([]byte, error) {
@@ -148,7 +148,7 @@ func (d providerData) checked() (providerData, error) {
 	}
 	for _, kind := range d.Kinds {
 		if !slices.Contains(dataKinds, kind) {
-			return providerData{}, errors.New("a kind of data is one of about, memories, project, connectors and computer")
+			return providerData{}, errors.New("a kind of data is one of about, memories, project and connectors")
 		}
 	}
 	return providerData{Kinds: kinds}, nil
