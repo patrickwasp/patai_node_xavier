@@ -1,4 +1,5 @@
-<!-- How a job went: under way, failed with what it said, or done. -->
+<!-- How a job went: under way, or failed with what it said. Done says nothing: the state changing shows it (patai_docs
+     design/node-ui/apps-plan.md, States). -->
 <script lang="ts">
 	import Notice from "#lib/components/Notice.svelte"
 	import Spinner from "#lib/components/Spinner.svelte"
@@ -22,6 +23,4 @@
 	{:else}
 		<Notice level="bad" title="{title}: that didn't work" />
 	{/if}
-{:else}
-	<Notice level="good" title="{title}: done">The state shown here catches up within a minute.</Notice>
 {/if}

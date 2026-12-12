@@ -20,7 +20,7 @@
 
 <svelte:head><title>{title()}</title></svelte:head>
 {#if me.data}
-	<h1 class="sr-only">Apps</h1>
+	<h1 class="sr-only">Home</h1>
 	<ul class="grid grid-cols-[repeat(auto-fill,minmax(6rem,1fr))] gap-2 py-2">
 		{#each mine as app (app.name)}
 			<li>

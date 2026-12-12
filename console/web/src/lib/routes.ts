@@ -4,12 +4,21 @@
 import { need } from "./state/cache.svelte.ts"
 import { usable } from "./state/node.svelte.ts"
 
-/** A page's load: its GETs, filled from its query, waited for. */
+/** A page's load: its GETs, filled from its query and its path's [name]s, waited for. */
 export function loadGets(gets: string[]) {
-	return async ({ url }: { url: URL }) => {
-		if (usable()) await need(...fillAll(gets, url.searchParams))
+	return async ({ url, params }: { url: URL; params?: Record<string, string> }) => {
+		if (usable()) await need(...fillAll(gets, withParams(url.searchParams, params)))
 		return {}
 	}
+}
+
+/** A page's query with its path's [name]s in it, such as /apps/[app]/'s app, which win over the query's own, as
+ * patai-api fills them (internal/api/ui.go). */
+export function withParams(query: URLSearchParams, params?: Record<string, string>): URLSearchParams {
+	if (!params || Object.keys(params).length === 0) return query
+	const out = new URLSearchParams(query)
+	for (const [name, value] of Object.entries(params)) out.set(name, value)
+	return out
 }
 
 export function fillAll(gets: string[], query: URLSearchParams): string[] {

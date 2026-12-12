@@ -24,7 +24,7 @@
 <svelte:head><title>{title("Console")}</title></svelte:head>
 {#if !wide.current}
 	<div class="grid max-w-3xl content-start gap-4" style="view-transition-name: page">
-		<BackLink href="/" class="-mb-3">Apps</BackLink>
+		<BackLink href="/" class="-mb-3">Home</BackLink>
 		<PageTitle>Console</PageTitle>
 		<Find bind:query />
 		{#if groups.length === 0}

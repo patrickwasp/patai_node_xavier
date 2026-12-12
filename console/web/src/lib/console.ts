@@ -9,13 +9,15 @@ export type ConsolePage = {
   words: string
   /** Other addresses that are part of this page. */
   also?: string[]
+  /** Every address under it is part of it too, such as an app's page, /apps/chat/. */
+  under?: boolean
 }
 
 export const CONSOLE_GROUPS: ConsolePage[][] = [
   [{ href: "/status/", label: "Status", words: "health load memory temperature storage disk release" }],
   [
     { href: "/people/", label: "People", words: "owners members passwords roles devices sign out recovery codes" },
-    { href: "/apps/", label: "Apps", words: "chat models services api keys", also: ["/apps/app"] },
+    { href: "/apps/", label: "Apps", words: "chat models services api keys outside openrouter versions", under: true },
     {
       href: "/usage/",
       label: "Usage",
@@ -53,7 +55,12 @@ export function inConsole(path: string): boolean {
 
 /** The console page a path, without its trailing slash, belongs to. */
 export function consolePageOf(path: string): ConsolePage | null {
-  return CONSOLE_PAGES.find((page) => page.href.slice(0, -1) === path || page.also?.includes(path)) ?? null
+  return (
+    CONSOLE_PAGES.find(
+      (page) =>
+        page.href.slice(0, -1) === path || page.also?.includes(path) || (page.under && path.startsWith(page.href)),
+    ) ?? null
+  )
 }
 
 const wordsOf = (text: string) => text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)

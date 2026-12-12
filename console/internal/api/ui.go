@@ -53,7 +53,8 @@ type uiState struct {
 
 // uiRoutes is routes.json: GETs every signed-in page shows first, those only an owner's do (the bar's count and the
 // network banner), and each page's own, by its path with a trailing slash. A {name} in a GET is the page's query
-// parameter of that name. Fonts are those every page uses at once, which go with the page.
+// parameter of that name, or the segment a [name] stands for in the page's path, such as /apps/[app]/. Fonts are those
+// every page uses at once, which go with the page.
 type uiRoutes struct {
 	Fonts  []string            `json:"fonts"`
 	All    []string            `json:"all"`
@@ -262,6 +263,7 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request) {
 	state, _ := boot.Identity["state"].(string)
 
 	gets, public := u.routes.Public[at]
+	query := r.URL.Query()
 	switch {
 	case state == "unclaimed" && at != "/claim/":
 		http.Redirect(w, r, "/claim/", http.StatusSeeOther)
@@ -277,10 +279,12 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request) {
 		if p.has(store.RoleOwner) {
 			gets = append(gets, u.routes.Owner...)
 		}
-		gets = append(gets, u.routes.Pages[at]...)
+		own, params := u.routes.page(at)
+		gets = append(gets, own...)
+		query = withParams(query, params)
 	}
 	if state == "claimed" || at == "/claim/" {
-		s.firstGets(r, gets, &boot)
+		s.firstGets(r, gets, query, &boot)
 	}
 
 	data, err := json.Marshal(boot)
@@ -331,8 +335,7 @@ func (s *Server) identityOf() map[string]any {
 
 // firstGets asks this server's own handlers for a page's first GETs, as the browser would, with its cookie, all at
 // once. Each is answered from memory (rootd.Kept), so this takes milliseconds.
-func (s *Server) firstGets(r *http.Request, gets []string, boot *bootstrap) {
-	query := r.URL.Query()
+func (s *Server) firstGets(r *http.Request, gets []string, query url.Values, boot *bootstrap) {
 	type answer struct {
 		path   string
 		status int
@@ -376,6 +379,64 @@ func (s *Server) firstGets(r *http.Request, gets []string, boot *bootstrap) {
 		}
 		boot.Errors[a.path] = bootFailure{Status: a.status, Code: refusal.Code}
 	}
+}
+
+// page is a signed-in page's own GETs, by its path: the page of that path, or else one whose path has a [name] for a
+// segment, such as /apps/[app]/, which then gives {name} its value. A page of the exact path wins, then the one with the
+// fewest such segments.
+func (r uiRoutes) page(at string) ([]string, map[string]string) {
+	if gets, ok := r.Pages[at]; ok {
+		return gets, nil
+	}
+	var best []string
+	var bestParams map[string]string
+	for pattern, gets := range r.Pages {
+		if !strings.Contains(pattern, "[") {
+			continue
+		}
+		if params, ok := matchPage(pattern, at); ok && (bestParams == nil || len(params) < len(bestParams)) {
+			best, bestParams = gets, params
+		}
+	}
+	return best, bestParams
+}
+
+// matchPage says whether a page's path, such as /apps/[app]/people/, is a path's, and what each [name] is in it.
+func matchPage(pattern, at string) (map[string]string, bool) {
+	want := strings.Split(strings.Trim(pattern, "/"), "/")
+	have := strings.Split(strings.Trim(at, "/"), "/")
+	if len(want) != len(have) {
+		return nil, false
+	}
+	params := map[string]string{}
+	for i, part := range want {
+		if strings.HasPrefix(part, "[") && strings.HasSuffix(part, "]") {
+			if have[i] == "" {
+				return nil, false
+			}
+			params[part[1:len(part)-1]] = have[i]
+			continue
+		}
+		if part != have[i] {
+			return nil, false
+		}
+	}
+	return params, true
+}
+
+// withParams is a page's query with its path's [name]s in it, which win over the query's own.
+func withParams(query url.Values, params map[string]string) url.Values {
+	if len(params) == 0 {
+		return query
+	}
+	out := url.Values{}
+	for k, v := range query {
+		out[k] = v
+	}
+	for k, v := range params {
+		out.Set(k, v)
+	}
+	return out
 }
 
 var queryName = regexp.MustCompile(`\{([a-z_]+)(\??)\}`)

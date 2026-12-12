@@ -2,7 +2,7 @@
 <script lang="ts">
 	import { compact, number, type ChartData, type Show, type Split } from "#lib/usage.ts"
 	import Bars from "./Bars.svelte"
-	import { box } from "./box.ts"
+	import { box } from "#lib/components/list/box.ts"
 	import Patterns from "./Patterns.svelte"
 	import Segmented from "./Segmented.svelte"
 	import Swatch from "./Swatch.svelte"

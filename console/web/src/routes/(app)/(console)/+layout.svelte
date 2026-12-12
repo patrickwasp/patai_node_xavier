@@ -14,7 +14,8 @@
 	let { children }: { children: Snippet } = $props()
 	const path = $derived(page.url.pathname.replace(/(.)\/$/, "$1"))
 	const owner = $derived(isOwner(session().data))
-	const fromApp = $derived(path === "/apps/app")
+	// An app's pages, /apps/<app>/ and under it, have their own way back, to Apps or to the app.
+	const ownBack = $derived(/^\/apps\/[^/]+/.test(path))
 	// A usage row's own page goes back to Usage, on a desktop too: the list beside it marks only Usage.
 	const fromUsage = $derived(path === "/usage/view")
 </script>
@@ -32,12 +33,11 @@
 	<div class="grid gap-x-10 md:grid-cols-[14rem_minmax(0,1fr)]">
 		<SideList />
 		<div class="grid max-w-3xl min-w-0 content-start gap-4" style="view-transition-name: page">
-			<BackLink
-				href={fromUsage ? "/usage/" : fromApp ? "/apps/" : CONSOLE_HOME}
-				class={cn("-mb-3", !fromUsage && "md:hidden")}
-			>
-				{fromUsage ? "Usage" : fromApp ? "Apps" : "Console"}
-			</BackLink>
+			{#if !ownBack}
+				<BackLink href={fromUsage ? "/usage/" : CONSOLE_HOME} class={cn("-mb-3", !fromUsage && "md:hidden")}>
+					{fromUsage ? "Usage" : "Console"}
+				</BackLink>
+			{/if}
 			{@render children()}
 		</div>
 	</div>

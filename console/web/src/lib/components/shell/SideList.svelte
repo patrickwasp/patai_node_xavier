@@ -18,7 +18,7 @@
 </script>
 
 <nav aria-label="Console" class="sticky top-[calc(3.5rem+env(safe-area-inset-top)+1.5rem)] hidden content-start gap-3 self-start md:grid">
-	<BackLink href="/">Apps</BackLink>
+	<BackLink href="/">Home</BackLink>
 	<Find bind:query />
 	{#if groups.length === 0}
 		<p class="px-3 text-sm text-muted-foreground">No match.</p>

@@ -5,11 +5,12 @@
 	import ErrorNote from "#lib/components/ErrorNote.svelte"
 	import Field from "#lib/components/Field.svelte"
 	import FormDialog from "#lib/components/FormDialog.svelte"
-	import Muted from "#lib/components/Muted.svelte"
-	import Panel from "#lib/components/Panel.svelte"
+	import List from "#lib/components/list/List.svelte"
+	import ListRow from "#lib/components/list/ListRow.svelte"
+	import Section from "#lib/components/list/Section.svelte"
+	import Switch from "#lib/components/ui/Switch.svelte"
 	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.ts"
 	import { Button } from "#lib/components/ui/button/index.ts"
-	import { Checkbox } from "#lib/components/ui/checkbox/index.ts"
 	import { OUTSIDE } from "#lib/apps.ts"
 	import { ask, closed, dismiss, failed, type Confirm } from "#lib/confirm.ts"
 	import { api, plainError } from "#lib/state/api.ts"
@@ -105,50 +106,55 @@
 	</AlertDialog.Content>
 </AlertDialog.Root>
 
-<Panel title="Models from services">
-	<Muted>Chat models of services such as OpenRouter. What an app sends them leaves the node.</Muted>
+<div class="grid gap-4">
 	<ErrorNote error={error ?? res.error} />
-	{#each outside?.providers ?? [] as service (service.id)}
-		<div class="grid gap-2 rounded-md border p-3">
-			<div class="flex items-baseline justify-between gap-3">
-				<span class="font-medium">{service.title}</span>
-				<span class="text-sm text-muted-foreground"
-					>{service.models.length === 1 ? "1 model" : `${service.models.length} models`}{service.has_key
-						? ""
-						: " · No key"}</span
-				>
-			</div>
-			{#if service.kind === "custom"}<code class="font-mono text-xs break-all">{service.base}</code>{/if}
-			<p class="text-sm text-muted-foreground">Can have: {dataWords(service.data)}</p>
-			<div class="flex flex-wrap gap-2">
-				<Button size="sm" variant="outline" onclick={() => (choosing = service)}>Choose models</Button>
-				<Button size="sm" variant="outline" onclick={() => (sharing = service)}>What it can have</Button>
-				<Button size="sm" variant="outline" onclick={() => (keying = service)}>Change key</Button>
-				<Button size="sm" variant="ghost" onclick={() => (removing = ask(service))}>Remove</Button>
-			</div>
-		</div>
-	{/each}
-	<Button variant="outline" onclick={() => (adding = true)}>Add a service</Button>
+	{#if (outside?.providers.length ?? 0) > 0}
+		<Section title="Services">
+			<List>
+				{#each outside?.providers ?? [] as service (service.id)}
+					<div class="grid gap-3 border-t px-4 py-3 first:border-t-0">
+						<div class="grid min-w-0">
+							<span class="truncate">{service.title}</span>
+							<span class="text-xs text-muted-foreground"
+								>{service.models.length === 1 ? "1 model" : `${service.models.length} models`}{service.has_key ? "" : " · No key"} · Can
+								have: {dataWords(service.data)}</span
+							>
+							{#if service.kind === "custom"}<code class="font-mono text-xs break-all text-muted-foreground">{service.base}</code>{/if}
+						</div>
+						<div class="flex flex-wrap gap-2">
+							<Button size="sm" variant="outline" onclick={() => (choosing = service)}>Choose models</Button>
+							<Button size="sm" variant="outline" onclick={() => (sharing = service)}>What it can have</Button>
+							<Button size="sm" variant="outline" onclick={() => (keying = service)}>{service.has_key ? "Change key" : "Add a key"}</Button>
+							<Button size="sm" variant="ghost" onclick={() => (removing = ask(service))}>Remove</Button>
+						</div>
+					</div>
+				{/each}
+			</List>
+		</Section>
+	{/if}
+	<div><Button variant="outline" onclick={() => (adding = true)}>Add a service</Button></div>
 	{#if outside && outside.providers.length > 0}
 		{@const chosen = outside.apps}
-		<fieldset class="grid gap-2">
-			<legend class="mb-1 text-sm font-medium">Who can use them</legend>
-			{#each users as user (user.name)}
-				<label class="flex items-center gap-2 text-sm">
-					<Checkbox
-						bind:checked={
-							() => chosen.includes(user.name),
-							(checked) =>
-								change("/api/v1/outside/apps", "PUT", {
-									apps: checked ? [...chosen, user.name] : chosen.filter((name) => name !== user.name),
-								})
-						}
-					/>
-					{user.title}
-				</label>
-			{/each}
-		</fieldset>
+		<Section title="Who can use them">
+			<List>
+				{#each users as user (user.name)}
+					<ListRow name={user.title}>
+						{#snippet end()}
+							<Switch
+								checked={chosen.includes(user.name)}
+								label="{user.title} can use them"
+								onchange={(checked) =>
+									change("/api/v1/outside/apps", "PUT", {
+										apps: checked ? [...chosen, user.name] : chosen.filter((name) => name !== user.name),
+									})}
+							/>
+						{/snippet}
+					</ListRow>
+				{/each}
+			</List>
+		</Section>
 	{/if}
+	<p class="px-1 text-sm text-muted-foreground">What an app sends them leaves the node.</p>
 	<FormDialog bind:open={adding} title="Add a service" description="Its key stays on the node." submit="Add" action={add}>
 		<Choice name="kind" label="Service" options={KINDS} bind:value={kind} />
 		{#if kind === "custom"}
@@ -185,4 +191,4 @@
 			}}
 		/>
 	{/if}
-</Panel>
+</div>

@@ -7,7 +7,7 @@
 	import { appItems, chartOf, compact, dollars, modelItems, number, tokensOf, type Show } from "#lib/usage.ts"
 	import Empty from "./Empty.svelte"
 	import { all, ownPaths, type Span } from "./paths.ts"
-	import Section from "./Section.svelte"
+	import Section from "#lib/components/list/Section.svelte"
 	import Segmented from "./Segmented.svelte"
 	import TokenChart from "./TokenChart.svelte"
 	import Totals from "./Totals.svelte"
