@@ -134,6 +134,15 @@ test("an app's memory counts its own services, not every app's that's on", () =>
 	assert.equal(appMemory(chat, status([])), null)
 })
 
+test("an app's memory ends with the room reserved for its computer, running or not", () => {
+	const memory = { budget: 27136, services: { llm: 16000, terminal: 512 }, reserved: { terminal: 512 } }
+	const info = { ...status([stack("llm")]), memory }
+	const chat = app({ running: ["llm"], apis: [{ name: "chat", title: "Chat", service: "llm" }, { name: "terminal", title: "Computer", service: "terminal", person: true }] as App["apis"] })
+	assert.deepEqual(appMemory(chat, info), { parts: [["llm", 16000], ["terminal", 512]], total: 16512 })
+	// Not another app's.
+	assert.deepEqual(appMemory(app({ name: "ai-api", running: ["llm"] }), info), { parts: [["llm", 16000]], total: 16000 })
+})
+
 test("an app's Keys are those that reach its APIs", () => {
 	const limits = { max_concurrent: 0, max_body: 0, tokens_per_day: 0, images_per_day: 0 }
 	const key = (id: number, apis: string[]): APIKey =>

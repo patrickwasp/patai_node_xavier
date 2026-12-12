@@ -124,43 +124,80 @@ func TestAppsGatewaySendsEachComputerToItsOwn(t *testing.T) {
 	}
 }
 
-func TestAPersonRunsThreeComputersAtOnce(t *testing.T) {
+// One runs at a time on the unit: another that's idle, anyone's, is stopped first, its files kept, and one that's busy
+// means no room now.
+func TestOneComputerRunsAtATime(t *testing.T) {
 	r := newRig(t)
 	f := &terminal{requests: make(chan *http.Request, 8), signIns: make(chan map[string]any, 4)}
 	key := r.chatWithTerminal(t, f)
-	for _, label := range []string{"chat:1", "chat:2", "chat:3"} {
-		want(t, computerRequest(r, "GET", "/terminal/files/cwd", key, "someone", label, ""), 200)
-		<-f.requests
-	}
-	// A fourth stops the one used longest ago.
-	want(t, computerRequest(r, "GET", "/terminal/files/cwd", key, "someone", "chat:4", ""), 200)
+	want(t, computerRequest(r, "GET", "/terminal/files/cwd", key, "someone", "patbot", ""), 200)
 	<-f.requests
-	stopped := r.rootd.called("person-stop")
-	if len(stopped) != 1 || stopped[0].Target != "terminal/"+nameHash("chat", "someone")+"/"+nameHash("chat", "someone", "chat:1") {
+	someones := "terminal/" + nameHash("chat", "someone") + "/" + nameHash("chat", "someone", "patbot")
+	want(t, computerRequest(r, "GET", "/terminal/files/cwd", key, "another", "patbot", ""), 200)
+	<-f.requests
+	if stopped := r.rootd.called("person-stop"); len(stopped) != 1 || stopped[0].Target != someones {
 		t.Fatalf("%+v", stopped)
 	}
-	// Someone else's don't count.
-	want(t, computerRequest(r, "GET", "/terminal/files/cwd", key, "another", "chat:1", ""), 200)
+	// Busy while a request to it goes on: another can't start, and nothing is stopped.
+	anothers := "terminal/" + nameHash("chat", "another") + "/" + nameHash("chat", "another", "patbot")
+	r.s.persons.mu.Lock()
+	r.s.persons.byName[anothers].open++
+	r.s.persons.mu.Unlock()
+	busy := computerRequest(r, "GET", "/terminal/files/cwd", key, "someone", "patbot", "")
+	want(t, busy, 503)
+	if !strings.Contains(busy.Body.String(), `"code":"no_room"`) {
+		t.Fatal(busy.Body.String())
+	}
+	if len(r.rootd.called("person-stop")) != 1 || len(r.rootd.called("person-start")) != 2 {
+		t.Fatal("stopped or started one")
+	}
+	// Its own requests go on.
+	want(t, computerRequest(r, "GET", "/terminal/files/cwd", key, "another", "patbot", ""), 200)
 	<-f.requests
-	if len(r.rootd.called("person-stop")) != 1 {
-		t.Fatal("stopped another's")
+}
+
+// One that runs which the gateway hasn't seen, as after the console restarts: the unit says there's no room, the gateway
+// learns it runs, stops it as it's idle, and starts this one.
+func TestOneRunningUnseenIsStoppedForAnother(t *testing.T) {
+	r := newRig(t)
+	f := &terminal{requests: make(chan *http.Request, 8), signIns: make(chan map[string]any, 4)}
+	key := r.chatWithTerminal(t, f)
+	unseen := nameHash("chat", "another") + "/" + nameHash("chat", "another", "patbot")
+	var shown map[string]any
+	json.Unmarshal([]byte(r.rootd.outputs["apps-shown"]), &shown)
+	shown["people"] = map[string][]string{"terminal": {unseen}}
+	out, _ := json.Marshal(shown)
+	r.rootd.outputs["apps-shown"] = string(out)
+	r.s.views = views{}
+	running := 1
+	r.rootd.fail = func(req rootd.Request) error {
+		switch req.Verb {
+		case "person-start":
+			if running >= 1 {
+				return errors.New("there's no room for another terminal now: one runs at a time, and another is running")
+			}
+			running++
+		case "person-stop":
+			running--
+		}
+		return nil
+	}
+	want(t, computerRequest(r, "GET", "/terminal/files/cwd", key, "someone", "patbot", ""), 200)
+	<-f.requests
+	if stopped := r.rootd.called("person-stop"); len(stopped) != 1 || stopped[0].Target != "terminal/"+unseen {
+		t.Fatalf("%+v", stopped)
+	}
+	if len(r.rootd.called("person-start")) != 2 {
+		t.Fatal("not tried again")
 	}
 }
 
-func TestAnAppListsAndDeletesAPersonsComputers(t *testing.T) {
+func TestAnAppDeletesAPersonsComputers(t *testing.T) {
 	r := newRig(t)
 	f := &terminal{requests: make(chan *http.Request, 8), signIns: make(chan map[string]any, 4)}
 	key := r.chatWithTerminal(t, f)
-	r.rootd.outputs["person-list"] = `[{"computer": "x", "label": "chat:1", "kind": "temporary", "made": "2026-11-18T00:00:00Z",
-		"used": "2026-11-18T01:00:00Z", "size": 42, "running": true}]`
-	listed := computerRequest(r, "GET", "/computers/", key, "someone", "", "")
-	want(t, listed, 200)
-	if !strings.Contains(listed.Body.String(), `"name":"chat:1","temporary":true`) || !strings.Contains(listed.Body.String(), `"size":42`) {
-		t.Fatal(listed.Body.String())
-	}
-	if got := r.rootd.called("person-list"); len(got) != 1 || got[0].Target != "terminal/"+nameHash("chat", "someone") {
-		t.Fatalf("%+v", got)
-	}
+	want(t, computerRequest(r, "GET", "/computers/", key, "someone", "", ""), 405)
+	want(t, computerRequest(r, "POST", "/computers/chat:1/stop", key, "someone", "", ""), 400)
 	want(t, computerRequest(r, "DELETE", "/computers/chat:1", key, "someone", "", ""), 204)
 	want(t, computerRequest(r, "DELETE", "/computers/", key, "someone", "", ""), 204)
 	deleted := r.rootd.called("person-delete")
@@ -221,56 +258,3 @@ func TestAppsGatewaySignsAPersonsWebSocketInWithTheirContainersKey(t *testing.T)
 	}
 }
 
-// Beside a large model the unit has room for one computer: another isn't started, and nothing stops for it until the
-// app asks, for one that isn't busy.
-func TestNoRoomStopsNothingUntilTheAppAsks(t *testing.T) {
-	r := newRig(t)
-	f := &terminal{requests: make(chan *http.Request, 8), signIns: make(chan map[string]any, 4)}
-	key := r.chatWithTerminal(t, f)
-	running := 0
-	r.rootd.fail = func(req rootd.Request) error {
-		switch req.Verb {
-		case "person-start":
-			if running >= 1 {
-				return errors.New("there's no room for another terminal now: it would take what's on to 28.3 GB")
-			}
-			running++
-		case "person-stop":
-			running--
-		}
-		return nil
-	}
-	want(t, computerRequest(r, "GET", "/terminal/files/cwd", key, "someone", "chat:1", ""), 200)
-	<-f.requests
-	full := computerRequest(r, "GET", "/terminal/files/cwd", key, "someone", "chat:2", "")
-	want(t, full, 503)
-	if !strings.Contains(full.Body.String(), `"code":"no_room"`) || strings.Contains(full.Body.String(), "28.3 GB") {
-		t.Fatal(full.Body.String())
-	}
-	if stopped := r.rootd.called("person-stop"); len(stopped) != 0 {
-		t.Fatalf("%+v", stopped)
-	}
-	// Busy while a request to it goes on.
-	one := "terminal/" + nameHash("chat", "someone") + "/" + nameHash("chat", "someone", "chat:1")
-	r.rootd.outputs["person-list"] = `[{"label": "chat:1", "kind": "kept", "running": true}]`
-	r.s.persons.mu.Lock()
-	r.s.persons.byName[one].open++
-	r.s.persons.mu.Unlock()
-	if listed := computerRequest(r, "GET", "/computers/", key, "someone", "", ""); !strings.Contains(listed.Body.String(), `"running":true,"busy":true`) {
-		t.Fatal(listed.Body.String())
-	}
-	want(t, computerRequest(r, "POST", "/computers/chat:1/stop", key, "someone", "", ""), 409)
-	r.s.persons.mu.Lock()
-	r.s.persons.byName[one].open--
-	r.s.persons.mu.Unlock()
-	if listed := computerRequest(r, "GET", "/computers/", key, "someone", "", ""); !strings.Contains(listed.Body.String(), `"running":true,"busy":false`) {
-		t.Fatal(listed.Body.String())
-	}
-	want(t, computerRequest(r, "POST", "/computers/chat:1/stop", key, "someone", "", ""), 204)
-	if stopped := r.rootd.called("person-stop"); len(stopped) != 1 || stopped[0].Target != one {
-		t.Fatalf("%+v", stopped)
-	}
-	want(t, computerRequest(r, "GET", "/terminal/files/cwd", key, "someone", "chat:2", ""), 200)
-	<-f.requests
-	want(t, computerRequest(r, "POST", "/computers//stop", key, "someone", "", ""), 400)
-}

@@ -53,11 +53,14 @@ export function stacksOf(app: App, info: WorkloadStatus): WorkloadStack[] {
 	return app.running.map((name) => info.stacks.find((stack) => stack.name === name)).filter((stack) => stack !== undefined)
 }
 
-/** What an app's own services need now, by their measured peaks in MiB, in the app's order: none of another app's. */
+/** What an app's own services need now, by their measured peaks in MiB, in the app's order: none of another app's.
+ * Last, the room reserved for its computer while that API is on, whether one runs or not. */
 export function appMemory(app: App, info: WorkloadStatus): { parts: [string, number][]; total: number } | null {
 	const memory = info.memory
 	if (!memory) return null
-	const parts = app.running
+	const reserved = memory.reserved ?? {}
+	const services = [...app.running, ...app.apis.map((api) => api.service).filter((service) => service in reserved)]
+	const parts = [...new Set(services)]
 		.filter((service) => service in memory.services)
 		.map((service): [string, number] => [service, memory.services[service]])
 	return { parts, total: parts.reduce((sum, [, mib]) => sum + mib, 0) }

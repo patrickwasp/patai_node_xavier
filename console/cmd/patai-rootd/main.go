@@ -243,13 +243,12 @@ func handle(req rootd.Request) (string, error) {
 	case "apps-shown":
 		out, err := stdout(30*time.Second, workload, "show")
 		return string(out), err
-	case "person-start", "person-stop", "person-delete", "person-list":
-		// <service>/<person>/<computer>, or <service>/<person> to delete or list all of a person's computers.
+	case "person-start", "person-stop", "person-delete":
+		// <service>/<person>/<computer>, or <service>/<person> to delete all of a person's computers.
 		parts := strings.Split(req.Target, "/")
-		whole := req.Verb == "person-delete" || req.Verb == "person-list"
+		whole := req.Verb == "person-delete"
 		if len(parts) < 2 || len(parts) > 3 || !stackName.MatchString(parts[0]) || !personName.MatchString(parts[1]) ||
-			len(parts) == 3 && !personName.MatchString(parts[2]) || len(parts) == 2 && !whole ||
-			req.Verb == "person-list" && len(parts) == 3 {
+			len(parts) == 3 && !personName.MatchString(parts[2]) || len(parts) == 2 && !whole {
 			return "", errors.New("bad computer")
 		}
 		args := []string{"person", strings.TrimPrefix(req.Verb, "person-"), parts[0], strings.Join(parts[1:], "/")}

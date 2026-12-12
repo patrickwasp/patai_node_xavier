@@ -56,9 +56,9 @@
   "profile": "standard",
   "profiles": {
     "standard": {
-      "about": "One person's shell and files, held to its limit",
+      "about": "A person's shell and files, held to 512 MiB with swap, reserved while it's on. Measured idle at 44 MiB, and at 240 at most for pandas on a 50 MB CSV, a chart, a PDF, a Word file, Excel from 100k rows and a 24 MP photo",
       "env": {},
-      "memory_mib": 768
+      "memory_mib": 512
     }
   }
 }

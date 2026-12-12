@@ -68,18 +68,18 @@ service's own secret, and passed to the app's services, those its manifest lists
 app's own made secrets, such as its database's password, and its APIs that are on, as PATAI_APIS. show gives the key's
 SHA-256, which is what the console checks it against.
 
-An API whose service is run for each "person", such as Chat's terminal, starts nothing with its app. Its image is
-fetched when the API turns on. A person has computers of it, each the app's for something, such as a chat or a project
-(docs/apps.md, The terminal): the Compose project <service>_<person>_<computer>, started when the console's gateway
+An API whose service is run for each "person", such as Chat's computer, starts nothing with its app. Its image is
+fetched when the API turns on. A person has computers of it, each the app's for something, such as their patbot
+(docs/apps.md, The computer): the Compose project <service>_<person>_<computer>, started when the console's gateway
 asks for it, and stopped when it's been unused for a while, and a folder, /data/<service>/<person>/<computer>, made the
 first time and mounted as its home. Beside the folder, <computer>.json, which only root reads, says whether it's
 temporary, the app's label for it, and when it was made and last used. A temporary computer's folder goes when it
 stops, and at every boot; a kept one's when the app deletes it, or after COMPUTER_DAYS unused. Its key is made with its
-container and kept in /run, so one from before a reboot is made again. Docker never restarts one by itself, and each
-counts in admission while it runs.
+container and kept in /run, so one from before a reboot is made again. Docker never restarts one by itself. One runs at
+a time on the unit, and its room is reserved while the API is on, whether it runs or not, so it can always start.
 
 Admission (docs/apps.md, step 4): what the apps that are on need, by each service's measured peak for its model and
-settings, has to fit the 26 GiB kept for apps. A change that would take it past that, and further than it was, is
+settings, has to fit the 26 GiB kept for apps, and the room reserved for a computer while one is on. A change that would take it past that, and further than it was, is
 refused, saying what takes what. A pinned language model's peak is measured, at a size and a rate for each 1k of
 context; an owner's own is estimated from its file until it has been. An image engine's is measured for each largest
 size, and anything else's is its profile's.
@@ -333,31 +333,42 @@ def memory_of(app, found, state, models=None):
     return int((profiles.get(found.get("profile")) or {}).get("memory_mib") or 0)
 
 
+def reserved(state, models=None):
+    """The room kept for a computer of each service run for each person while its API is on, in MiB: one computer's,
+    as one runs at a time, whether it runs or not, so it can always start (Patrick, 2026-12-12)."""
+    return {name: memory_of(name, manifest(name), state, models) for name in people_services(state)}
+
+
 def needs(state, models=None):
-    """What the apps that are on need, by service, in MiB, with each person's computer that runs."""
+    """What the apps that are on need, by service, in MiB, with the room reserved for a computer."""
     found = {name: memory_of(name, manifest(name), state, models) for name in wanted(state) if manifest(name)}
-    for service, _, _ in people(running=True):
-        if manifest(service):
-            found[service] = found.get(service, 0) + memory_of(service, manifest(service), state, models)
-    return found
+    return {**found, **reserved(state, models)}
+
+
+def budget(state, models=None):
+    """The memory for apps: the 26 GiB, and the room reserved for a computer while one is on, which comes from what the
+    OS keeps and nothing else can use."""
+    return BUDGET_MIB + sum(reserved(state, models).values())
 
 
 def admit(before, after, models_before=None, models_after=None):
     """Refuses a change that would take what's on past the budget, and further past it than it was."""
     then, now = needs(before, models_before), needs(after, models_after)
-    total = sum(now.values())
-    if total <= BUDGET_MIB or total <= sum(then.values()):
+    room = budget(after, models_after)
+    over = sum(now.values()) - room
+    if over <= 0 or over <= sum(then.values()) - budget(before, models_before):
         return
     parts = ", ".join(f"{part_title(after, name)} {gb(mib)}" for name, mib in now.items())
-    raise Failed(f"that needs {gb(total)} GB, past the {gb(BUDGET_MIB)} GB for apps: {parts}")
+    raise Failed(f"that needs {gb(sum(now.values()))} GB, past the {gb(room)} GB for apps: {parts}")
 
 
 def part_title(state, name):
-    """What an owner calls a service: the API it serves, or its own title."""
+    """What an owner calls a service: the API it serves, or its own title. A computer's is its reserved room."""
     for app in state["chosen"]:
         for api in (app_manifest(app) or {}).get("apis") or []:
             if api["service"] == name:
-                return api.get("title") or api["name"]
+                title = api.get("title") or api["name"]
+                return f"{title}, reserved" if api.get("person") else title
     return (manifest(name) or {}).get("title") or name
 
 
@@ -1299,15 +1310,6 @@ def computers_of(service, person):
     return sorted(name for name in names if PERSON.fullmatch(name) and os.path.isdir(f"{parent}/{name}"))
 
 
-def folder_size(folder):
-    total = 0
-    for top, _, files in os.walk(folder):
-        for name in files:
-            with contextlib.suppress(OSError):
-                total += os.lstat(os.path.join(top, name)).st_size
-    return total
-
-
 def sweep_computers(temporary_only=False):
     """Deletes each person computer's folder that's temporary, or kept and unused for COMPUTER_DAYS, unless it runs.
     Never fails: hold runs it before Docker starts, at every boot."""
@@ -1355,8 +1357,9 @@ def image_here(found):
 
 def person_start(service, name, kind="kept", label=""):
     """One of a person's computers, started if it isn't running, for patai-rootd: where it answers, on loopback, and its
-    key, as JSON. A new one counts in admission, and needs its image here already, which its app's start gets: a person
-    isn't held up behind a model's download."""
+    key, as JSON. Its room is reserved while its API is on, and one runs at a time on the unit: the gateway stops
+    another that's idle first. It needs its image here already, which its app's start gets: a person isn't held up
+    behind a model's download."""
     person, _, computer = name.partition("/")
     found = manifest(service)
     if not found or not found.get("person") or not PERSON.fullmatch(person) or not PERSON.fullmatch(computer):
@@ -1370,11 +1373,9 @@ def person_start(service, name, kind="kept", label=""):
             raise Failed(f"{title} isn't on")
         if not image_here(found):
             raise Failed(f"{title} isn't ready yet: its image is still to come")
-        if (service, person, computer) not in people(running=True):
-            total = sum(needs(state).values()) + memory_of(service, found, state)
-            if total > BUDGET_MIB:
-                raise Failed(f"there's no room for another {title.lower()} now: it would take what's on to "
-                             f"{gb(total)} GB, past the {gb(BUDGET_MIB)} GB for apps")
+        others = [one for one in people(running=True) if one[0] == service and one != (service, person, computer)]
+        if others:
+            raise Failed(f"there's no room for another {title.lower()} now: one runs at a time, and another is running")
         try:
             with open(f"{PEOPLE_KEYS}/{project}") as f:
                 key = f.read().strip()
@@ -1450,20 +1451,6 @@ def person_delete(service, name):
         if not computer:
             with contextlib.suppress(OSError):
                 os.rmdir(f"{DATA}/{service}/{person}")
-
-
-def person_list(service, person):
-    """Each of a person's computers: the app's label for it, whether it's temporary, when it was made and last used,
-    how big its folder is, and whether it runs."""
-    person_name(service, person, whole=True)
-    running = {computer for one, who, computer in people(running=True) if one == service and who == person}
-    listed = []
-    for computer in computers_of(service, person):
-        record = computer_record(service, person, computer) or {}
-        listed.append({"computer": computer, "label": record.get("label", ""), "kind": record.get("kind", "kept"),
-                       "made": record.get("made", ""), "used": record.get("used", ""), "running": computer in running,
-                       "size": folder_size(f"{DATA}/{service}/{person}/{computer}")})
-    print(json.dumps(listed))
 
 
 def person_sweep():
@@ -1613,13 +1600,14 @@ def show():
         running.setdefault(service, []).append(f"{person}/{computer}")
     print(json.dumps({"chosen": state["chosen"], "apis": apis, "services": wanted(state), "models": models,
                       "settings": settings, "secrets": secret_state, "used": used, "keys": app_keys(), "oidc": oidc_secrets(),
-                      "people": running, "memory": {"budget": BUDGET_MIB, "services": needs(state)}}))
+                      "people": running,
+                      "memory": {"budget": budget(state), "services": needs(state), "reserved": reserved(state)}}))
 
 
 def main():
     args = sys.argv[1:]
     usage = ("usage: patai-workload hold|serve|start <app>|stop <app>|api on|off <app> <api>|fetch <app>|cancel|show|"
-             "set <service> <json>|secret <service> <name>|model ...|person start|stop|delete|list|sweep ...")
+             "set <service> <json>|secret <service> <name>|model ...|person start|stop|delete|sweep ...")
     try:
         if args == ["serve"]:
             serve()
@@ -1642,8 +1630,8 @@ def main():
             model(*args[1:])
         elif args[:2] == ["person", "start"] and len(args) in (4, 6):
             person_start(*args[2:])
-        elif len(args) == 4 and args[0] == "person" and args[1] in ("stop", "delete", "list"):
-            {"stop": person_stop, "delete": person_delete, "list": person_list}[args[1]](*args[2:])
+        elif len(args) == 4 and args[0] == "person" and args[1] in ("stop", "delete"):
+            {"stop": person_stop, "delete": person_delete}[args[1]](*args[2:])
         elif args == ["person", "sweep"]:
             person_sweep()
         else:

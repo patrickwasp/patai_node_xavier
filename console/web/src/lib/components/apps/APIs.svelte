@@ -18,7 +18,7 @@
 			stack?.models.find((candidate) => candidate.in_use) ??
 			(stack && !stack.one_model ? stack.models.find((m) => m.kept) : undefined)
 		const service = stack?.services[0]
-		// Each running computer is <person>/<computer>: a person with three is one person.
+		// Each running computer is <person>/<computer>, one at a time on the node.
 		const people = new Set((info.people?.[item.service] ?? []).map((name) => name.split("/")[0])).size
 		return [
 			!app.key && item.routes.join(", "),

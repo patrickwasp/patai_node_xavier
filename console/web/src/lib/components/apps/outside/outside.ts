@@ -43,7 +43,6 @@ export const DATA_KINDS = [
 	{ value: "memories", label: "Memories", hint: "What patai remembers about them" },
 	{ value: "project", label: "Project", hint: "A project's instructions and files" },
 	{ value: "connectors", label: "Connectors", hint: "Gmail and the others each person adds" },
-	{ value: "computer", label: "Computer", hint: "The chat's computer, and what's on it" },
 ]
 
 /** What a service may have, in a few words. */

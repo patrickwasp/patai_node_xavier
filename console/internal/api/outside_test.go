@@ -379,8 +379,10 @@ func TestWhatAServiceMayHave(t *testing.T) {
 	want(t, put("lan", "everything", owner), 400)
 	want(t, r.do("PUT", "/api/v1/outside/services/lan/data", map[string]any{}, opts{cookie: owner}), 400)
 	want(t, put("nope", []string{}, owner), 400)
-	want(t, put("lan", []string{"computer", "memories", "memories"}, owner), 200)
-	if m := listed(); m.Level != "chosen" || !slices.Equal(*m.Kinds, []string{"memories", "computer"}) {
+	// Only patbot has a computer, and patbot answers on the node's own model: no service gets one.
+	want(t, put("lan", []string{"computer"}, owner), 400)
+	want(t, put("lan", []string{"connectors", "memories", "memories"}, owner), 200)
+	if m := listed(); m.Level != "chosen" || !slices.Equal(*m.Kinds, []string{"memories", "connectors"}) {
 		t.Fatalf("%+v", m)
 	}
 
