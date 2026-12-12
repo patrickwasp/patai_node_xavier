@@ -49,9 +49,13 @@ type signins struct {
 	loops   sync.Once
 }
 
+// init makes each map a zero signins lacks, on its own: the flush makes touched anew, perhaps before any request has
+// come, so touched being there says nothing of held.
 func (b *signins) init() {
 	if b.touched == nil {
 		b.touched = map[string]store.Touch{}
+	}
+	if b.held == nil {
 		b.held = map[string]map[uint64]heldOn{}
 	}
 }
@@ -89,6 +93,7 @@ func (b *signins) unwritten(hash string) (string, []string) {
 func (b *signins) hold(ctx context.Context, hash, app string) (context.Context, func()) {
 	ctx, cancel := context.WithCancel(ctx)
 	b.mu.Lock()
+	defer b.mu.Unlock()
 	b.init()
 	b.next++
 	id := b.next
@@ -96,15 +101,20 @@ func (b *signins) hold(ctx context.Context, hash, app string) (context.Context, 
 		b.held[hash] = map[uint64]heldOn{}
 	}
 	b.held[hash][id] = heldOn{cancel: cancel, app: app}
-	b.mu.Unlock()
 	return ctx, func() {
-		b.mu.Lock()
-		delete(b.held[hash], id)
-		if len(b.held[hash]) == 0 {
-			delete(b.held, hash)
-		}
-		b.mu.Unlock()
+		b.release(hash, id)
 		cancel()
+	}
+}
+
+// release ends one hold. Like every method here it unlocks with defer, so a panic can't leave the lock held and every
+// request after it waiting.
+func (b *signins) release(hash string, id uint64) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	delete(b.held[hash], id)
+	if len(b.held[hash]) == 0 {
+		delete(b.held, hash)
 	}
 }
 
