@@ -1,5 +1,5 @@
-# Open Terminal (docs/apps.md, The terminal): a shell, files and code, a computer of one of a person's chats or projects
-# in the Chat app. The console starts one when the app first asks for it through the gateway for apps, as the Compose
+# Open Terminal (docs/apps.md, The computer): a shell, files and code, the computer of a person's patbot in the Chat
+# app. The console starts one when the app first asks for it through the gateway for apps, as the Compose
 # project open-terminal_<person>_<computer>, and stops it after 10 minutes unused. Its files stay in
 # /data/open-terminal/<person>/<computer> until the app deletes it, or 30 days unused. manifest.json pins its image.
 #
@@ -20,7 +20,11 @@ services:
     working_dir: /home/user
     # The same host name for everyone, so what Open Terminal says about itself is the same too.
     hostname: terminal
-    mem_limit: 768m
+    # 512 MiB, swap included, which here is compressed RAM: without memswap_limit Docker lets it swap as much again.
+    # Its room is reserved while Chat's Computer is on (patai-workload, reserved). Past it the kernel kills the one
+    # process that went over, and the shell and Open Terminal go on.
+    mem_limit: 512m
+    memswap_limit: 512m
     cpus: 2
     pids_limit: 512
     security_opt:

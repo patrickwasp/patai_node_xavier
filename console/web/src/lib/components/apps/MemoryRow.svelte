@@ -1,4 +1,5 @@
-<!-- What an app's own services need, by their measured peaks, against the memory kept for apps, in the app's order. -->
+<!-- What an app's own services need, by their measured peaks, against the memory kept for apps, in the app's order,
+	and the room reserved for its computer while that's on: "Computer, reserved". -->
 <script lang="ts">
 	import Row from "#lib/components/Row.svelte"
 	import { appMemory, serviceTitle } from "#lib/apps.ts"
@@ -20,7 +21,7 @@
 {#if memory}
 	<Row label="Memory"
 		>{`${size(total)} of ${size(memory.budget)}: `}{parts
-			.map(([service, mib]) => `${serviceTitle(app, service, info.stacks)} ${size(mib)}`)
+			.map(([service, mib]) => `${serviceTitle(app, service, info.stacks)}${service in (memory.reserved ?? {}) ? ", reserved" : ""} ${size(mib)}`)
 			.join(", ")}</Row
 	>
 {/if}

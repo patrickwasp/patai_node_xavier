@@ -54,7 +54,7 @@
     {
       "name": "terminal",
       "title": "Computer",
-      "about": "A shell and files for each person, in a container of their own, where patai runs the commands they allow, and a terminal they type in. 0.75 GiB for each person using it.",
+      "about": "patbot's shell and files, where it runs the commands you allow, and a terminal you type in. 0.5 GiB kept for it while it's on, one at a time on the node.",
       "service": "open-terminal",
       "person": true,
       "routes": ["/terminal/"]

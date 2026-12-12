@@ -89,7 +89,7 @@ Models, images and updates are the node's own to download, never a container's.
 | Network | Way out | Services on it |
 | --- | --- | --- |
 | `patai-web` | The LAN and the internet | SearXNG, to its search engines; the Chat server, to the pages it reads, Gmail, connectors and outside models; the agentic API, to a search provider and the MCP servers a request names |
-| `patai-terminals` | The internet and DNS, not the LAN or the node | Each person's computer (The terminal) |
+| `patai-terminals` | The internet and DNS, not the LAN or the node | patbot's computer (The computer) |
 | `patai-ai`, `patai-chat` | None: internal | The model, SearXNG and the agentic API; the Chat server and its Postgres |
 | A service's own | None | llama.cpp, embeddings, images, speech to text, text to speech, Chat's pages |
 
@@ -570,8 +570,8 @@ included, and longer when Gemma repeated a long output.
 #### For Chat
 
 **Agreed 2026-11-21**, with all ten of the plan's decisions as recommended (patai_chat `docs/code-runs.md`). Chat would run quick Python, data and charts
-in the interpreter, which starts at once and needs nothing allowed, and keep the chat's computer for files that last,
-installs and long work. Chat runs its own tool loop on the model, so it calls a run directly rather than through the
+in the interpreter, which starts at once and needs nothing allowed, and keep patbot's computer for files that last,
+installs and long work (2026-12-12: only patbot has a computer; every chat has the interpreter). Chat runs its own tool loop on the model, so it calls a run directly rather than through the
 Responses API's tool. What the node needs:
 
 - **The Chat app's Code API** (`apps/chat/manifest.json`): agentic-api's `/v1/containers`, through the gateway for apps
@@ -742,7 +742,7 @@ pgvector 0.8.7, `patai-postgres`, with a database of its own. Open WebUI was the
 | Images | `sd-cpp` | Off |
 | Speech to text | `speech-to-text` | On |
 | Text to speech | `text-to-speech` | On |
-| Computer | `open-terminal`, a container for each person (The terminal) | Off |
+| Computer | `open-terminal`, patbot's, one at a time on the node, 0.5 GiB reserved (The computer) | Off |
 
 Its services run once if the AI API is on too, but its APIs are its own: owners' keys reach the AI API's, and the
 app's key reaches only these, through the gateway for apps.
@@ -883,53 +883,60 @@ kinds of data and each person's choice, is patai_chat `docs/outside-data.md`, wi
   `/v1/models` never waits on DNS; a name DNS doesn't answer for keeps what it was. It says nothing of what the service
   may have: that's its level, by the owner's word.
 
-## The terminal
+## The computer
 
-`workloads/open-terminal` is the Chat app's computers, behind its Computer API: Open Terminal 0.17.13's slim image,
-built from its release's source, with numpy, pandas, matplotlib, Pillow, openpyxl, python-pptx and python-docx, and
-pip. A shell, files and Python, with no sudo, no browser and no desktop. An app with a `person` API at `/terminal/`
-gets a computer for each thing it names, such as a chat or a project (patai_chat `docs/research/chat-computers.md`):
+`workloads/open-terminal` is patbot's computer in the Chat app, behind its Computer API: Open Terminal 0.17.13's slim
+image, built from its release's source, with numpy, pandas, matplotlib, Pillow, openpyxl, python-pptx and python-docx,
+and pip. A shell, files and Python, with no sudo, no browser and no desktop. Only patbot has one (Patrick,
+2026-12-12): every chat has the code interpreter instead (The code interpreter). An app with a `person` API at
+`/terminal/` gets a computer for each thing it names, and Chat names one for each person, `patbot`:
 
 - **Names.** The app says whose a request is in `X-User-Id` and which of their computers in `X-Computer`, its own
-  name for it, such as `chat:<id>`, and `X-Computer-Kind: temporary` for one that goes when it stops. Only the app
-  holds the key that reaches the gateway for apps, so the gateway takes its word. It names the person and the computer
-  by parts of hashes, so neither says anything about them.
+  name for it, such as `patbot`, and `X-Computer-Kind: temporary` for one that goes when it stops. Only the app holds
+  the key that reaches the gateway for apps, so the gateway takes its word. It names the person and the computer by
+  parts of hashes, so neither says anything about them.
 - **Each computer** is the Compose project `open-terminal_<person>_<computer>`, which `patai-rootd` starts the first
   time it's used and stops after 10 minutes unused, and a folder, `/data/open-terminal/<person>/<computer>`, mounted as
   its home. Beside the folder, `<computer>.json`, which only root reads, has whether it's temporary, the app's name
   for it, and when it was made and last used. A person's folder holds only these, and only root lists it.
 - **Kept** until the app deletes it, or 30 days unused: the console has the unit sweep once an hour. A temporary
   computer's folder goes when it stops, and at every boot, before Docker starts.
-- **At most three** of a person's run at once: a fourth stops the one used longest ago that isn't busy. When the unit
-  has no room for another, as beside Gemma 4 26B, which leaves room for one, the gateway answers 503 `no_room` and
-  stops nothing (Patrick, 2026-11-18): the app may offer the person to stop one of theirs that isn't busy. Each still
-  counts its 768 MiB in admission; idle, one takes about 64 MiB.
-- **`/computers/`** on the gateway for apps, with the app's key and `X-User-Id`: `GET` lists the person's computers by
-  the app's names, with their size, when each was last used, whether it runs and whether it's busy (a request to it
-  going on, or its terminal open); `POST /computers/<name>/stop` stops one, 409 if it's busy, keeping its files unless
-  it's temporary; `DELETE /computers/<name>` deletes one with its files, and `DELETE /computers/` every one. Chat
-  calls it when a chat, a project or a person is deleted.
+- **Reserved, so it always starts** (Patrick, 2026-12-12). While the API is on, admission counts one computer's
+  512 MiB as "Computer, reserved", whether one runs or not, and the budget for apps grows by it (Memory): nothing else
+  can use that room, and turning the API on always fits. **One runs at a time on the node:** the gateway stops
+  another that's idle first, anyone's, its files kept, and while another is busy (a request to it going on, or its
+  terminal open) it answers 503 `no_room`, which Chat says once in the answer that needed it. One the gateway hasn't
+  seen, as after the console restarts, it learns from the unit and stops if it's idle.
+- **`DELETE /computers/<name>`** on the gateway for apps, with the app's key and `X-User-Id`, deletes one with its
+  files, and `DELETE /computers/` every one the person has. Chat calls it when patbot's history or a person is deleted.
 - The gateway sends each request on with that container's own key, made with it, in place of the app's, which never
   reaches a container a person can run commands in. A WebSocket signs in with its first message, so the gateway
   answers the handshake, checks that message and opens its own to the container.
-- Each is held to 768 MiB, 2 cores and 512 processes, runs with no new privileges, and is never restarted by Docker.
-  Each that runs counts its 768 MiB in admission. There's no shell history, and Open Terminal's record of each command
-  is in `/tmp`, so it goes with the container.
+- Each is held to **512 MiB with its swap**, which here is compressed RAM (without `memswap_limit` Docker lets a
+  container swap as much again: one reached 1,268 MiB), 2 cores and 512 processes, runs with no new privileges, and is
+  never restarted by Docker. Past 512 MiB the kernel kills the one process that went over, within a second: its
+  command ends with exit 137 and `Killed`, and the shell and Open Terminal go on. There's no shell history, and Open
+  Terminal's record of each command is in `/tmp`, so it goes with the container.
 - Its network, `patai-terminals`, lets no container reach another, and the firewall gives it the internet and DNS but
   not the LAN or the node itself.
 - Every container's host is called `terminal`.
-- Measured on patai-dev, under Open WebUI: an image of 84 MB to pull, a container answering in about 7 s and taking
-  48 MiB idle, before the Python libraries went in.
+- **Measured on patai-dev, 2026-12-12**, through Open Terminal's own API as Chat calls it, peak resident and swapped:
+  44 MiB idle, 142 with numpy, pandas, matplotlib, openpyxl, python-docx, python-pptx and Pillow loaded, 169 for
+  pandas on a 50 MB CSV (600k rows), 191 for a chart of it, 117 for a 20-page PDF of charts, 109 for a Word report,
+  230 for Excel from 100k rows, 240 for a 24 MP photo, 87 for pip. Excel from all 600k rows needs more and is killed.
+  Ready 6-7 s after it starts. With one filled to 768 MiB beside the 26B answering two long prompts, Text to speech and
+  Documents, the unit kept 5.07 GiB available (2026-12-11).
 
 ## Memory
 
-What the apps that are on need has to fit the **26 GiB kept for apps**. A change that would take it past that, and
+What the apps that are on need has to fit the **26 GiB kept for apps**, and the 512 MiB reserved for a computer while
+Chat's Computer is on, which adds to the budget and only a computer can use (The computer). A change that would take it past that, and
 further than it was, is refused, naming what takes what. Each service's peak is measured alone: a pinned language
 model's at a size plus a rate for each 1k of context, and what each request at once keeps of its checkpoints, the image
 engine's for each largest size, anything else's by its profile. An owner's own model is estimated from its file until it's measured. Peaks are measured with nvmap's pool
 counted, so added up they run high, and 26 GiB leaves at least 3.4 of the 30.3 the OS doesn't use. Within the OS's
-share the console's services, Docker's daemons, SSH and mDNS keep their memory under pressure (`console.md`, Memory). No app has
-a reservation, and CUDA memory can't have one.
+share the console's services, Docker's daemons, SSH and mDNS keep their memory under pressure (`console.md`, Memory). With
+the computer's reservation at least 2.9 stays. No other app has a reservation, and CUDA memory can't have one.
 
 ## Measured
 

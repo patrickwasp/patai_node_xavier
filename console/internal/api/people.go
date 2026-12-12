@@ -26,32 +26,28 @@ import (
 	"patai/console/internal/rootd"
 )
 
-// A person's computers of a service run for each person, such as Chat's terminal (docs/apps.md, The terminal): the
+// A person's computers of a service run for each person, such as Chat's computer (docs/apps.md, The computer): the
 // app's own server asks for one through the gateway for apps, with the app's key, saying whose it is in X-User-Id and
-// which of theirs in X-Computer, its own name for it, such as chat:<id>, and X-Computer-Kind: temporary for one that's
+// which of theirs in X-Computer, its own name for it, such as patbot, and X-Computer-Kind: temporary for one that's
 // deleted when it stops. Only the app holds that key, so the headers are the app's word. The gateway has patai-rootd
 // start the computer when it's first used, sends each request on with its container's own key in place of the app's,
 // and stops it once it has gone unused for personIdle. So the app's key never reaches a container a person can run
-// commands in. A person runs at most computersEach at once: another stops the one used longest ago that's idle. When
-// the unit has no room for another, as beside a large model, the gateway says so, no_room, and stops nothing: the app
-// may offer the person to stop one of theirs that isn't busy.
+// commands in. One runs at a time on the unit, whose room is reserved while its API is on (patai-workload, reserved):
+// another that's idle, anyone's, is stopped first, its files kept, and one that's busy means no room now, no_room.
 //
-// At /computers/ the app lists a person's computers, with whether each runs and is busy, stops one, and deletes them,
-// one by its name or all of them, as when a chat or a person is deleted. The reaper also has the unit sweep those unused
-// for 30 days, once an hour.
+// At /computers/ the app deletes a person's computers, one by its name or all of them, as when their patbot or they are
+// deleted. The reaper also has the unit sweep those unused for 30 days, once an hour.
 
 const (
 	personIdle  = 10 * time.Minute
 	personStart = 2 * time.Minute
 	// The longest sign-in message a WebSocket's first frame may be.
 	signInMax = 64 << 10
-	// How many of a person's computers run at once.
-	computersEach = 3
-	sweepEvery    = time.Hour
+	sweepEvery = time.Hour
 )
 
-// errNoRoom is the unit's answer when another computer would take it past its memory budget.
-var errNoRoom = errors.New("no room for another computer now")
+// errNoRoom is the answer while another computer is busy: one runs at a time.
+var errNoRoom = errors.New("no room for another computer now: another is in use")
 
 // computerLabel is what an app may call a computer.
 var computerLabel = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9:._-]{0,99}$`)
@@ -104,37 +100,58 @@ func computerOf(app string, r *http.Request) (computer, bool) {
 		temporary: r.Header.Get("X-Computer-Kind") == "temporary"}, true
 }
 
-// roomFor stops the person's computer used longest ago that's idle, if they already run computersEach, and says
-// whether there's room for another.
-func (s *Server) roomFor(service, who string) bool {
-	prefix := service + "/" + who + "/"
+// roomFor makes room for the computer name, as one runs at a time on the unit: another that's idle, anyone's, is
+// stopped, its files kept. It says whether there's room, which there isn't while another is busy, a request to it going
+// on or its terminal open.
+func (s *Server) roomFor(service, name string) bool {
 	s.persons.mu.Lock()
-	running, oldest := 0, ""
-	for name, p := range s.persons.byName {
-		if !strings.HasPrefix(name, prefix) || p.target == nil {
+	var others []string
+	for other, p := range s.persons.byName {
+		if other == name || !strings.HasPrefix(other, service+"/") {
 			continue
 		}
-		running++
-		if p.open == 0 && (oldest == "" || p.used.Before(s.persons.byName[oldest].used)) {
-			oldest = name
+		if p.open > 0 {
+			s.persons.mu.Unlock()
+			return false
 		}
+		others = append(others, other)
 	}
-	if running < computersEach {
-		s.persons.mu.Unlock()
-		return true
+	for _, other := range others {
+		delete(s.persons.byName, other)
 	}
-	if oldest == "" {
-		s.persons.mu.Unlock()
-		return false
-	}
-	delete(s.persons.byName, oldest)
 	s.persons.mu.Unlock()
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	defer cancel()
-	if _, err := s.Rootd.Call(ctx, rootd.Request{Verb: "person-stop", Target: oldest}); err != nil {
-		log.Printf("stopping %s: %v", oldest, err)
+	for _, other := range others {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		if _, err := s.Rootd.Call(ctx, rootd.Request{Verb: "person-stop", Target: other}); err != nil {
+			log.Printf("stopping %s: %v", other, err)
+		}
+		cancel()
 	}
 	return true
+}
+
+// learnRunning adds each computer that runs which the gateway hasn't seen, as after the console restarts, its time
+// starting now, and says whether there was one.
+func (s *Server) learnRunning(ctx context.Context) bool {
+	v, err := s.view(ctx)
+	if err != nil {
+		return false
+	}
+	learned := false
+	s.persons.mu.Lock()
+	defer s.persons.mu.Unlock()
+	if s.persons.byName == nil {
+		s.persons.byName = map[string]*person{}
+	}
+	for service, list := range v.running {
+		for _, who := range list {
+			if name := service + "/" + who; s.persons.byName[name] == nil {
+				s.persons.byName[name] = &person{used: time.Now()}
+				learned = true
+			}
+		}
+	}
+	return learned
 }
 
 // openPerson has the computer started if it isn't known to run, and counts a request to it until done.
@@ -147,12 +164,20 @@ func (s *Server) openPerson(ctx context.Context, service string, c computer) (ta
 	}
 	s.persons.mu.Unlock()
 	if target == nil {
-		if !s.roomFor(service, c.who) {
-			return nil, "", nil, errors.New("this person's computers are all busy: try again when one's done")
-		}
 		ctx, cancel := context.WithTimeout(ctx, personStart)
 		defer cancel()
-		resp, err := s.Rootd.Call(ctx, rootd.Request{Verb: "person-start", Target: name, Temporary: c.temporary, Label: c.label})
+		var resp rootd.Response
+		for tried := false; ; tried = true {
+			if !s.roomFor(service, name) {
+				return nil, "", nil, errNoRoom
+			}
+			resp, err = s.Rootd.Call(ctx, rootd.Request{Verb: "person-start", Target: name, Temporary: c.temporary, Label: c.label})
+			// Another runs that the gateway hadn't seen: once it knows, that one's stopped if it's idle.
+			if err != nil && strings.Contains(err.Error(), "no room") && !tried && s.learnRunning(ctx) {
+				continue
+			}
+			break
+		}
 		if err != nil && strings.Contains(err.Error(), "no room") {
 			return nil, "", nil, errNoRoom
 		}
@@ -406,10 +431,8 @@ func writeText(w io.Writer, payload []byte) error {
 	return err
 }
 
-// computers is /computers/ for an app with a service run for each person: GET lists the person's computers there, by
-// the app's names for them, with whether each runs and is busy, a request to it going on or its terminal open; POST
-// /computers/<name>/stop stops one that isn't busy, keeping its files unless it's temporary; DELETE /computers/<name>
-// deletes one, and DELETE /computers/ every one they have.
+// computers is /computers/ for an app with a service run for each person: DELETE /computers/<name> deletes one of the
+// person's, with its files, and DELETE /computers/ every one they have.
 func (s *Server) computers(w http.ResponseWriter, r *http.Request, app string, v *view) {
 	services := map[string]bool{}
 	for _, service := range v.people[app] {
@@ -429,82 +452,32 @@ func (s *Server) computers(w http.ResponseWriter, r *http.Request, app string, v
 		return
 	}
 	label := strings.TrimPrefix(r.URL.Path, "/computers/")
-	stop := strings.HasSuffix(label, "/stop")
-	label = strings.TrimSuffix(label, "/stop")
-	if stop && label == "" || label != "" && !computerLabel.MatchString(label) {
+	if label != "" && !computerLabel.MatchString(label) {
 		apiError(w, http.StatusBadRequest, "invalid_request_error", "bad_computer", "that isn't a computer's name")
+		return
+	}
+	if r.Method != http.MethodDelete {
+		apiError(w, http.StatusMethodNotAllowed, "invalid_request_error", "method_not_allowed", "DELETE")
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
 	defer cancel()
-	switch {
-	case r.Method == http.MethodGet && label == "":
-		resp, err := s.Rootd.Call(ctx, rootd.Request{Verb: "person-list", Target: service + "/" + who})
-		if err != nil {
-			apiError(w, http.StatusServiceUnavailable, "server_error", "unavailable", err.Error())
-			return
-		}
-		var listed []struct {
-			Label   string `json:"label"`
-			Kind    string `json:"kind"`
-			Made    string `json:"made"`
-			Used    string `json:"used"`
-			Size    int64  `json:"size"`
-			Running bool   `json:"running"`
-		}
-		json.Unmarshal([]byte(resp.Output), &listed)
-		type entry struct {
-			Name      string `json:"name"`
-			Temporary bool   `json:"temporary"`
-			Made      string `json:"made"`
-			Used      string `json:"used"`
-			Size      int64  `json:"size"`
-			Running   bool   `json:"running"`
-			Busy      bool   `json:"busy"`
-		}
-		out := []entry{}
-		s.persons.mu.Lock()
-		for _, c := range listed {
-			p := s.persons.byName[service+"/"+who+"/"+hashed(app, r.Header.Get("X-User-Id"), c.Label)]
-			out = append(out, entry{c.Label, c.Kind == "temporary", c.Made, c.Used, c.Size, c.Running, p != nil && p.open > 0})
-		}
-		s.persons.mu.Unlock()
-		writeJSON(w, http.StatusOK, map[string]any{"computers": out})
-	case r.Method == http.MethodPost && stop:
-		name := service + "/" + who + "/" + hashed(app, r.Header.Get("X-User-Id"), label)
-		s.persons.mu.Lock()
-		if p := s.persons.byName[name]; p != nil && p.open > 0 {
-			s.persons.mu.Unlock()
-			apiError(w, http.StatusConflict, "invalid_request_error", "busy", "it's being used")
-			return
-		}
-		delete(s.persons.byName, name)
-		s.persons.mu.Unlock()
-		if _, err := s.Rootd.Call(ctx, rootd.Request{Verb: "person-stop", Target: name}); err != nil {
-			apiError(w, http.StatusServiceUnavailable, "server_error", "unavailable", err.Error())
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
-	case r.Method == http.MethodDelete && !stop:
-		target := service + "/" + who
-		if label != "" {
-			target += "/" + hashed(app, r.Header.Get("X-User-Id"), label)
-		}
-		s.persons.mu.Lock()
-		for name := range s.persons.byName {
-			if name == target || strings.HasPrefix(name, target+"/") {
-				delete(s.persons.byName, name)
-			}
-		}
-		s.persons.mu.Unlock()
-		if _, err := s.Rootd.Call(ctx, rootd.Request{Verb: "person-delete", Target: target}); err != nil {
-			apiError(w, http.StatusServiceUnavailable, "server_error", "unavailable", err.Error())
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
-	default:
-		apiError(w, http.StatusMethodNotAllowed, "invalid_request_error", "method_not_allowed", "GET, POST .../stop or DELETE")
+	target := service + "/" + who
+	if label != "" {
+		target += "/" + hashed(app, r.Header.Get("X-User-Id"), label)
 	}
+	s.persons.mu.Lock()
+	for name := range s.persons.byName {
+		if name == target || strings.HasPrefix(name, target+"/") {
+			delete(s.persons.byName, name)
+		}
+	}
+	s.persons.mu.Unlock()
+	if _, err := s.Rootd.Call(ctx, rootd.Request{Verb: "person-delete", Target: target}); err != nil {
+		apiError(w, http.StatusServiceUnavailable, "server_error", "unavailable", err.Error())
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // reapPeople stops each computer once it has gone unused for personIdle, and has the unit sweep those unused for 30
@@ -520,20 +493,7 @@ func (s *Server) reapPeople() {
 			}
 			cancel()
 		}
-		if v, err := s.view(context.Background()); err == nil {
-			s.persons.mu.Lock()
-			if s.persons.byName == nil {
-				s.persons.byName = map[string]*person{}
-			}
-			for service, list := range v.running {
-				for _, who := range list {
-					if name := service + "/" + who; s.persons.byName[name] == nil {
-						s.persons.byName[name] = &person{used: time.Now()}
-					}
-				}
-			}
-			s.persons.mu.Unlock()
-		}
+		s.learnRunning(context.Background())
 		var idle []string
 		s.persons.mu.Lock()
 		for name, p := range s.persons.byName {

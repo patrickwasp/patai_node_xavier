@@ -312,8 +312,9 @@ export type WorkloadStatus = {
   fetch: WorkloadFetch | null
   /** Every service this release has. */
   stacks: WorkloadStack[]
-  /** What the apps that are on need, by service, against the budget for apps, in MiB. */
-  memory: { budget: number; services: Record<string, number> } | null
+  /** What the apps that are on need, by service, against the budget for apps, in MiB. `reserved` is the room kept for
+   * a computer while its API is on, by its service: it's in `services`, and the budget grows by it. */
+  memory: { budget: number; services: Record<string, number>; reserved?: Record<string, number> } | null
   /** Each service run for each person: the people whose runs. */
   people?: Record<string, string[]> | null
 }

@@ -183,7 +183,7 @@ class Base(unittest.TestCase):
 
 
 class People(Base):
-    """A service run for each person: Chat's terminal, a computer for each of a person's chats."""
+    """A service run for each person: Chat's computer, one for each person's patbot."""
     PERSON = "0123456789abcdef"
     COMPUTER = "fedcba9876543210"
     NAME = f"{PERSON}/{COMPUTER}"
@@ -275,16 +275,44 @@ class People(Base):
         os.remove(f"{self.root}/image-ghcr.io_x_terminal_1")
         self.assertIn("its image is still to come", self.run_it("person", "start", "terminal", self.NAME))
 
-    def test_not_past_the_budget(self):
+    def test_one_runs_at_a_time(self):
         self.on()
-        self.write("people-running", "".join(f"terminal_{self.PERSON}_{n:016x}\n" for n in range(40)))
-        self.assertIn("no room for another terminal", self.run_it("person", "start", "terminal", self.NAME))
+        self.write("people-running", f"terminal_{self.PERSON[::-1]}_0000000000000001\n")
+        self.assertIn("no room for another terminal now: one runs at a time",
+                      self.run_it("person", "start", "terminal", self.NAME))
         self.assertNotIn(" up ", self.calls())
 
-    def test_those_running_count_in_admission(self):
+    def test_its_room_is_reserved_while_its_api_is_on(self):
+        # Whether one runs or not, so it can always start: the budget grows by it, and nothing else can use it.
+        self.choose("platform")
+        self.assertNotIn("terminal", self.w.needs(self.w.desired()))
+        self.assertEqual(self.w.budget(self.w.desired()), 26624)
         self.on()
-        self.write("people-running", f"{self.project}\nterminal_{self.PERSON}_0000000000000001\nllama\n")
-        self.assertEqual(self.w.needs(self.w.desired())["terminal"], 2 * 768)
+        self.assertEqual(self.w.needs(self.w.desired())["terminal"], 768)
+        self.assertEqual(self.w.budget(self.w.desired()), 26624 + 768)
+        self.write("people-running", f"{self.project}\nllama\n")
+        self.assertEqual(self.w.needs(self.w.desired())["terminal"], 768)
+        self.assertIsNone(self.run_it("show"))
+        memory = json.loads(self.out)["memory"]
+        self.assertEqual((memory["budget"], memory["reserved"]), (26624 + 768, {"terminal": 768}))
+
+    def test_turning_it_on_always_fits(self):
+        self.choose("platform")
+        self.w.BUDGET_MIB = 1
+        self.assertIsNone(self.run_it("api", "on", "platform", "shell"))
+        self.assertIn("shell", self.state()["apis"]["platform"])
+
+    def test_an_app_that_doesnt_fit_names_the_reservation(self):
+        self.app("big")
+        found = json.loads(open(f"{self.root}/recipes/big/manifest.json").read())
+        found["profiles"]["standard"]["memory_mib"] = 26624
+        self.write("recipes/big/manifest.json", json.dumps(found))
+        self.write("apps/platform/manifest.json", json.dumps({"name": "platform", "apis": [
+            {"name": "chat", "service": "llama", "always": True}, {"name": "shell", "service": "terminal", "person": True},
+            {"name": "big", "title": "Big", "service": "big"}]}))
+        self.on()
+        refused = str(self.run_it("api", "on", "platform", "big"))
+        self.assertIn("needs 29.8 GB, past the 28.7 GB for apps: chat 1.1, Big 27.9, shell, reserved 0.8", refused)
 
     def test_theirs_are_taken_down_when_it_turns_off(self):
         self.choose("platform")
@@ -322,16 +350,6 @@ class People(Base):
         self.assertIsNone(self.run_it("person", "delete", "terminal", self.PERSON))
         self.assertFalse(os.path.exists(f"{self.root}/data/terminal/{self.PERSON}"))
         self.assertIn(f"-p terminal_{self.PERSON}_{other} down", self.calls())
-
-    def test_list(self):
-        self.on()
-        self.run_it("person", "start", "terminal", self.NAME, "kept", "project:7")
-        self.write(f"data/terminal/{self.PERSON}/{self.COMPUTER}/a.txt", "12345")
-        self.write("people-running", f"{self.project}\n")
-        self.assertIsNone(self.run_it("person", "list", "terminal", self.PERSON))
-        listed = json.loads(self.out)
-        self.assertEqual([(c["computer"], c["label"], c["kind"], c["size"], c["running"]) for c in listed],
-                         [(self.COMPUTER, "project:7", "kept", 5, True)])
 
     def test_sweep_deletes_those_unused_for_30_days_but_not_one_that_runs(self):
         self.on()
@@ -971,7 +989,7 @@ class Admission(Base):
         # 12000 + 800 for 8k of context, and 10000 for images at 512.
         self.assertIsNone(self.run_it("api", "on", "platform", "images"))
         self.assertIsNone(self.run_it("show"))
-        self.assertEqual(json.loads(self.out)["memory"], {"budget": 26624, "services": {"llama": 12800, "comfy": 10000}})
+        self.assertEqual(json.loads(self.out)["memory"], {"budget": 26624, "services": {"llama": 12800, "comfy": 10000}, "reserved": {}})
 
     def test_a_larger_size_that_doesnt_fit_is_refused(self):
         self.assertIsNone(self.run_it("api", "on", "platform", "images"))

@@ -400,9 +400,12 @@ type Status struct {
 }
 
 // Memory is what the apps that are on need, by each service's measured peak, against the budget for apps, in MiB.
+// Reserved is the room kept for a computer while its API is on, by its service: it's in Services, and the budget grows
+// by it.
 type Memory struct {
 	Budget   int64            `json:"budget"`
 	Services map[string]int64 `json:"services"`
+	Reserved map[string]int64 `json:"reserved"`
 }
 
 var server = regexp.MustCompile(`(?m)^  server:$`)

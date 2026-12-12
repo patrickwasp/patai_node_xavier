@@ -91,7 +91,7 @@ func underWay(output string) bool {
 // forgets everything.
 
 // reads change nothing a kept read says, so they don't make Kept forget. A kept read with a target is one too.
-var reads = map[string]bool{"ping": true, "resources": true, "logs": true, "workload-logs": true, "person-list": true,
+var reads = map[string]bool{"ping": true, "resources": true, "logs": true, "workload-logs": true,
 	"backup-disk-files": true, "backup-disk-read": true}
 
 // everything is what most changes can alter: every kept read.
