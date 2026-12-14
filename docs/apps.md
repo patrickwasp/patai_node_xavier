@@ -900,7 +900,9 @@ and pip. A shell, files and Python, with no sudo, no browser and no desktop. Onl
   its home. Beside the folder, `<computer>.json`, which only root reads, has whether it's temporary, the app's name
   for it, and when it was made and last used. A person's folder holds only these, and only root lists it.
 - **Kept** until the app deletes it, or 30 days unused: the console has the unit sweep once an hour. A temporary
-  computer's folder goes when it stops, and at every boot, before Docker starts.
+  computer's folder goes when it stops, and at every boot, before Docker starts. The person's folder goes with their
+  last computer, and a sweep takes any it finds empty: its name comes from their id, so left behind it would still say
+  they once had one.
 - **Reserved, so it always starts** (Patrick, 2026-12-12). While the API is on, admission counts one computer's
   512 MiB as "Computer, reserved", whether one runs or not, and the budget for apps grows by it (Memory): nothing else
   can use that room, and turning the API on always fits. **One runs at a time on the node:** the gateway stops

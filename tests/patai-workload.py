@@ -377,6 +377,37 @@ class People(Base):
         self.assertFalse(os.path.exists(self.folder))
         self.assertTrue(os.path.isdir(f"{self.root}/data/terminal/{self.PERSON}/{kept}"))
 
+    def test_the_persons_folder_goes_with_their_last_computer(self):
+        # Its name comes from their id: left empty, it would still say they had a computer (gap 106).
+        self.on()
+        person = f"{self.root}/data/terminal/{self.PERSON}"
+        other = "0000000000000002"
+        self.run_it("person", "start", "terminal", self.NAME)
+        self.run_it("person", "start", "terminal", f"{self.PERSON}/{other}")
+        self.assertIsNone(self.run_it("person", "delete", "terminal", self.NAME))
+        self.assertTrue(os.path.isdir(person))
+        self.assertIsNone(self.run_it("person", "delete", "terminal", f"{self.PERSON}/{other}"))
+        self.assertFalse(os.path.exists(person))
+        self.assertTrue(os.path.isdir(f"{self.root}/data/terminal"))
+        # A temporary one that stops is its last too.
+        self.run_it("person", "start", "terminal", self.NAME, "temporary", "chat:4")
+        self.assertIsNone(self.run_it("person", "stop", "terminal", self.NAME))
+        self.assertFalse(os.path.exists(person))
+
+    def test_sweeps_leave_no_empty_persons_folder(self):
+        self.on()
+        self.run_it("person", "start", "terminal", self.NAME, "temporary", "chat:5")
+        empty = f"{self.root}/data/terminal/{self.PERSON[::-1]}"
+        os.makedirs(empty)
+        self.w.sweep_computers(temporary_only=True)
+        self.assertFalse(os.path.exists(f"{self.root}/data/terminal/{self.PERSON}"))
+        self.assertFalse(os.path.exists(empty))
+        # And the hourly sweep, any it finds.
+        os.makedirs(empty)
+        self.assertIsNone(self.run_it("person", "sweep"))
+        self.assertFalse(os.path.exists(empty))
+        self.assertTrue(os.path.isdir(f"{self.root}/data/terminal"))
+
 
 class Desired(Base):
     NONE = {"chosen": [], "apis": {}, "settings": {}}
