@@ -91,6 +91,7 @@ defaults. A pinned model's files, such as a vision projector, are kept and remov
 """
 import calendar
 import contextlib
+import errno
 import fcntl
 import hashlib
 import json
@@ -1287,7 +1288,7 @@ def computer_folder(service, found, person, computer, temporary, label):
 
 
 def delete_computer(service, person, computer):
-    """A computer's container, folder and record, gone."""
+    """A computer's container, folder and record, gone, and the person's folder with them when it was their last."""
     take_down_person(service, person, computer)
     folder = f"{DATA}/{service}/{person}/{computer}"
     try:
@@ -1296,8 +1297,21 @@ def delete_computer(service, person, computer):
         with contextlib.suppress(FileNotFoundError):
             os.remove(f"{folder}.json")
         sync_dir(f"{DATA}/{service}/{person}")
+        drop_person(service, person)
     except OSError as error:
         raise Failed(f"{folder} couldn't be deleted: {error.strerror}")
+
+
+def drop_person(service, person):
+    """A person's folder, gone once no computer of theirs is in it: its name, from their id, would still say they had
+    one (gap 106)."""
+    try:
+        os.rmdir(f"{DATA}/{service}/{person}")
+    except OSError as error:
+        if error.errno in (errno.ENOENT, errno.ENOTEMPTY, errno.EEXIST):
+            return
+        raise
+    sync_dir(f"{DATA}/{service}")
 
 
 def computers_of(service, person):
@@ -1347,6 +1361,8 @@ def sweep_computers(temporary_only=False):
                         swept += 1
                     except (Failed, OSError) as error:
                         say(f"{folder} couldn't be swept: {error}")
+            with contextlib.suppress(OSError):
+                drop_person(service, person)
     return swept
 
 
@@ -1450,7 +1466,7 @@ def person_delete(service, name):
             delete_computer(service, person, one)
         if not computer:
             with contextlib.suppress(OSError):
-                os.rmdir(f"{DATA}/{service}/{person}")
+                drop_person(service, person)
 
 
 def person_sweep():
