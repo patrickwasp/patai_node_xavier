@@ -9,11 +9,13 @@ import (
 )
 
 // What apps hear of people (patai_docs notes/people.md, 2): someone added with the app, changed, given it, losing it, or
-// removed from the node. Apps with people follow these on the gateway for apps, and check those they know at start, so
-// one that was off hears of a removal then.
+// removed from the node; and a session that ended, however it ended, by the short id its assertions carry (`sid`), so an
+// app stops what it does for that session alone, such as a browser's notifications. Apps with people follow these on
+// the gateway for apps, and check those they know at start, so one that was off hears of a removal then.
 type personEvent struct {
-	Type     string `json:"type"` // added, changed, got_app, lost_app or removed
+	Type     string `json:"type"` // added, changed, got_app, lost_app, removed or signed_out
 	ID       string `json:"id"`
+	Sid      string `json:"sid,omitempty"`
 	Username string `json:"username,omitempty"`
 	Name     string `json:"name,omitempty"`
 	Role     string `json:"role,omitempty"`
@@ -129,3 +131,18 @@ func (s *Server) peopleChanged(before, after store.Person) {
 
 // peopleRemoved tells every app, which deletes what's theirs.
 func (s *Server) peopleRemoved(p store.Person) { s.feed.send(personEvent{Type: "removed", ID: p.UID}) }
+
+// peopleSignedOut tells every app with people of each session that ended, after it's gone: by its sid alone, which says
+// nothing of whose it was to an app that never saw it.
+func (s *Server) peopleSignedOut(hashes []string) {
+	for _, hash := range hashes {
+		s.feed.send(personEvent{Type: "signed_out", Sid: store.ShortID(hash)})
+	}
+}
+
+// sessionsEnded hears of every session that ended: back-channel logout for upstream apps, and an event for apps with
+// people.
+func (s *Server) sessionsEnded(hashes []string) {
+	s.peopleSignedOut(hashes)
+	s.oidcSessionsEnded(hashes)
+}

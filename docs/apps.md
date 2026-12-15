@@ -687,8 +687,10 @@ port's cookies, and signing out is the node's.
 
 On the gateway for apps, with the app's key: `GET /keys`, the JSON Web Key Set to check assertions with; `GET /people`,
 those who have the app, and `/people/{id}`, one with `has_app`, or `404` for someone the node doesn't know; and
-`GET /people/events`, server-sent events `added`, `changed`, `got_app`, `lost_app` and `removed`. An app deletes someone's
-data on `removed`, or on a `404` when it checks those it knows at start, never because a list came back short.
+`GET /people/events`, server-sent events `added`, `changed`, `got_app`, `lost_app` and `removed`, and `signed_out` when a
+session ends, however it ends, with its `sid` as the person's assertions carried it and no person: what an app does for
+that session alone, such as Chat's notifications to a browser, stops. An app deletes someone's data on `removed`, or on a
+`404` when it checks those it knows at start, never because a list came back short.
 
 ### Upstream apps: OpenID Connect
 

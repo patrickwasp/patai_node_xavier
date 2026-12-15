@@ -16,7 +16,8 @@ import (
 //   - GET /keys, the public key its people's assertions are signed with;
 //   - GET /people, those who have the app, and GET /people/{id}, one, with has_app, or 404 for an id the node doesn't
 //     know, which is what tells an app that was off to delete someone's data;
-//   - GET /people/events, server-sent events as people are added with it, changed, given it, lose it or are removed.
+//   - GET /people/events, server-sent events as people are added with it, changed, given it, lose it or are removed,
+//     and as a session ends, however it ends (`signed_out`, with the session's `sid` and no person).
 //
 // An app deletes someone's data only on removed, or for a 404 when it checks those it knows. Never because a list came
 // back short.

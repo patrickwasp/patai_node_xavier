@@ -155,7 +155,7 @@ const watchedFor = 2 * time.Minute
 
 func New(c Config) *Server {
 	s := &Server{Config: c, throttle: auth.NewThrottle()}
-	s.signins.onEnded = s.oidcSessionsEnded
+	s.signins.onEnded = s.sessionsEnded
 	if s.Events == nil {
 		s.Events = &events.Broker{}
 	}
