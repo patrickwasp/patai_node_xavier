@@ -689,8 +689,10 @@ On the gateway for apps, with the app's key: `GET /keys`, the JSON Web Key Set t
 those who have the app, and `/people/{id}`, one with `has_app`, or `404` for someone the node doesn't know; and
 `GET /people/events`, server-sent events `added`, `changed`, `got_app`, `lost_app` and `removed`, and `signed_out` when a
 session ends, however it ends, with its `sid` as the person's assertions carried it and no person: what an app does for
-that session alone, such as Chat's notifications to a browser, stops. An app deletes someone's data on `removed`, or on a
-`404` when it checks those it knows at start, never because a list came back short.
+that session alone, such as Chat's notifications to a browser, stops. `GET /sessions/{sid}` answers `204` while that
+session is there and its person has the app, else `404`, for an app that missed a `signed_out`: across a restore, or
+while its stream was down. An app deletes someone's data on `removed`, or on a `404` when it checks those it knows at
+start, never because a list came back short; and stops what it does for a session only on its `404`.
 
 ### Upstream apps: OpenID Connect
 

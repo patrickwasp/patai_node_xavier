@@ -101,3 +101,76 @@ func TestAnAppHearsASessionEnded(t *testing.T) {
 		}
 	}
 }
+
+// An app that missed a signed_out, as across a restore or while its stream was down, asks after each session it
+// knows: there while it is and its person has the app, else gone.
+func TestAnAppAsksAfterASession(t *testing.T) {
+	r := newRig(t)
+	_, appKey, _ := r.peopleApp(t)
+	owner, _ := r.claim()
+	srv := httptest.NewServer(r.s.AppsHandler())
+	defer srv.Close()
+	status := func(sid string, key string) int {
+		req, _ := http.NewRequest("GET", srv.URL+"/sessions/"+sid, nil)
+		req.Header.Set("Authorization", "Bearer "+key)
+		resp, err := srv.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	sidOf := func(uid string, signIn func() string) (string, string) {
+		p, err := r.s.Store.PersonByUID(uid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		known := map[string]bool{}
+		sessions, _ := r.s.Store.SessionsOf(p.ID)
+		for _, se := range sessions {
+			known[store.ShortID(se.Hash)] = true
+		}
+		cookie := signIn()
+		sessions, _ = r.s.Store.SessionsOf(p.ID)
+		for _, se := range sessions {
+			if sid := store.ShortID(se.Hash); !known[sid] {
+				return sid, cookie
+			}
+		}
+		t.Fatal("no new session")
+		return "", ""
+	}
+
+	kim := r.person(owner, "kim", "member", "chat")
+	sid, browser := sidOf(kim, func() string { return r.signIn("kim") })
+	if got := status(sid, appKey); got != http.StatusNoContent {
+		t.Fatalf("a live session: %d", got)
+	}
+	if got := status(sid, "wrong-key"); got == http.StatusNoContent {
+		t.Fatalf("another key: %d", got)
+	}
+	for _, other := range []string{"000000000000", "not-a-sid", strings.ToUpper(sid)} {
+		if got := status(other, appKey); got != http.StatusNotFound {
+			t.Fatalf("%s: %d", other, got)
+		}
+	}
+	// Without the app, it's gone for the app.
+	want(t, r.do("PATCH", "/api/v1/people/"+kim, map[string]any{"apps": []string{}}, opts{cookie: owner}), 200)
+	if got := status(sid, appKey); got != http.StatusNotFound {
+		t.Fatalf("its person lost the app: %d", got)
+	}
+	lee := r.person(owner, "lee", "member")
+	leeSid, _ := sidOf(lee, func() string { return r.signIn("lee") })
+	if got := status(leeSid, appKey); got != http.StatusNotFound {
+		t.Fatalf("someone without the app: %d", got)
+	}
+	want(t, r.do("PATCH", "/api/v1/people/"+kim, map[string]any{"apps": []string{"chat"}}, opts{cookie: owner}), 200)
+	sid, browser = sidOf(kim, func() string { return r.signIn("kim") })
+	if got := status(sid, appKey); got != http.StatusNoContent {
+		t.Fatalf("given the app again: %d", got)
+	}
+	want(t, r.do("POST", "/_patai/api/sign-out", map[string]string{}, opts{cookie: browser}), 204)
+	if got := status(sid, appKey); got != http.StatusNotFound {
+		t.Fatalf("signed out: %d", got)
+	}
+}

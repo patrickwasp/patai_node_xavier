@@ -421,6 +421,34 @@ func (s *Store) SessionByHash(hash string) (Session, error) {
 	return scanSession(s.db.QueryRow(`SELECT `+sessionColumns+` FROM sessions WHERE token_hash = ?`, hash))
 }
 
+// SessionBySID is one of the node's sessions by its short id, as apps know it, or ErrNotFound. Sessions keep only
+// their token's hash, so each one's short id is worked out: a node has a household's few.
+func (s *Store) SessionBySID(sid string) (Session, error) {
+	rows, err := s.db.Query(`SELECT token_hash FROM sessions`)
+	if err != nil {
+		return Session{}, err
+	}
+	var found string
+	for rows.Next() {
+		var hash string
+		if err := rows.Scan(&hash); err != nil {
+			rows.Close()
+			return Session{}, err
+		}
+		if ShortID(hash) == sid {
+			found = hash
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return Session{}, err
+	}
+	if found == "" {
+		return Session{}, ErrNotFound
+	}
+	return s.SessionByHash(found)
+}
+
 // SessionsOf is someone's sessions, the one used last first.
 func (s *Store) SessionsOf(userID int64) ([]Session, error) {
 	rows, err := s.db.Query(`SELECT `+sessionColumns+` FROM sessions WHERE user_id = ? ORDER BY used_at DESC, id DESC`, userID)

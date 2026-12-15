@@ -3,6 +3,7 @@ package api
 import (
 	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -17,7 +18,9 @@ import (
 //   - GET /people, those who have the app, and GET /people/{id}, one, with has_app, or 404 for an id the node doesn't
 //     know, which is what tells an app that was off to delete someone's data;
 //   - GET /people/events, server-sent events as people are added with it, changed, given it, lose it or are removed,
-//     and as a session ends, however it ends (`signed_out`, with the session's `sid` and no person).
+//     and as a session ends, however it ends (`signed_out`, with the session's `sid` and no person);
+//   - GET /sessions/{sid}, 204 while that session is there and its person has the app, else 404: so an app that missed
+//     a `signed_out`, as across a restore or while its stream was down, stops what it does for the session.
 //
 // An app deletes someone's data only on removed, or for a 404 when it checks those it knows. Never because a list came
 // back short.
@@ -45,7 +48,8 @@ func personForApp(p store.Person, app string) appPerson {
 // peopleGateway answers the paths above, or says it didn't take the request.
 func (s *Server) peopleGateway(w http.ResponseWriter, r *http.Request, app string) bool {
 	path := r.URL.Path
-	if r.Method != http.MethodGet || (path != "/keys" && path != "/people" && !strings.HasPrefix(path, "/people/")) {
+	if r.Method != http.MethodGet || (path != "/keys" && path != "/people" && !strings.HasPrefix(path, "/people/") &&
+		!strings.HasPrefix(path, "/sessions/")) {
 		return false
 	}
 	if s.appPeople(app) == nil {
@@ -70,6 +74,8 @@ func (s *Server) peopleGateway(w http.ResponseWriter, r *http.Request, app strin
 		writeJSON(w, http.StatusOK, list)
 	case path == "/people/events":
 		s.peopleEvents(w, r, app)
+	case strings.HasPrefix(path, "/sessions/"):
+		s.appSession(w, strings.TrimPrefix(path, "/sessions/"), app)
 	default:
 		p, err := s.Store.PersonByUID(strings.TrimPrefix(path, "/people/"))
 		if err == store.ErrNotFound {
@@ -117,4 +123,38 @@ func (s *Server) peopleEvents(w http.ResponseWriter, r *http.Request, app string
 			flusher.Flush()
 		}
 	}
+}
+
+// sidPattern is a session's short id as apps know it (store.ShortID): 12 hex digits.
+var sidPattern = regexp.MustCompile(`^[0-9a-f]{12}$`)
+
+// appSession says whether a session an app knows is still there for it: 204, or 404 when it ended, its person is gone
+// or lost the app, or the node never had it. Nothing else of the session.
+func (s *Server) appSession(w http.ResponseWriter, sid, app string) {
+	gone := func() {
+		apiError(w, http.StatusNotFound, "invalid_request_error", "no_such_session", "the node has no such session")
+	}
+	if !sidPattern.MatchString(sid) {
+		gone()
+		return
+	}
+	se, err := s.Store.SessionBySID(sid)
+	if err == store.ErrNotFound {
+		gone()
+		return
+	}
+	if err != nil {
+		s.failStore(w, err)
+		return
+	}
+	p, err := s.Store.PersonByID(se.UserID)
+	if err == store.ErrNotFound || (err == nil && !p.Has(app)) {
+		gone()
+		return
+	}
+	if err != nil {
+		s.failStore(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
