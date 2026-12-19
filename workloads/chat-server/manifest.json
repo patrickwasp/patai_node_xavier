@@ -1,17 +1,17 @@
 {
   "name": "chat-server",
   "title": "Chat server",
-  "version": "0.51.0-dev.4",
+  "version": "0.51.0-dev.5",
   "licences": {"patai chat": "Not chosen yet", "Node.js": "MIT"},
   "gpu": false,
   "ready": "http://127.0.0.1:18310/api/v1/health",
   "networks": ["patai-chat", "patai-web"],
   "image": {
-    "ref": "ghcr.io/patrickwasp/patai-chat:0.51.0-dev.4",
-    "digest": "sha256:a0570e590cd11b52f3e4c1bcc6bdd68121849c53bd2e12f29881692c58ff84fb",
-    "id": "sha256:abc9009dec30a512e80133ffcfffe2b467ae79c2ff26b99a9ecc1b4dd838d45a",
-    "size": 85560460,
-    "unpacked": 355507832,
+    "ref": "ghcr.io/patrickwasp/patai-chat:0.51.0-dev.5",
+    "digest": "sha256:0399498910d2a916ad5f8fa3c44a60d9101ecd441b37460ad5680b0dd387d86f",
+    "id": "sha256:24c95ebef30c3be9ea77e7fb265b9cd96bd9018f879c1315ed06edcf5455fb6f",
+    "size": 85560847,
+    "unpacked": 355508703,
     "layers": [
       {
         "digest": "sha256:901d35ff8923036b60514029892ad83eddb7fc9fdfaf5e638cd33a3bfc8bcef2",
@@ -25,28 +25,28 @@
       {"digest": "sha256:6c6748a3b69e335fdf7c96495c73a7789470c85e40888bd1d6b069c0597fa9d7", "size": 443},
       {"digest": "sha256:be24742fce3e127214384fcd6c802f66bc8d8f825d680f871ed4d96c1bbe59bc", "size": 81},
       {
-        "digest": "sha256:1f70708909dec90182c0de5d150703c888fff16a374b53bf2074c9598379d8d7",
-        "size": 2149506
+        "digest": "sha256:81442eed602da251e06187f4dfb5a339f8f1b40b580ced71bba5ca15e5d10736",
+        "size": 2149742
       },
       {
-        "digest": "sha256:447194ae99ad300c34bdbda8b9e00a6ac4590ab27abd2d241682674bc54ebff9",
+        "digest": "sha256:78b8d95f5a569b5e4e7cac6b0b59ae2f628ad14d2426f2521d871fd2f0a5a452",
         "size": 8086304
       },
       {
-        "digest": "sha256:1988fa1aa4158b48cc5651ee1ded8c834fdcb490e5dda7e88393750e35518c38",
-        "size": 10486
+        "digest": "sha256:3230e891f0a08bcf213151ea5331c034729c823b5b44b39a253af0970d5563e9",
+        "size": 10488
       },
       {
-        "digest": "sha256:50c6467cdbc5bc19949aaad89f1d175295897df3fe662ab65f70205de06d392f",
-        "size": 4447494
+        "digest": "sha256:b00618cd34136c384c20801e5b972342b2c5f0d633624cedbb247f0286485506",
+        "size": 4447921
       },
       {
-        "digest": "sha256:2971a8f7483f157dc47ec1fa4c7af7da70cd4a315395160426afdcaaf0ebc0a1",
-        "size": 2984327
+        "digest": "sha256:ee2f27189a2f0ee35064dd66d30894888964a3de0ceaeabfe4c29519f14b8472",
+        "size": 2984053
       },
-      {"digest": "sha256:d0c6f0391a4057a01b4fca497dc00a32a5f49583953827faebba2fa692c35e9f", "size": 7787},
+      {"digest": "sha256:f178b45fccc3234d97fb3b33c0607f0d30fa3ec81445aa6a570875df54b21c30", "size": 7783},
       {
-        "digest": "sha256:6df87f7e701dd0415ed8e5d1cfd9494926103193bf5002560f654361f9bc266d",
+        "digest": "sha256:30c204f1cafaa15c1870304076a4f809f4087b27ca50b9af76842ee53df8d5a1",
         "size": 1516091
       }
     ]
