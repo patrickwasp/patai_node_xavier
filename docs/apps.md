@@ -194,7 +194,10 @@ container reached the internet, the LAN and any name.
 **Chat's default model** is Gemma 4 26B-A4B QAT, which sees images through its projector and writes faster with its
 MTP draft. The other pinned models are an owner's choice, as are their own GGUF files. The smaller Gemma 4s, 12B, E4B
 and E2B, have MTP drafts too, guessing 2 tokens ahead: one conversation writes 1.8, 1.5 and 1.24 times as fast. Each
-pin has its own defaults, such as thinking off for Gemma 4 and Qwen3.6.
+pin has its own defaults, such as thinking off for Gemma 4 and Qwen3.6. Muse Glimmer 1.5 30B, Meta's, is dense and
+always thinks, so its pin sets the effort to low. It scored 95% on the benchmark and passed all 12 of its agent tasks,
+but writes at about 5 tokens/s and reads at about 60 on this GPU, a quarter of Gemma's (patai_docs `notes/models.md`).
+It needs llama.cpp b13548 or later, for its tokenizer and its vision projector.
 
 ### The gateway
 
@@ -624,7 +627,7 @@ Each setting has a default, and Reset puts them all back. A change restarts only
 | --- | --- | --- |
 | Context | 64k, 32k for each of 2 at once | 4k to 128k, up to the model's limit, shared by the requests at once |
 | Requests at once | 2 | 1 to 4 |
-| Thinking | The model's pin | Auto, on or off; effort for gpt-oss |
+| Thinking | The model's pin | Auto, on or off; effort for gpt-oss and Muse Glimmer |
 | Temperature, top-p, top-k, min-p, longest answer | The model's own | For requests that don't set their own |
 | 8-bit cache | Off | Halves the cache's memory |
 

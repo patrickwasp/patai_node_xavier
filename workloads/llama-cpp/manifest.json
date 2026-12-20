@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "licences": {
     "llama.cpp": "MIT",
-    "gpt-oss, Gemma 4, Qwen3, Qwen3.6 and Qwen2.5": "Apache-2.0",
+    "gpt-oss, Gemma 4, Muse Glimmer 1.5, Qwen3, Qwen3.6 and Qwen2.5": "Apache-2.0",
     "LFM2.5 and LFM3": "LFM Open License 1.0: commercial use under US$10M of yearly revenue"
   },
   "gpu": true,
@@ -215,6 +215,27 @@
       "settings": {"thinking": "off"},
       "limits": {"context": 131072},
       "memory": {"base_mib": 15652, "kv_mib_per_1k": 21.1}
+    },
+    {
+      "name": "Muse-Glimmer-1.5-30B-UD-Q4_K_XL.gguf",
+      "title": "Muse Glimmer 1.5 30B",
+      "default": false,
+      "dir": "",
+      "sha256": "638bff03d01a73b9a6efb869f8044e629f42664e947d1fc41956cdc192d584fa",
+      "size": 15686273120,
+      "url": "https://huggingface.co/unsloth/Muse-Glimmer-1.5-30B-GGUF/resolve/ed6648bec6218743a833b54606b4ab8a6fce0d87/Muse-Glimmer-1.5-30B-UD-Q4_K_XL.gguf",
+      "files": [
+        {
+          "name": "Muse-Glimmer-1.5-30B-mmproj-Q4_K_M.gguf",
+          "sha256": "117d56155de6e58119cc05d29ec1a7a9870c27430ec519648c3323bd3179a629",
+          "size": 1664293824,
+          "url": "https://huggingface.co/unsloth/Muse-Glimmer-1.5-30B-GGUF/resolve/ed6648bec6218743a833b54606b4ab8a6fce0d87/mmproj-Muse-Glimmer-1.5-30B-Q4_K_M.gguf"
+        }
+      ],
+      "env": {"LLAMA_ARG_MMPROJ": "/models/Muse-Glimmer-1.5-30B-mmproj-Q4_K_M.gguf"},
+      "settings": {"effort": "low"},
+      "limits": {"context": 131072},
+      "memory": {"base_mib": 18901, "kv_mib_per_1k": 16.9, "request_mib": 600}
     },
     {
       "name": "LFM2.5-24B-A2B-QAD-Q4_0.gguf",
