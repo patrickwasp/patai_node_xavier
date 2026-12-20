@@ -2,7 +2,7 @@
   "name": "chat",
   "title": "Chat",
   "about": "patai's chat app, for each person on the node.",
-  "version": "0.51.0-dev.8",
+  "version": "0.51.0-dev.9",
   "apis": [
     {
       "name": "chat",
