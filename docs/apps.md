@@ -194,11 +194,17 @@ container reached the internet, the LAN and any name.
 **Chat's default model** is Gemma 4 26B-A4B QAT, which sees images through its projector and writes faster with its
 MTP draft. The other pinned models are an owner's choice, as are their own GGUF files. The smaller Gemma 4s, 12B, E4B
 and E2B, have MTP drafts too, guessing 2 tokens ahead: one conversation writes 1.8, 1.5 and 1.24 times as fast. Each
-pin has its own defaults, such as thinking off for Gemma 4 and Qwen3.6. Muse Glimmer 1.5 30B, Meta's, is dense and
-always thinks, so its pin sets the effort to low. It passed all 12 of the benchmark's agent tasks and all 9 of its
-Codex tasks, where Gemma passed 11 and 6, but on this GPU it writes at about 5 tokens/s, an eighth of Gemma's, and
-reads at about 60, a quarter (patai_docs `notes/models.md`): one for agentic work that can wait. It needs llama.cpp
-b13548 or later, for its tokenizer and its vision projector.
+pin has its own defaults, such as thinking off for Gemma 4 and Qwen3.6. Qwen3.6 35B-A3B is unsloth's file with Qwen's
+MTP head, which drafts 2 tokens ahead for it: 99.5% on the benchmark, all 12 of its agent tasks and all 9 of its Codex
+tasks in 19 minutes, where Gemma passed 11 and 6, at about 24 tokens/s for one conversation, from 16.7 GiB at 32k.
+Muse Glimmer 1.5 30B, Meta's, is dense and always thinks, so its pin sets the effort to low. It also passed all 12 and
+all 9, but on this GPU it writes at about 5 tokens/s, an eighth of Gemma's, and reads at about 60, a quarter: one for
+agentic work that can wait. Inkling-2-Mini, Thinking Machines', always thinks too, also at effort low: all 12 and all
+9 in 46 minutes, at about 10 tokens/s, and it points at small targets in a screenshot as Glimmer does, in pixels.
+Nemotron 3 Nano Omni 30B-A3B, NVIDIA's, keeps its thinking on: with it, all 12 agent tasks but 3 of the 9 Codex
+ones, and without, 7 and 2. It takes the most memory, 21.3 GiB at 8k, and llama.cpp takes its images but not its
+audio or video (patai_docs `notes/models.md`). These four are pinned for llama.cpp b13548 or later, which they were
+measured on: v1.0.0 can't read Glimmer's or Inkling's files.
 
 ### The gateway
 
@@ -628,7 +634,7 @@ Each setting has a default, and Reset puts them all back. A change restarts only
 | --- | --- | --- |
 | Context | 64k, 32k for each of 2 at once | 4k to 128k, up to the model's limit, shared by the requests at once |
 | Requests at once | 2 | 1 to 4 |
-| Thinking | The model's pin | Auto, on or off; effort for gpt-oss and Muse Glimmer |
+| Thinking | The model's pin | Auto, on or off; effort for gpt-oss, Muse Glimmer and Inkling |
 | Temperature, top-p, top-k, min-p, longest answer | The model's own | For requests that don't set their own |
 | 8-bit cache | Off | Halves the cache's memory |
 
