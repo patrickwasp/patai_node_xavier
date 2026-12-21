@@ -7,10 +7,10 @@
   "ready": "http://127.0.0.1:18081/health",
   "image": {
     "ref": "ghcr.io/patrickwasp/patai-llama-cpp:b13548",
-    "digest": "sha256:8fafbf12fc98f15294d4f06e841334fc4796f19c3b23904ea2deaa0e407cb462",
-    "id": "sha256:05f9cda1b9eb5a28c4ab68b3be9146700b0caea1c201c56826e1661a388c33b0",
-    "size": 312047940,
-    "unpacked": 799336345,
+    "digest": "sha256:4e1f6ccae69b1005a7ae5a3d32bee475394b626eaccb07b6ccd051d665d16be6",
+    "id": "sha256:f8982153dd670f82e44598d8a4a351bf065cd294d283091ce926c7eff31ed790",
+    "size": 341841807,
+    "unpacked": 916957904,
     "layers": [
       {
         "digest": "sha256:1f5d3bfca4dd132c2eaf92f52745ebf6609444916c195bbda3b82f31c59dc65a",
@@ -25,18 +25,15 @@
         "size": 282125
       },
       {
-        "digest": "sha256:2d33e92477daf14d7fd3c22a30c4656d6a30b05a7b5eec7721c4c2ae7d5c190f",
-        "size": 313365
+        "digest": "sha256:229de49c4c067b8340e5cce8ea9897c56018b4655ff8ecb47ee79323addac73b",
+        "size": 337358
       },
       {
-        "digest": "sha256:00ed7e9a00ab88997a4c7c0f98040934a30773cb5df1212bdbffc24a36dbcac2",
-        "size": 42992662
+        "digest": "sha256:474b5b03fb0945291843e015ed4452f7b3f0b9d26cbc052ee2040788e2841ccc",
+        "size": 72765496
       },
-      {
-        "digest": "sha256:06708ec854cc9653d888c635797b5d9147e8b5f0ce2495c25cfeeee5e541287f",
-        "size": 12080
-      },
-      {"digest": "sha256:5f04a969b30ef82974e5a0f8d36cae5bf4fe4551175a6cbea854510cae5887f5", "size": 125}
+      {"digest": "sha256:01bf5685c155d48d62c85a24d028f2990e3d755b459b715f57216618a811ae26", "size": 9121},
+      {"digest": "sha256:701191acfa676dc319e6bf98cddefe7514a16a652e3596f50ddbc1e5c332b6f6", "size": 124}
     ]
   },
   "models": [
