@@ -253,6 +253,11 @@ export type WorkloadModel = WorkloadPart & {
   in_use?: boolean
   own?: boolean
   source?: string
+  /** A pinned model's licence, and the rules its maker sets beyond it. */
+  licence?: string
+  conditions?: string
+  /** Its notice files, its LICENSE first: GET .../models/{model}/notices/{n} reads the nth. */
+  notices?: string[]
 }
 
 export type WorkloadFetch = {

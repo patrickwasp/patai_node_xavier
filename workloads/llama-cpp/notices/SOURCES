@@ -9,3 +9,4 @@ muse-glimmer/LICENSE	https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B/res
 muse-glimmer/USAGE_POLICY	https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B/resolve/4bc2b4050e6e7ea0d989131dbe55d7eb5b1a72aa/USAGE_POLICY.md
 inkling-2/LICENSE	https://www.apache.org/licenses/LICENSE-2.0.txt
 inkling-2/USAGE_POLICY	https://thinkingmachines.ai/model-acceptable-use-policy/ (last updated 2026-07-15, as text)
+lfm/LICENSE	https://huggingface.co/LiquidAI/LFM2.5-24B-A2B-GGUF/resolve/d790f111166905bfb36a81e12a403701ac23a1ca/LICENSE (LFM3-1.7B-GGUF at cd0c74c has the same text)

@@ -184,27 +184,26 @@ container reached the internet, the LAN and any name.
 
 | API | Service | Routes | Default |
 | --- | --- | --- | --- |
-| Chat | `llama-cpp`: llama.cpp v1.0.0 | `/v1/chat/completions`, `/v1/completions`, `/v1/responses` | Always on |
+| Chat | `llama-cpp`: llama.cpp b13548 | `/v1/chat/completions`, `/v1/completions`, `/v1/responses` | Always on |
 | Embeddings | `llama-embed`: llama.cpp and nomic-embed-text v1.5 | `/v1/embeddings` | On |
 | Images | `sd-cpp`: stable-diffusion.cpp and FLUX.2 klein 4B | `/v1/images/generations` | Off |
 | Speech to text | `speech-to-text`: Cactus 4.1.0 and Whistle, or whisper.cpp v1.9.5 and Whisper | `/v1/audio/transcriptions` | Off |
 | Text to speech | `text-to-speech`: Piper 1.8.0 and sanoTTS | `/v1/audio/speech`, `/v1/audio/language` | Off |
 | Agentic API | `agentic-api` with `searxng` | `/v1/responses`, `/v1/conversations`, `/v1/messages` | On |
 
-**Chat's default model** is Gemma 4 26B-A4B QAT, which sees images through its projector and writes faster with its
-MTP draft. The other pinned models are an owner's choice, as are their own GGUF files. The smaller Gemma 4s, 12B, E4B
-and E2B, have MTP drafts too, guessing 2 tokens ahead: one conversation writes 1.8, 1.5 and 1.24 times as fast. Each
-pin has its own defaults, such as thinking off for Gemma 4 and Qwen3.6. Qwen3.6 35B-A3B is unsloth's file with Qwen's
-MTP head, which drafts 2 tokens ahead for it: 99.5% on the benchmark, all 12 of its agent tasks and all 9 of its Codex
-tasks in 19 minutes, where Gemma passed 11 and 6, at about 24 tokens/s for one conversation, from 16.7 GiB at 32k.
-Muse Glimmer 1.5 30B, Meta's, is dense and always thinks, so its pin sets the effort to low. It also passed all 12 and
-all 9, but on this GPU it writes at about 5 tokens/s, an eighth of Gemma's, and reads at about 60, a quarter: one for
-agentic work that can wait. Inkling-2-Mini, Thinking Machines', always thinks too, also at effort low: all 12 and all
-9 in 46 minutes, at about 10 tokens/s, and it points at small targets in a screenshot as Glimmer does, in pixels.
-Nemotron 3 Nano Omni 30B-A3B, NVIDIA's, keeps its thinking on: with it, all 12 agent tasks but 3 of the 9 Codex
-ones, and without, 7 and 2. It takes the most memory, 21.3 GiB at 8k, and llama.cpp takes its images but not its
-audio or video (patai_docs `notes/models.md`). These four are pinned for llama.cpp b13548 or later, which they were
-measured on: v1.0.0 can't read Glimmer's or Inkling's files.
+**Chat's default model** is Qwen3.6 35B-A3B, unsloth's file with Qwen's MTP head, which drafts 2 tokens ahead for it,
+and its vision projector, with thinking off: 99.5% on the benchmark, all 12 of its agent tasks and all 9 of its Codex
+tasks in 19 minutes, at about 24 tokens/s for one conversation, from 19.3 GiB for two of 64k (patai_docs
+`notes/models.md`). The other pinned models are an owner's choice, as are their own GGUF files. Gemma 4 26B-A4B QAT,
+the default before it, passed 11 and 6, writes faster for one conversation, 31 tokens/s, and points at small targets
+in a screenshot more often, 7 of 7 against 6; its MTP draft guesses 2 tokens ahead, as do the smaller Gemma 4s', 12B,
+E4B and E2B, with which one conversation writes 1.8, 1.5 and 1.24 times as fast. Each pin has its own defaults, such
+as thinking off for Gemma 4 and Qwen3.6. Muse Glimmer 1.5 30B, Meta's, is dense and always thinks, so its pin sets the
+effort to low. It also passed all 12 and all 9, but on this GPU it writes at about 5 tokens/s, an eighth of Gemma's,
+and reads at about 60, a quarter: one for agentic work that can wait. Inkling-2-Mini, Thinking Machines', always thinks
+too, also at effort low: all 12 and all 9 in 46 minutes, at about 10 tokens/s, and it points at small targets in a
+screenshot as Glimmer does, in pixels. Qwen3.6, Glimmer and Inkling need llama.cpp b13548 or later, which they were
+measured on.
 
 ### The gateway
 
@@ -632,7 +631,7 @@ Each setting has a default, and Reset puts them all back. A change restarts only
 
 | Chat | Default | Choices |
 | --- | --- | --- |
-| Context | 64k, 32k for each of 2 at once | 4k to 128k, up to the model's limit, shared by the requests at once |
+| Context | 64k for each conversation; 32k for Gemma 4 26B, Inkling and Qwen3 30B | 4k to 128k, up to the model's limit. llama-server gets it times Requests at once |
 | Requests at once | 2 | 1 to 4 |
 | Thinking | The model's pin | Auto, on or off; effort for gpt-oss, Muse Glimmer and Inkling |
 | Temperature, top-p, top-k, min-p, longest answer | The model's own | For requests that don't set their own |
@@ -663,7 +662,7 @@ request it goes on from or shares 95% with, or else the one used least lately of
 knows that only from what it sent each slot, kept in memory, so after the console starts a conversation may be read
 again once. The agentic API calls llama-server itself, so its requests take whichever slot llama-server picks. An app's
 sessions at once are its requests at once: each needs its own cache for its whole context, so it's the memory that
-decides how many, and with Gemma 4 26B and both apps on that's 2 of 64k.
+decides how many, and with Qwen3.6 and both apps on that's 2 of 64k each.
 
 ## People
 
@@ -949,7 +948,10 @@ What the apps that are on need has to fit the **26 GiB kept for apps**, and the 
 Chat's Computer is on, which adds to the budget and only a computer can use (The computer). A change that would take it past that, and
 further than it was, is refused, naming what takes what. Each service's peak is measured alone: a pinned language
 model's at a size plus a rate for each 1k of context, and what each request at once keeps of its checkpoints, the image
-engine's for each largest size, anything else's by its profile. An owner's own model is estimated from its file until it's measured. Peaks are measured with nvmap's pool
+engine's for each largest size, anything else's by its profile. Context counts for each request at once. With Chat and
+the AI API on, two conversations of 64k fit with every pinned model but three, whose pins keep 32k: Gemma 4 26B, which
+would take 23.3 GiB, Inkling-2-Mini, 23.9, and Qwen3 30B, whose cache takes 100 MiB for each 1k, for one at a time.
+An owner's own model is estimated from its file until it's measured. Peaks are measured with nvmap's pool
 counted, so added up they run high, and 26 GiB leaves at least 3.4 of the 30.3 the OS doesn't use. Within the OS's
 share the console's services, Docker's daemons, SSH and mDNS keep their memory under pressure (`console.md`, Memory). With
 the computer's reservation at least 2.9 stays. No other app has a reservation, and CUDA memory can't have one.

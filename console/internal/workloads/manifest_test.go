@@ -602,15 +602,13 @@ func checkSettings(t *testing.T, name string, m *Manifest, uses func(string) boo
 	}
 }
 
-// A mirrored model has its licence beside it in the bucket, and a notice is a file in its recipe's folder, named so
-// that none of a model's notices takes another's place there, nor that of one of its files.
+// Every pinned model names its licence and has its text, which the console shows and the bucket holds beside a mirrored
+// one, and its maker's conditions fit in a line or two. A notice is a file in its recipe's folder, named so that none of
+// a model's notices takes another's place in the bucket, nor that of one of its files.
 func checkNotices(t *testing.T, app string, model ModelPin) {
 	t.Helper()
-	if model.Mirror == "" {
-		if len(model.Notices) > 0 {
-			t.Errorf("%s: %s has notices and no mirror", app, model.Name)
-		}
-		return
+	if model.Licence == "" || len(model.Licence) > 40 || len(model.Conditions) > 160 {
+		t.Errorf("%s: %s's licence %q and conditions %q", app, model.Name, model.Licence, model.Conditions)
 	}
 	names := map[string]bool{model.Name: true}
 	for _, file := range model.Files {
@@ -627,8 +625,8 @@ func checkNotices(t *testing.T, app string, model ModelPin) {
 		names[base] = true
 		licence = licence || base == "LICENSE"
 	}
-	if !licence {
-		t.Errorf("%s: %s is mirrored without its LICENSE", app, model.Name)
+	if !licence || !strings.HasSuffix(model.Notices[0], "/LICENSE") {
+		t.Errorf("%s: %s's notices don't start with its LICENSE", app, model.Name)
 	}
 }
 

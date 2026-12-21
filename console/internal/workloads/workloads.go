@@ -181,23 +181,27 @@ type Layer struct {
 
 // ModelPin is a model, in Dir under the app's folder in /data/models. Default ones are kept unless an owner says
 // otherwise. Mirror is where Wasupu's bucket holds it whole, at models/<sha256>/<name>, tried before URL, and
-// Notices are its licence and notices in the recipe's folder, which the bucket holds beside it and each of its files.
+// Notices are its licence and notices in the recipe's folder, which the console shows and the bucket holds beside it
+// and each of its files. Licence names its licence, and Conditions are the rules its maker sets beyond it, in a line or
+// two, as the console shows them.
 // Files are more it needs beside it, such as a vision projector, kept with it. Env is what it needs over the
 // profile's settings while it runs.
 type ModelPin struct {
-	Name     string             `json:"name"`
-	Title    string             `json:"title"`
-	Default  bool               `json:"default"`
-	Dir      string             `json:"dir"`
-	SHA256   string             `json:"sha256"`
-	Size     int64              `json:"size"`
-	URL      string             `json:"url"`
-	Mirror   string             `json:"mirror,omitempty"`
-	Notices  []string           `json:"notices,omitempty"`
-	Files    []ModelFile        `json:"files,omitempty"`
-	Env      map[string]string  `json:"env,omitempty"`
-	Settings map[string]any     `json:"settings,omitempty"`
-	Limits   map[string]float64 `json:"limits,omitempty"`
+	Name       string             `json:"name"`
+	Title      string             `json:"title"`
+	Default    bool               `json:"default"`
+	Dir        string             `json:"dir"`
+	SHA256     string             `json:"sha256"`
+	Size       int64              `json:"size"`
+	URL        string             `json:"url"`
+	Mirror     string             `json:"mirror,omitempty"`
+	Notices    []string           `json:"notices,omitempty"`
+	Licence    string             `json:"licence,omitempty"`
+	Conditions string             `json:"conditions,omitempty"`
+	Files      []ModelFile        `json:"files,omitempty"`
+	Env        map[string]string  `json:"env,omitempty"`
+	Settings   map[string]any     `json:"settings,omitempty"`
+	Limits     map[string]float64 `json:"limits,omitempty"`
 }
 
 // Voice is one a text-to-speech service speaks in, for its locale, in one of its engines: piper or sano, one voice for
@@ -252,6 +256,21 @@ type Profile struct {
 	About     string            `json:"about"`
 	Env       map[string]string `json:"env"`
 	MemoryMiB int64             `json:"memory_mib"`
+}
+
+// Notice is the nth of a pinned model's notices, its licence first, as the recipe ships it: its file's name and text.
+func Notice(recipes, stack, model string, n int) (string, []byte, error) {
+	m, err := ReadManifest(recipes, stack)
+	if err != nil {
+		return "", nil, err
+	}
+	for _, pin := range m.Models {
+		if pin.Name == model && n >= 0 && n < len(pin.Notices) {
+			text, err := os.ReadFile(filepath.Join(recipes, stack, filepath.Clean(pin.Notices[n])))
+			return filepath.Base(pin.Notices[n]), text, err
+		}
+	}
+	return "", nil, os.ErrNotExist
 }
 
 var appName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
@@ -330,18 +349,22 @@ const (
 // Part is an image or a model. Here means it has been checked against its pin. Unchecked is a file that
 // looks right and hasn't been, such as one on a disk kept from before. Partial is how much of a download
 // is waiting to be carried on. For a model: Kept is on the unit's list to have, InUse runs (the one chosen, or each one
-// here of a service that uses every model it has), and Own is an owner's.
+// here of a service that uses every model it has), and Own is an owner's. A pinned model's Licence and Conditions are
+// its pin's, and Notices name its notice files, which Notice reads.
 type Part struct {
-	Name      string `json:"name"`
-	Title     string `json:"title,omitempty"`
-	Size      int64  `json:"size"`
-	Here      bool   `json:"here"`
-	Unchecked bool   `json:"unchecked,omitempty"`
-	Partial   int64  `json:"partial,omitempty"`
-	Kept      bool   `json:"kept,omitempty"`
-	InUse     bool   `json:"in_use,omitempty"`
-	Own       bool   `json:"own,omitempty"`
-	Source    string `json:"source,omitempty"`
+	Name       string   `json:"name"`
+	Title      string   `json:"title,omitempty"`
+	Size       int64    `json:"size"`
+	Here       bool     `json:"here"`
+	Unchecked  bool     `json:"unchecked,omitempty"`
+	Partial    int64    `json:"partial,omitempty"`
+	Kept       bool     `json:"kept,omitempty"`
+	InUse      bool     `json:"in_use,omitempty"`
+	Own        bool     `json:"own,omitempty"`
+	Source     string   `json:"source,omitempty"`
+	Licence    string   `json:"licence,omitempty"`
+	Conditions string   `json:"conditions,omitempty"`
+	Notices    []string `json:"notices,omitempty"`
 }
 
 // Service is one of an app's services as it runs now. State is Docker's, or absent with no container. Healthy is
@@ -493,7 +516,11 @@ func ReadStacks(recipes, data, models string, imageHere func(id string) bool, li
 			pins = append(pins, ModelPin{Name: own.Name, Dir: m.Model.Dir, SHA256: own.SHA256, Size: own.Size, URL: own.URL})
 		}
 		for i, pin := range pins {
-			model := Part{Name: pin.Name, Title: pin.Title, Own: i >= len(m.Models)}
+			model := Part{Name: pin.Name, Title: pin.Title, Own: i >= len(m.Models), Licence: pin.Licence,
+				Conditions: pin.Conditions}
+			for _, notice := range pin.Notices {
+				model.Notices = append(model.Notices, filepath.Base(notice))
+			}
 			if model.Own && pin.URL != "" {
 				model.Source = host(pin.URL)
 			}

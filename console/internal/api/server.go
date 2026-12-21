@@ -496,6 +496,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/zone", s.need("operator", s.zoneOf))
 	mux.HandleFunc("PUT /api/v1/zone", s.need("owner", s.setZone))
 	mux.HandleFunc("GET /api/v1/api-requests", s.need("operator", s.apiRequests))
+	mux.HandleFunc("GET /api/v1/workloads/{stack}/models/{model}/notices/{n}", s.need("viewer", s.notice))
 	mux.HandleFunc("POST /api/v1/workloads/{stack}/models/{model}/use", s.need("operator", s.modelJob("model-use")))
 	mux.HandleFunc("POST /api/v1/workloads/{stack}/models/{model}/fetch", s.need("operator", s.modelJob("model-fetch")))
 	mux.HandleFunc("POST /api/v1/workloads/{stack}/models/{model}/remove", s.need("operator", s.modelJob("model-remove")))
