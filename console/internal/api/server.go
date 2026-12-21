@@ -92,6 +92,10 @@ type Config struct {
 	BackupSnapshot string
 	RestoreReport  string
 
+	// The night model (night.go): each service's, and what the console did about it tonight, kept with the console's
+	// state, which is empty in recovery mode.
+	NightPath string
+
 	// Remote access with Tailscale (tailscale.go): tailscaled's socket, the mark patai-rootd leaves while it's on, its
 	// binary, and the owner's settings, kept with the console's state, which is empty in recovery mode.
 	TailscaleSocket string
@@ -136,6 +140,8 @@ type Server struct {
 	tailnet  tailnetWatch
 	domain   domainWatch
 	backups  backupState
+	nights   nightState
+	working  working
 	zone     atomic.Pointer[time.Location] // the node's time zone (usage.go)
 
 	// Two-step sign-in's (twostep.go): the node's own key for sealing, and second steps under way.
@@ -498,6 +504,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/api-requests", s.need("operator", s.apiRequests))
 	mux.HandleFunc("GET /api/v1/workloads/{stack}/models/{model}/notices/{n}", s.need("viewer", s.notice))
 	mux.HandleFunc("POST /api/v1/workloads/{stack}/models/{model}/use", s.need("operator", s.modelJob("model-use")))
+	mux.HandleFunc("PUT /api/v1/workloads/{stack}/night", s.need("operator", s.putNight))
 	mux.HandleFunc("POST /api/v1/workloads/{stack}/models/{model}/fetch", s.need("operator", s.modelJob("model-fetch")))
 	mux.HandleFunc("POST /api/v1/workloads/{stack}/models/{model}/remove", s.need("operator", s.modelJob("model-remove")))
 	mux.HandleFunc("POST /api/v1/workloads/{stack}/models", s.need("owner", s.addModel))

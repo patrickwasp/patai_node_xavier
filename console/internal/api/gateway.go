@@ -348,6 +348,12 @@ func (s *Server) forward(w http.ResponseWriter, r *http.Request, v *view, rt rou
 	defer release()
 	strip(r)
 	r.Header.Set(callerHeader, key.caller)
+	// Counted on its model until it's answered, so the night model changes only between answers (night.go).
+	on := rt.model
+	if on == "" {
+		on = rt.service
+	}
+	defer s.working.add(on, strings.EqualFold(r.Header.Get(backgroundHeader), "background"))()
 	answered := s.slots.pin(r, v, rt, endpoint)
 	defer answered()
 	// A WebSocket's frames would pass the meter uncounted.
@@ -674,9 +680,13 @@ func (s *Server) listModels(w http.ResponseWriter, r *http.Request, v *view, lim
 			names = names[:1]
 		}
 		ready := answers(r.Context(), rt.ready)
+		var night *nightView
+		if c, ok := s.night(rt.service); ok {
+			night = c.view(time.Now(), inUse(v, rt.service))
+		}
 		for _, name := range names {
 			list = append(list, model{ID: name, Object: "model", OwnedBy: s.Hostname,
-				Architecture: architecture(r.Context(), rt.target, name), Ready: &ready})
+				Architecture: architecture(r.Context(), rt.target, name), Ready: &ready, Night: night})
 		}
 	}
 	list = append(list, outside...)

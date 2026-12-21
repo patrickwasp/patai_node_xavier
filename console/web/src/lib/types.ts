@@ -322,6 +322,22 @@ export type WorkloadStatus = {
   memory: { budget: number; services: Record<string, number>; reserved?: Record<string, number> } | null
   /** Each service run for each person: the people whose runs. */
   people?: Record<string, string[]> | null
+  /** Each service's night model, by service. */
+  night?: Record<string, NightModel>
+}
+
+/** A service's night model: another of its models, run from `from` to `to` each night in `zone`. `state` is `day`
+ * outside the night, `switching` while the model changes for it, `on` while it runs, and `skipped` for a night it
+ * doesn't, with `why`. `start` and `end` are tonight's, or the next night's. */
+export type NightModel = {
+  model: string
+  from: string
+  to: string
+  zone: string
+  state: "day" | "switching" | "on" | "skipped"
+  start: string
+  end: string
+  why?: string
 }
 
 /** An API key's limits. Zero is none, and no APIs is all of them. */
