@@ -5,7 +5,7 @@
 #   scripts/workload llama-cpp up -d server      OpenAI-style API, through the console at https://<unit>/v1
 #   scripts/workload llama-cpp run --rm bench
 x-llama: &llama
-  image: ghcr.io/patrickwasp/patai-llama-cpp:v1.0.0
+  image: ghcr.io/patrickwasp/patai-llama-cpp:b13548
   build: .
   runtime: nvidia
   volumes:
@@ -70,13 +70,13 @@ services:
     # A request goes to the slot holding nearly all of its prompt, or else to the one used least lately, whose prompt is
     # kept in the cache. At llama-server's 0.1, one sharing only part of a slot's took it, and a model with
     # sliding-window layers then read it all again: Open WebUI's owner and user tool sets pushed each other out.
-    command: ["--host", "0.0.0.0", "--port", "8080", "-m", "/models/${LLAMA_MODEL:-gemma-4-26B-A4B-it-qat-UD-Q4_K_XL.gguf}",
-      "--alias", "${LLAMA_MODEL:-gemma-4-26B-A4B-it-qat-UD-Q4_K_XL.gguf}", "-ngl", "99", "-c", "${LLAMA_CONTEXT:-65536}",
+    command: ["--host", "0.0.0.0", "--port", "8080", "-m", "/models/${LLAMA_MODEL:-Qwen3.6-35B-A3B-MTP-UD-IQ3_XXS.gguf}",
+      "--alias", "${LLAMA_MODEL:-Qwen3.6-35B-A3B-MTP-UD-IQ3_XXS.gguf}", "-ngl", "99", "-c", "${LLAMA_CONTEXT:-131072}",
       "--slot-prompt-similarity", "0.95"]
   bench:
     <<: *llama
     profiles: [bench]
-    entrypoint: ["llama-bench", "-m", "/models/${LLAMA_MODEL:-gemma-4-26B-A4B-it-qat-UD-Q4_K_XL.gguf}", "-ngl", "99", "-p", "512", "-n", "128", "-r", "3"]
+    entrypoint: ["llama-bench", "-m", "/models/${LLAMA_MODEL:-Qwen3.6-35B-A3B-MTP-UD-IQ3_XXS.gguf}", "-ngl", "99", "-p", "512", "-n", "128", "-r", "3"]
 networks:
   ai:
     name: patai-ai

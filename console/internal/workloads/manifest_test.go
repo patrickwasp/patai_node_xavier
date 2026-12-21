@@ -564,12 +564,20 @@ func checkSettings(t *testing.T, name string, m *Manifest, uses func(string) boo
 		if s.Env != "" && (!envKey.MatchString(s.Env) || !uses(s.Env)) {
 			t.Errorf("%s: %s sets %s, which its recipe doesn't use", name, s.Name, s.Env)
 		}
+		if s.Times != "" && (s.Type != "int" || s.Env == "") {
+			t.Errorf("%s: %s counts for each %s, so it's a whole number passed in Env", name, s.Name, s.Times)
+		}
 		for value, env := range s.Envs {
 			for key, setting := range env {
 				if !envKey.MatchString(key) || !envValue.MatchString(setting) || !uses(key) {
 					t.Errorf("%s: %s=%s sets %s=%q, which its recipe doesn't use or can't be passed on", name, s.Name, value, key, setting)
 				}
 			}
+		}
+	}
+	for _, s := range m.Settings {
+		if by, ok := declared[s.Times]; s.Times != "" && (!ok || by.Type != "int" || by.Times != "") {
+			t.Errorf("%s: %s counts for each %s, which isn't a whole number of its own", name, s.Name, s.Times)
 		}
 	}
 	for _, secret := range m.Secrets {

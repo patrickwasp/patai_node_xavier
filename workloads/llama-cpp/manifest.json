@@ -1,18 +1,17 @@
 {
   "name": "llama-cpp",
   "title": "llama.cpp",
-  "version": "1.0.0",
+  "version": "b13548",
   "licences": {
     "llama.cpp": "MIT",
     "gpt-oss, Gemma 4, Muse Glimmer 1.5, Inkling-2-Mini, Qwen3, Qwen3.6 and Qwen2.5": "Apache-2.0",
-    "Nemotron 3 Nano Omni": "NVIDIA Open Model Agreement",
     "LFM2.5 and LFM3": "LFM Open License 1.0: commercial use under US$10M of yearly revenue"
   },
   "gpu": true,
   "ready": "http://127.0.0.1:18080/health",
   "networks": ["patai-ai"],
   "image": {
-    "ref": "ghcr.io/patrickwasp/patai-llama-cpp:v1.0.0",
+    "ref": "ghcr.io/patrickwasp/patai-llama-cpp:b13548",
     "digest": "sha256:8fafbf12fc98f15294d4f06e841334fc4796f19c3b23904ea2deaa0e407cb462",
     "id": "sha256:05f9cda1b9eb5a28c4ab68b3be9146700b0caea1c201c56826e1661a388c33b0",
     "size": 312047940,
@@ -47,9 +46,37 @@
   },
   "models": [
     {
+      "name": "Qwen3.6-35B-A3B-MTP-UD-IQ3_XXS.gguf",
+      "title": "Qwen3.6 35B-A3B",
+      "default": true,
+      "dir": "",
+      "sha256": "36f9ec0e4c775f6efd3a61c1ea76f0875128469c3d012e3d9e2495a90e7a7150",
+      "size": 14069266720,
+      "url": "https://huggingface.co/unsloth/Qwen3.6-35B-A3B-MTP-GGUF/resolve/5bc3e238d916f48a861bac2f8a1990a0e9b7e98d/Qwen3.6-35B-A3B-UD-IQ3_XXS.gguf",
+      "mirror": "https://wasupu-xavier-rogue.s3.bhs.io.cloud.ovh.net/models/36f9ec0e4c775f6efd3a61c1ea76f0875128469c3d012e3d9e2495a90e7a7150/Qwen3.6-35B-A3B-MTP-UD-IQ3_XXS.gguf",
+      "notices": ["notices/qwen3.6/LICENSE"],
+      "files": [
+        {
+          "name": "Qwen3.6-35B-A3B-MTP-mmproj-F16.gguf",
+          "sha256": "71f3cbc1f7cc0f30d09d41cfa924c0060827ebc33bf15ace7e86661e856f0160",
+          "size": 899283584,
+          "url": "https://huggingface.co/unsloth/Qwen3.6-35B-A3B-MTP-GGUF/resolve/5bc3e238d916f48a861bac2f8a1990a0e9b7e98d/mmproj-F16.gguf",
+          "mirror": "https://wasupu-xavier-rogue.s3.bhs.io.cloud.ovh.net/models/71f3cbc1f7cc0f30d09d41cfa924c0060827ebc33bf15ace7e86661e856f0160/Qwen3.6-35B-A3B-MTP-mmproj-F16.gguf"
+        }
+      ],
+      "env": {
+        "LLAMA_ARG_MMPROJ": "/models/Qwen3.6-35B-A3B-MTP-mmproj-F16.gguf",
+        "LLAMA_ARG_SPEC_TYPE": "draft-mtp",
+        "LLAMA_ARG_SPEC_DRAFT_N_MAX": "2"
+      },
+      "settings": {"thinking": "off"},
+      "limits": {"context": 131072},
+      "memory": {"base_mib": 16539, "kv_mib_per_1k": 19.1, "request_mib": 400}
+    },
+    {
       "name": "gemma-4-26B-A4B-it-qat-UD-Q4_K_XL.gguf",
       "title": "Gemma 4 26B-A4B QAT",
-      "default": true,
+      "default": false,
       "dir": "",
       "sha256": "a7c5bc715f5ff8e99a3e8901ce7d2b42b402c669bf24f7c5250747633d0f5891",
       "size": 14249047104,
@@ -78,7 +105,7 @@
         "LLAMA_ARG_SPEC_DRAFT_MODEL": "/models/gemma-4-26B-A4B-it-qat-mtp.gguf",
         "LLAMA_ARG_SPEC_DRAFT_N_MAX": "2"
       },
-      "settings": {"thinking": "off"},
+      "settings": {"thinking": "off", "context": 32768},
       "limits": {"context": 131072},
       "memory": {"base_mib": 18801, "kv_mib_per_1k": 20.6, "request_mib": 1200}
     },
@@ -194,31 +221,6 @@
       "settings": {"context": 32768, "parallel": 1}
     },
     {
-      "name": "Qwen3.6-35B-A3B-MTP-UD-IQ3_XXS.gguf",
-      "title": "Qwen3.6 35B-A3B",
-      "default": false,
-      "dir": "",
-      "sha256": "36f9ec0e4c775f6efd3a61c1ea76f0875128469c3d012e3d9e2495a90e7a7150",
-      "size": 14069266720,
-      "url": "https://huggingface.co/unsloth/Qwen3.6-35B-A3B-MTP-GGUF/resolve/5bc3e238d916f48a861bac2f8a1990a0e9b7e98d/Qwen3.6-35B-A3B-UD-IQ3_XXS.gguf",
-      "files": [
-        {
-          "name": "Qwen3.6-35B-A3B-MTP-mmproj-F16.gguf",
-          "sha256": "71f3cbc1f7cc0f30d09d41cfa924c0060827ebc33bf15ace7e86661e856f0160",
-          "size": 899283584,
-          "url": "https://huggingface.co/unsloth/Qwen3.6-35B-A3B-MTP-GGUF/resolve/5bc3e238d916f48a861bac2f8a1990a0e9b7e98d/mmproj-F16.gguf"
-        }
-      ],
-      "env": {
-        "LLAMA_ARG_MMPROJ": "/models/Qwen3.6-35B-A3B-MTP-mmproj-F16.gguf",
-        "LLAMA_ARG_SPEC_TYPE": "draft-mtp",
-        "LLAMA_ARG_SPEC_DRAFT_N_MAX": "2"
-      },
-      "settings": {"thinking": "off"},
-      "limits": {"context": 131072},
-      "memory": {"base_mib": 16539, "kv_mib_per_1k": 19.1, "request_mib": 400}
-    },
-    {
       "name": "Muse-Glimmer-1.5-30B-UD-Q4_K_XL.gguf",
       "title": "Muse Glimmer 1.5 30B",
       "default": false,
@@ -226,12 +228,15 @@
       "sha256": "638bff03d01a73b9a6efb869f8044e629f42664e947d1fc41956cdc192d584fa",
       "size": 15686273120,
       "url": "https://huggingface.co/unsloth/Muse-Glimmer-1.5-30B-GGUF/resolve/ed6648bec6218743a833b54606b4ab8a6fce0d87/Muse-Glimmer-1.5-30B-UD-Q4_K_XL.gguf",
+      "mirror": "https://wasupu-xavier-rogue.s3.bhs.io.cloud.ovh.net/models/638bff03d01a73b9a6efb869f8044e629f42664e947d1fc41956cdc192d584fa/Muse-Glimmer-1.5-30B-UD-Q4_K_XL.gguf",
+      "notices": ["notices/muse-glimmer/LICENSE", "notices/muse-glimmer/USAGE_POLICY"],
       "files": [
         {
           "name": "Muse-Glimmer-1.5-30B-mmproj-Q4_K_M.gguf",
           "sha256": "117d56155de6e58119cc05d29ec1a7a9870c27430ec519648c3323bd3179a629",
           "size": 1664293824,
-          "url": "https://huggingface.co/unsloth/Muse-Glimmer-1.5-30B-GGUF/resolve/ed6648bec6218743a833b54606b4ab8a6fce0d87/mmproj-Muse-Glimmer-1.5-30B-Q4_K_M.gguf"
+          "url": "https://huggingface.co/unsloth/Muse-Glimmer-1.5-30B-GGUF/resolve/ed6648bec6218743a833b54606b4ab8a6fce0d87/mmproj-Muse-Glimmer-1.5-30B-Q4_K_M.gguf",
+          "mirror": "https://wasupu-xavier-rogue.s3.bhs.io.cloud.ovh.net/models/117d56155de6e58119cc05d29ec1a7a9870c27430ec519648c3323bd3179a629/Muse-Glimmer-1.5-30B-mmproj-Q4_K_M.gguf"
         }
       ],
       "env": {"LLAMA_ARG_MMPROJ": "/models/Muse-Glimmer-1.5-30B-mmproj-Q4_K_M.gguf"},
@@ -247,38 +252,21 @@
       "sha256": "374970bf6f151fc50da49419751c3e77b82e373a3b9445ded617bd386cd12163",
       "size": 15733756512,
       "url": "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/resolve/8078d149286eec7193795413b9e0643da6d11fa1/Mainline_Support/Inkling-2-Mini-UD-IQ4_XS.gguf_file",
+      "mirror": "https://wasupu-xavier-rogue.s3.bhs.io.cloud.ovh.net/models/374970bf6f151fc50da49419751c3e77b82e373a3b9445ded617bd386cd12163/Inkling-2-Mini-UD-IQ4_XS.gguf",
+      "notices": ["notices/inkling-2/LICENSE", "notices/inkling-2/USAGE_POLICY"],
       "files": [
         {
           "name": "Inkling-2-Mini-mmproj-F16.gguf",
           "sha256": "3bff75ffeb2d6e0371ba7bd42e30d26a7d98aea681fa44b03b5a20891cfa2c5f",
           "size": 639348160,
-          "url": "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/resolve/8078d149286eec7193795413b9e0643da6d11fa1/mmproj-F16.gguf"
+          "url": "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/resolve/8078d149286eec7193795413b9e0643da6d11fa1/mmproj-F16.gguf",
+          "mirror": "https://wasupu-xavier-rogue.s3.bhs.io.cloud.ovh.net/models/3bff75ffeb2d6e0371ba7bd42e30d26a7d98aea681fa44b03b5a20891cfa2c5f/Inkling-2-Mini-mmproj-F16.gguf"
         }
       ],
       "env": {"LLAMA_ARG_MMPROJ": "/models/Inkling-2-Mini-mmproj-F16.gguf"},
-      "settings": {"effort": "low"},
+      "settings": {"effort": "low", "context": 32768},
       "limits": {"context": 131072},
       "memory": {"base_mib": 18270, "kv_mib_per_1k": 33.1, "request_mib": 1000}
-    },
-    {
-      "name": "Nemotron-3-Nano-Omni-30B-A3B-UD-IQ4_NL.gguf",
-      "title": "Nemotron 3 Nano Omni 30B-A3B",
-      "default": false,
-      "dir": "",
-      "sha256": "00003d2c4c40b5be3ff73199ac67a7cd9a052a20a060bdecf950bc128de2cefd",
-      "size": 19536678336,
-      "url": "https://huggingface.co/unsloth/NVIDIA-Nemotron-3-Nano-Omni-30B-A3B-Reasoning-GGUF/resolve/571758804835f56154718683f5c0e388b7d0fef9/NVIDIA-Nemotron-3-Nano-Omni-30B-A3B-Reasoning-UD-IQ4_NL.gguf",
-      "files": [
-        {
-          "name": "Nemotron-3-Nano-Omni-mmproj-F16.gguf",
-          "sha256": "8e72b13d61ac5972793b94e130e69d93ebbc96bc8e281500c03e762282b1840f",
-          "size": 1587540224,
-          "url": "https://huggingface.co/unsloth/NVIDIA-Nemotron-3-Nano-Omni-30B-A3B-Reasoning-GGUF/resolve/571758804835f56154718683f5c0e388b7d0fef9/mmproj-F16.gguf"
-        }
-      ],
-      "env": {"LLAMA_ARG_MMPROJ": "/models/Nemotron-3-Nano-Omni-mmproj-F16.gguf"},
-      "limits": {"context": 131072},
-      "memory": {"base_mib": 21795, "kv_mib_per_1k": 6.7, "request_mib": 300}
     },
     {
       "name": "LFM2.5-24B-A2B-QAD-Q4_0.gguf",
@@ -317,7 +305,7 @@
         "LLAMA_ARG_ROPE_SCALE": "4",
         "LLAMA_ARG_YARN_ORIG_CTX": "32768"
       },
-      "settings": {"context": 131072, "cache_8bit": true},
+      "settings": {"cache_8bit": true},
       "limits": {"context": 131072},
       "memory": {"base_mib": 5136, "kv_mib_per_1k": 56.6}
     }
@@ -343,17 +331,18 @@
     {
       "name": "context",
       "title": "Context",
-      "about": "Tokens shared by the requests at once. Longer takes more memory.",
+      "about": "Tokens each conversation can hold. Longer takes more memory.",
       "type": "int",
       "choices": [4096, 8192, 16384, 32768, 65536, 131072],
       "unit": "tokens",
       "default": 65536,
-      "env": "LLAMA_CONTEXT"
+      "env": "LLAMA_CONTEXT",
+      "times": "parallel"
     },
     {
       "name": "parallel",
       "title": "Requests at once",
-      "about": "Each gets an equal share of the context.",
+      "about": "Each has its own context, and the memory it takes.",
       "type": "int",
       "min": 1,
       "max": 4,

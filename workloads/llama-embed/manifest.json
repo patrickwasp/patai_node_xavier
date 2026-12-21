@@ -1,12 +1,12 @@
 {
   "name": "llama-embed",
   "title": "llama.cpp embeddings",
-  "version": "1.0.0",
+  "version": "b13548",
   "licences": {"llama.cpp": "MIT", "nomic-embed-text v1.5": "Apache-2.0"},
   "gpu": true,
   "ready": "http://127.0.0.1:18081/health",
   "image": {
-    "ref": "ghcr.io/patrickwasp/patai-llama-cpp:v1.0.0",
+    "ref": "ghcr.io/patrickwasp/patai-llama-cpp:b13548",
     "digest": "sha256:8fafbf12fc98f15294d4f06e841334fc4796f19c3b23904ea2deaa0e407cb462",
     "id": "sha256:05f9cda1b9eb5a28c4ab68b3be9146700b0caea1c201c56826e1661a388c33b0",
     "size": 312047940,

@@ -94,7 +94,9 @@ type SecretState struct {
 }
 
 // Setting is one an owner can change, with its default. It reaches the server as Env, or as one of Envs by its value,
-// or, For the gateway, not at all. A pinned model can have its own default, and a limit lower than Max.
+// or, For the gateway, not at all. A pinned model can have its own default, and a limit lower than Max. One with Times
+// counts once for each of another's value, as llama.cpp's context does for each request at once: the server gets the
+// two multiplied.
 type Setting struct {
 	Name    string                       `json:"name"`
 	Title   string                       `json:"title"`
@@ -109,6 +111,7 @@ type Setting struct {
 	Env     string                       `json:"env,omitempty"`
 	Envs    map[string]map[string]string `json:"envs,omitempty"`
 	For     string                       `json:"for,omitempty"`
+	Times   string                       `json:"times,omitempty"`
 }
 
 // Check says why a value, as JSON decodes it, can't be the setting's, as patai-workload would: of its type, one of

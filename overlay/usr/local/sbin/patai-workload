@@ -329,7 +329,8 @@ def memory_of(app, found, state, models=None):
         # Each request at once keeps its context checkpoints beside the cache, as many as the profile allows: a model
         # with sliding-window layers needs them to take up a prompt it shares only the start of.
         requests = int(values.get("parallel") or 1) * memory.get("request_mib", 0)
-        return int(base + rate * int(values.get("context") or 0) / 1024 + requests)
+        context = passed(declared(found).get("context") or {"name": "context"}, values)
+        return int(base + rate * int(context or 0) / 1024 + requests)
     profiles = found.get("profiles") or {}
     return int((profiles.get(found.get("profile")) or {}).get("memory_mib") or 0)
 
@@ -384,6 +385,15 @@ def text(value):
     return f"{value:g}" if isinstance(value, float) else str(value)
 
 
+def passed(item, values):
+    """A setting's value as its service gets it. One that counts for each of another's, as llama.cpp's context does for
+    each request at once, is the two multiplied."""
+    value, by = values.get(item["name"]), values.get(item.get("times") or "")
+    if isinstance(value, int) and not isinstance(value, bool) and isinstance(by, int) and not isinstance(by, bool):
+        return value * by
+    return value
+
+
 def settings_env(found, values):
     """What the settings pass to the container. Those for the gateway pass nothing."""
     env = {}
@@ -393,7 +403,7 @@ def settings_env(found, values):
         if isinstance(item.get("envs"), dict):
             env.update(item["envs"].get(text(values[name])) or {})
         elif item.get("env"):
-            env[item["env"]] = text(values[name])
+            env[item["env"]] = text(passed(item, values))
     return passable(env, "its settings")
 
 
