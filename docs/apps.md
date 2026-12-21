@@ -195,9 +195,10 @@ container reached the internet, the LAN and any name.
 MTP draft. The other pinned models are an owner's choice, as are their own GGUF files. The smaller Gemma 4s, 12B, E4B
 and E2B, have MTP drafts too, guessing 2 tokens ahead: one conversation writes 1.8, 1.5 and 1.24 times as fast. Each
 pin has its own defaults, such as thinking off for Gemma 4 and Qwen3.6. Muse Glimmer 1.5 30B, Meta's, is dense and
-always thinks, so its pin sets the effort to low. It scored 95% on the benchmark and passed all 12 of its agent tasks,
-but writes at about 5 tokens/s and reads at about 60 on this GPU, a quarter of Gemma's (patai_docs `notes/models.md`).
-It needs llama.cpp b13548 or later, for its tokenizer and its vision projector.
+always thinks, so its pin sets the effort to low. It passed all 12 of the benchmark's agent tasks and all 9 of its
+Codex tasks, where Gemma passed 11 and 6, but on this GPU it writes at about 5 tokens/s, an eighth of Gemma's, and
+reads at about 60, a quarter (patai_docs `notes/models.md`): one for agentic work that can wait. It needs llama.cpp
+b13548 or later, for its tokenizer and its vision projector.
 
 ### The gateway
 
