@@ -564,12 +564,20 @@ func checkSettings(t *testing.T, name string, m *Manifest, uses func(string) boo
 		if s.Env != "" && (!envKey.MatchString(s.Env) || !uses(s.Env)) {
 			t.Errorf("%s: %s sets %s, which its recipe doesn't use", name, s.Name, s.Env)
 		}
+		if s.Times != "" && (s.Type != "int" || s.Env == "") {
+			t.Errorf("%s: %s counts for each %s, so it's a whole number passed in Env", name, s.Name, s.Times)
+		}
 		for value, env := range s.Envs {
 			for key, setting := range env {
 				if !envKey.MatchString(key) || !envValue.MatchString(setting) || !uses(key) {
 					t.Errorf("%s: %s=%s sets %s=%q, which its recipe doesn't use or can't be passed on", name, s.Name, value, key, setting)
 				}
 			}
+		}
+	}
+	for _, s := range m.Settings {
+		if by, ok := declared[s.Times]; s.Times != "" && (!ok || by.Type != "int" || by.Times != "") {
+			t.Errorf("%s: %s counts for each %s, which isn't a whole number of its own", name, s.Name, s.Times)
 		}
 	}
 	for _, secret := range m.Secrets {
@@ -594,15 +602,14 @@ func checkSettings(t *testing.T, name string, m *Manifest, uses func(string) boo
 	}
 }
 
-// A mirrored model has its licence beside it in the bucket, and a notice is a file in its recipe's folder, named so
-// that none of a model's notices takes another's place there, nor that of one of its files.
+// Every pinned model names its licence and has its text, which the console shows and the bucket holds beside a mirrored
+// one, and its maker's conditions fit in a line or two. A notice is a file in its recipe's folder, named so that none of
+// a model's notices takes another's place in the bucket, nor that of one of its files.
 func checkNotices(t *testing.T, app string, model ModelPin) {
 	t.Helper()
-	if model.Mirror == "" {
-		if len(model.Notices) > 0 {
-			t.Errorf("%s: %s has notices and no mirror", app, model.Name)
-		}
-		return
+	if model.Licence == "" || len(model.Licence) > 40 || len(model.Conditions) > 160 || len(model.About) > 160 {
+		t.Errorf("%s: %s's licence %q, conditions %q and about %q", app, model.Name, model.Licence, model.Conditions,
+			model.About)
 	}
 	names := map[string]bool{model.Name: true}
 	for _, file := range model.Files {
@@ -619,8 +626,8 @@ func checkNotices(t *testing.T, app string, model ModelPin) {
 		names[base] = true
 		licence = licence || base == "LICENSE"
 	}
-	if !licence {
-		t.Errorf("%s: %s is mirrored without its LICENSE", app, model.Name)
+	if !licence || !strings.HasSuffix(model.Notices[0], "/LICENSE") {
+		t.Errorf("%s: %s's notices don't start with its LICENSE", app, model.Name)
 	}
 }
 

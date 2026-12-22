@@ -80,10 +80,26 @@ func (s *Server) apiJob(kind string) authed {
 	}
 }
 
+// workloadStatus is patai-workload's, with each service's night model and an app's ask, which the console keeps
+// (plan.go).
 func (s *Server) workloadStatus(w http.ResponseWriter, r *http.Request, p *Principal) {
-	if output, ok := s.ask(w, r, rootd.Request{Verb: "workload-status"}); ok {
-		writeJSON(w, http.StatusOK, json.RawMessage(output))
+	output, ok := s.ask(w, r, rootd.Request{Verb: "workload-status"})
+	if !ok {
+		return
 	}
+	var status map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(output), &status); err != nil {
+		writeJSON(w, http.StatusOK, json.RawMessage(output))
+		return
+	}
+	nights, asks := s.planViews(r.Context())
+	if night, err := json.Marshal(nights); err == nil {
+		status["night"] = night
+	}
+	if ask, err := json.Marshal(asks); err == nil {
+		status["asks"] = ask
+	}
+	writeJSON(w, http.StatusOK, status)
 }
 
 // resources is how busy the unit is now. The Status page asks every few seconds, which doesn't count as using a login.

@@ -13,6 +13,14 @@
       "routes": ["/v1/chat/completions"]
     },
     {
+      "name": "models",
+      "title": "Model switching",
+      "about": "patbot may run another of the chat models on the node for a while, for every app that uses it. It changes once nothing is being answered, and back after.",
+      "service": "llama-cpp",
+      "default": true,
+      "routes": ["/model"]
+    },
+    {
       "name": "embeddings",
       "title": "Embeddings",
       "about": "Long documents found by meaning, as well as by their words.",

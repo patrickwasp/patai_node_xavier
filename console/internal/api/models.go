@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -25,6 +26,24 @@ func (s *Server) model(w http.ResponseWriter, r *http.Request, name string) (str
 		return "", false
 	}
 	return target, true
+}
+
+// notice is a pinned model's licence or another of its notices, as plain text.
+func (s *Server) notice(w http.ResponseWriter, r *http.Request, p *Principal) {
+	n, err := strconv.Atoi(r.PathValue("n"))
+	stack := r.PathValue("stack")
+	if err != nil || !s.stackExists(stack) {
+		fail(w, http.StatusNotFound, "not-found", "no such notice")
+		return
+	}
+	_, text, err := workloads.Notice(s.RecipesPath, stack, r.PathValue("model"), n)
+	if err != nil {
+		fail(w, http.StatusNotFound, "not-found", "no such notice")
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "private, max-age=3600")
+	w.Write(text)
 }
 
 // modelJob runs a model, downloads one, or takes one off the unit.

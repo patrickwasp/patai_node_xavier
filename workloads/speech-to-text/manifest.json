@@ -58,6 +58,7 @@
     {
       "name": "whistle.cact",
       "title": "Whistle",
+      "licence": "Apache-2.0",
       "default": true,
       "dir": "",
       "sha256": "b6e02f048568ac5d01a2042556c658061e699acbc0aa2a1439f52f3d461dffeb",
@@ -70,6 +71,7 @@
     {
       "name": "ggml-small-q8_0.bin",
       "title": "Whisper small, 8-bit",
+      "licence": "MIT",
       "default": false,
       "dir": "",
       "sha256": "49c8fb02b65e6049d5fa6c04f81f53b867b5ec9540406812c643f177317f779f",
@@ -82,6 +84,7 @@
     {
       "name": "ggml-large-v3-turbo-q5_0.bin",
       "title": "Whisper large-v3 turbo, 5-bit",
+      "licence": "MIT",
       "default": false,
       "dir": "",
       "sha256": "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2",

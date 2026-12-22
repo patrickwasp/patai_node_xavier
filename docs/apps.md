@@ -184,17 +184,26 @@ container reached the internet, the LAN and any name.
 
 | API | Service | Routes | Default |
 | --- | --- | --- | --- |
-| Chat | `llama-cpp`: llama.cpp v1.0.0 | `/v1/chat/completions`, `/v1/completions`, `/v1/responses` | Always on |
+| Chat | `llama-cpp`: llama.cpp b13548 | `/v1/chat/completions`, `/v1/completions`, `/v1/responses` | Always on |
 | Embeddings | `llama-embed`: llama.cpp and nomic-embed-text v1.5 | `/v1/embeddings` | On |
 | Images | `sd-cpp`: stable-diffusion.cpp and FLUX.2 klein 4B | `/v1/images/generations` | Off |
 | Speech to text | `speech-to-text`: Cactus 4.1.0 and Whistle, or whisper.cpp v1.9.5 and Whisper | `/v1/audio/transcriptions` | Off |
 | Text to speech | `text-to-speech`: Piper 1.8.0 and sanoTTS | `/v1/audio/speech`, `/v1/audio/language` | Off |
 | Agentic API | `agentic-api` with `searxng` | `/v1/responses`, `/v1/conversations`, `/v1/messages` | On |
 
-**Chat's default model** is Gemma 4 26B-A4B QAT, which sees images through its projector and writes faster with its
-MTP draft. The other pinned models are an owner's choice, as are their own GGUF files. The smaller Gemma 4s, 12B, E4B
-and E2B, have MTP drafts too, guessing 2 tokens ahead: one conversation writes 1.8, 1.5 and 1.24 times as fast. Each
-pin has its own defaults, such as thinking off for Gemma 4 and Qwen3.6.
+**Chat's default model** is Qwen3.6 35B-A3B, unsloth's file with Qwen's MTP head, which drafts 2 tokens ahead for it,
+and its vision projector, with thinking off: 99.5% on the benchmark, all 12 of its agent tasks and all 9 of its Codex
+tasks in 19 minutes, at about 24 tokens/s for one conversation, from 19.3 GiB for two of 64k (patai_docs
+`notes/models.md`). The other pinned models are an owner's choice, as are their own GGUF files. Gemma 4 26B-A4B QAT,
+the default before it, passed 11 and 6, writes faster for one conversation, 31 tokens/s, and points at small targets
+in a screenshot more often, 7 of 7 against 6; its MTP draft guesses 2 tokens ahead, as do the smaller Gemma 4s', 12B,
+E4B and E2B, with which one conversation writes 1.8, 1.5 and 1.24 times as fast. Each pin has its own defaults, such
+as thinking off for Gemma 4 and Qwen3.6. Muse Glimmer 1.5 30B, Meta's, is dense and always thinks, so its pin sets the
+effort to low. It also passed all 12 and all 9, but on this GPU it writes at about 5 tokens/s, an eighth of Gemma's,
+and reads at about 60, a quarter: one for agentic work that can wait. Inkling-2-Mini, Thinking Machines', always thinks
+too, also at effort low: all 12 and all 9 in 46 minutes, at about 10 tokens/s, and it points at small targets in a
+screenshot as Glimmer does, in pixels. Qwen3.6, Glimmer and Inkling need llama.cpp b13548 or later, which they were
+measured on.
 
 ### The gateway
 
@@ -622,9 +631,9 @@ Each setting has a default, and Reset puts them all back. A change restarts only
 
 | Chat | Default | Choices |
 | --- | --- | --- |
-| Context | 64k, 32k for each of 2 at once | 4k to 128k, up to the model's limit, shared by the requests at once |
+| Context | 64k for each conversation; 32k for Gemma 4 26B, Inkling and Qwen3 30B | 4k to 128k, up to the model's limit. llama-server gets it times Requests at once |
 | Requests at once | 2 | 1 to 4 |
-| Thinking | The model's pin | Auto, on or off; effort for gpt-oss |
+| Thinking | The model's pin | Auto, on or off; effort for gpt-oss, Muse Glimmer and Inkling |
 | Temperature, top-p, top-k, min-p, longest answer | The model's own | For requests that don't set their own |
 | 8-bit cache | Off | Halves the cache's memory |
 
@@ -653,7 +662,56 @@ request it goes on from or shares 95% with, or else the one used least lately of
 knows that only from what it sent each slot, kept in memory, so after the console starts a conversation may be read
 again once. The agentic API calls llama-server itself, so its requests take whichever slot llama-server picks. An app's
 sessions at once are its requests at once: each needs its own cache for its whole context, so it's the memory that
-decides how many, and with Gemma 4 26B and both apps on that's 2 of 64k.
+decides how many, and with Qwen3.6 and both apps on that's 2 of 64k each.
+
+### Changing models by themselves
+
+A service that runs one model at a time, as llama.cpp does for Chat and the AI API, can run another of its models for a
+while without anyone choosing it by hand: the owner's night model, and a model an app asks for. Both have to be on the
+node already, as nothing is downloaded for them. The console (`console/internal/api/plan.go`) changes the model as a
+job the trail shows from the node, and it loads as for Use, its own settings with it.
+
+- **Changing to it** happens at the first moment nothing goes through the gateway to that service's model: no person's
+  answer and no background work.
+- **Changing back,** to the model a person chose, happens at the first moment no person's answer is in flight.
+  Background work is waited for 30 minutes at most.
+- **A person's choice wins.** If someone chooses another model meanwhile, that one stays: the ask is over, and the
+  night is skipped until the next.
+- **Refused,** for memory, the ask or the night doesn't run, and says why. A night that ends before a quiet moment
+  doesn't run either; the next one tries again.
+- **An ask comes before the night.** One made in the night runs over the night model, which comes back after it if the
+  night isn't over.
+
+The gateway counts what's in flight on each model; requests the agentic API sends llama.cpp itself aren't counted, but
+the client's request to the agentic API is, for as long as it's open. What the console did is kept beside the night
+model and the ask in `/persist/console/model-plan.json`, so a restart carries on.
+
+#### At night
+
+The owner, or an operator, picks a night model on the service's Models page, At night, with its hours and time zone:
+a slower one that does better at work nobody waits on, such as patbot's night pass. It's off until then.
+`/v1/models` gives the service's model a `night`: its `model`, `from`, `to` and `zone`, tonight's `start` and `end`
+(or the next night's), and its `state`: `day`, `switching` while the model changes for it, `on` while it runs, and
+`skipped`, with `why`. Chat runs its night work in that night: none while `switching`, and with longer turns and
+budgets while `on` (patai_chat `docs/patbot.md`, The node's night model).
+
+#### Asked by an app
+
+An app with a key of its own whose manifest has an API routed to `/model` may ask for one of that API's service's
+models while the API is on. Chat's is Model switching, on by default, which patbot uses (patai_chat `docs/patbot.md`,
+Switching the node's model); the owner turns it off on Chat's page. On the gateway for apps:
+
+- `GET /model` is the service's models on the node, each with its `id`, `title`, `size` and `about`, a line on what
+  it's good at and how fast; `in_use`; `own`, the model a person chose, which it goes back to; and the `ask` and
+  `night`, if there are any.
+- `PUT /model` with `{"model", "minutes", "for"}` asks for one for 5 to 480 minutes, `for` saying what for in 200
+  characters, which the Models page shows. It answers as GET does, and the trail shows it as the app's. A new ask
+  takes the place of the last.
+- `DELETE /model` gives it back before its time.
+
+`/v1/models` gives the model an `ask` too: `model`, `app`, `for`, `since`, `until`, and its `state`: `switching`
+until the model runs, `on` while it does, and `over` once it's past or ended early, with `why`. It's forgotten an hour
+after it's over.
 
 ## People
 
@@ -939,7 +997,10 @@ What the apps that are on need has to fit the **26 GiB kept for apps**, and the 
 Chat's Computer is on, which adds to the budget and only a computer can use (The computer). A change that would take it past that, and
 further than it was, is refused, naming what takes what. Each service's peak is measured alone: a pinned language
 model's at a size plus a rate for each 1k of context, and what each request at once keeps of its checkpoints, the image
-engine's for each largest size, anything else's by its profile. An owner's own model is estimated from its file until it's measured. Peaks are measured with nvmap's pool
+engine's for each largest size, anything else's by its profile. Context counts for each request at once. With Chat and
+the AI API on, two conversations of 64k fit with every pinned model but three, whose pins keep 32k: Gemma 4 26B, which
+would take 23.3 GiB, Inkling-2-Mini, 23.9, and Qwen3 30B, whose cache takes 100 MiB for each 1k, for one at a time.
+An owner's own model is estimated from its file until it's measured. Peaks are measured with nvmap's pool
 counted, so added up they run high, and 26 GiB leaves at least 3.4 of the 30.3 the OS doesn't use. Within the OS's
 share the console's services, Docker's daemons, SSH and mDNS keep their memory under pressure (`console.md`, Memory). With
 the computer's reservation at least 2.9 stays. No other app has a reservation, and CUDA memory can't have one.

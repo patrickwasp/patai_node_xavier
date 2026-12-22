@@ -44,6 +44,7 @@
     {
       "name": "en_US-kristin-medium.onnx",
       "title": "Piper: Kristin",
+      "licence": "MIT",
       "default": true,
       "dir": "",
       "sha256": "5849957f929cbf720c258f8458692d6103fff2f0e3d3b19c8259474bb06a18d4",
@@ -65,6 +66,7 @@
     {
       "name": "de_DE-kerstin-medium.onnx",
       "title": "Piper: Kerstin",
+      "licence": "MIT",
       "default": true,
       "dir": "",
       "sha256": "c56d70475fb99248a20e60dafbcd107475e60d7e01deec18ba65201d288d015d",
@@ -86,6 +88,7 @@
     {
       "name": "es_MX-ald-medium.onnx",
       "title": "Piper: Ald",
+      "licence": "MIT",
       "default": true,
       "dir": "",
       "sha256": "6ca4b9bc22b3fa19792c212822186fa0f34cb73c1bdced6be83e4038aa946e10",
@@ -107,6 +110,7 @@
     {
       "name": "fr_FR-siwis-medium.onnx",
       "title": "Piper: Siwis",
+      "licence": "MIT",
       "default": true,
       "dir": "",
       "sha256": "b1d946fd68d0347155fa59bce0a018924abbef3c1561181db45ca463d83963ef",
@@ -128,6 +132,7 @@
     {
       "name": "it_IT-serena-medium.onnx",
       "title": "Piper: Serena",
+      "licence": "MIT",
       "default": true,
       "dir": "",
       "sha256": "fe4e26b2c1236e2a44d2e295cad564d94a0d8b0a9fca1ccdfd70dd4af3116eb5",
@@ -149,6 +154,7 @@
     {
       "name": "pl_PL-gosia-medium.onnx",
       "title": "Piper: Gosia",
+      "licence": "MIT",
       "default": true,
       "dir": "",
       "sha256": "d322ded1f1daffeab41bbacd43d6f62ac83a4a5d4d63a297aa39f345f506b358",
@@ -170,6 +176,7 @@
     {
       "name": "pt_BR-cadu-medium.onnx",
       "title": "Piper: Cadu",
+      "licence": "MIT",
       "default": true,
       "dir": "",
       "sha256": "d5a662e3f606d5a49dd29ba9ce90c304ae45dd9543f8b0c773bcb0de282499de",
@@ -191,6 +198,7 @@
     {
       "name": "sano-en.model_f32.bin",
       "title": "sano: Heart",
+      "licence": "GPL-3.0",
       "default": true,
       "dir": "",
       "sha256": "2d685fc751bc096b956d76a9e6ad105ed6da33c61faaa43c7423d935eeb7481b",
@@ -233,6 +241,7 @@
     {
       "name": "sano-de.weights.fp16.bin",
       "title": "sano: Thorsten",
+      "licence": "GPL-3.0",
       "default": true,
       "dir": "",
       "sha256": "ddecc2f8db2f15eaeac86582416d74b40a367a92d60f32dd6d005d08e224ea34",
@@ -282,6 +291,7 @@
     {
       "name": "sano-es.weights.fp16.bin",
       "title": "sano: Davefx",
+      "licence": "GPL-3.0",
       "default": true,
       "dir": "",
       "sha256": "063f3e7c69a8b61c8a6a0ec0e969d5bbacbeee60ed19f20edabe4db1e0703a39",
@@ -331,6 +341,7 @@
     {
       "name": "sano-fr.weights.fp16.bin",
       "title": "sano: Siwis",
+      "licence": "GPL-3.0",
       "default": true,
       "dir": "",
       "sha256": "1adb251d94de69dfd15e12260122c7648b1af0b48a06cc9c69db8ea7b196aa9c",
@@ -380,6 +391,7 @@
     {
       "name": "sano-it.weights.fp16.bin",
       "title": "sano: Serena",
+      "licence": "GPL-3.0",
       "default": true,
       "dir": "",
       "sha256": "5eac3ddd35987412c8cba52cc79454670f9adced132d6d7f11e7fd3ca5e319b6",
@@ -429,6 +441,7 @@
     {
       "name": "sano-pl.weights.fp16.bin",
       "title": "sano: Gosia",
+      "licence": "GPL-3.0",
       "default": true,
       "dir": "",
       "sha256": "57f7df13216ee48bde17e13673cc029f43a3fba456493e870853cdc8a1ebf4ca",
@@ -478,6 +491,7 @@
     {
       "name": "sano-pt.weights.fp16.bin",
       "title": "sano: Cadu",
+      "licence": "GPL-3.0",
       "default": true,
       "dir": "",
       "sha256": "c3cdaa13c5193d54fe1426504620c27c2a80b296703acbeee7d189a7b10a16e0",
