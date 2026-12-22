@@ -197,6 +197,9 @@ func TestPlanNightElse(t *testing.T) {
 	st = night()
 	st.step("2026-12-22 01:00", "day.gguf", 0, 0)
 	st.done("2026-12-22 01:01", "night.gguf", "")
+	if v := st.p.nightView(at(t, "UTC", "2026-12-22 02:59"), "other.gguf"); v.State != "skipped" || v.Why != chose {
+		t.Fatalf("the pages say so at once: %+v", v)
+	}
 	model, doing = st.step("2026-12-22 03:00", "other.gguf", 0, 0)
 	st.expect(model, doing, "", "")
 	if st.p.Own != "other.gguf" || st.p.nightView(at(t, "UTC", "2026-12-22 03:00"), "other.gguf").State != "skipped" {
@@ -300,6 +303,10 @@ func TestPlanAsk(t *testing.T) {
 	st.p.Ask = ask("slow.gguf", "2026-12-22 10:00", "2026-12-22 18:00")
 	st.step("2026-12-22 10:00", "day.gguf", 0, 0)
 	st.done("2026-12-22 10:01", "slow.gguf", "")
+	// The pages say so as soon as the model changes, before the console's next step.
+	if v := st.p.askView(at(t, "UTC", "2026-12-22 10:29"), "other.gguf"); v.State != "over" || v.Why != chose {
+		t.Fatalf("%+v", v)
+	}
 	model, doing = st.step("2026-12-22 10:30", "other.gguf", 0, 0)
 	st.expect(model, doing, "", "")
 	if st.p.Own != "other.gguf" || st.p.Ask.Why != "someone chose another model" {
@@ -311,8 +318,9 @@ func TestWorking(t *testing.T) {
 	var wk working
 	done := wk.add("llama-cpp", false)
 	bg := wk.add("llama-cpp", true)
-	if a, b := wk.now("llama-cpp"); a != 1 || b != 1 {
-		t.Fatal(a, b)
+	before := time.Now()
+	if a, b, answered, worked := wk.now("llama-cpp"); a != 1 || b != 1 || answered.Before(before) || worked.Before(before) {
+		t.Fatal(a, b, answered, worked)
 	}
 	if done() {
 		t.Fatal("one is still in flight")
@@ -320,9 +328,46 @@ func TestWorking(t *testing.T) {
 	if !bg() {
 		t.Fatal("that was the last")
 	}
-	if a, b := wk.now("llama-cpp"); a != 0 || b != 0 {
-		t.Fatal(a, b)
+	a, b, answered, worked := wk.now("llama-cpp")
+	if a != 0 || b != 0 || answered.Before(before) || worked.Before(answered) {
+		t.Fatal(a, b, answered, worked)
 	}
+	if a, b, answered, worked := wk.now("other"); a != 0 || b != 0 || !answered.IsZero() || !worked.IsZero() {
+		t.Fatal("nothing on another service", a, b, answered, worked)
+	}
+}
+
+// A gap between an answer's requests, such as while it runs a tool, isn't the end of it: a change waits until
+// nothing has been in flight for a while, both ways, except background work past the grace on the way back.
+func TestPlanSettles(t *testing.T) {
+	st := &stepper{t: t, zone: "UTC", p: modelPlan{Night: &nightChoice{Model: "night.gguf", From: "01:00", To: "07:00",
+		Zone: "UTC"}, Own: "day.gguf"}}
+	moment := func(when, inUse, answered, worked string) planMoment {
+		m := planMoment{now: at(t, "UTC", when), inUse: inUse}
+		if answered != "" {
+			m.answered = at(t, "UTC", answered)
+		}
+		if worked != "" {
+			m.worked = at(t, "UTC", worked)
+		}
+		return m
+	}
+	model, doing := st.stepJob(moment("2026-12-22 01:00", "day.gguf", "", "2026-12-22 00:59"))
+	st.expect(model, doing, "", "")
+	model, doing = st.stepJob(moment("2026-12-22 01:01", "day.gguf", "", "2026-12-22 00:59"))
+	st.expect(model, doing, "night.gguf", forNight)
+	st.done("2026-12-22 01:02", "night.gguf", "")
+
+	// Back: a person's answer a moment ago holds it, however long.
+	model, doing = st.stepJob(moment("2026-12-22 07:00", "night.gguf", "2026-12-22 06:59", "2026-12-22 06:59"))
+	st.expect(model, doing, "", "")
+	model, doing = st.stepJob(moment("2026-12-22 07:01", "night.gguf", "2026-12-22 06:59", "2026-12-22 07:00"))
+	st.expect(model, doing, "", "")
+	// Background work a moment ago holds it only within the grace.
+	model, doing = st.stepJob(moment("2026-12-22 07:20", "night.gguf", "2026-12-22 06:59", "2026-12-22 07:19"))
+	st.expect(model, doing, "", "")
+	model, doing = st.stepJob(moment("2026-12-22 07:31", "night.gguf", "2026-12-22 06:59", "2026-12-22 07:30"))
+	st.expect(model, doing, "day.gguf", forBack)
 }
 
 // An app whose Models API is on asks for a model on the node through the gateway for apps, and gives it back; one
