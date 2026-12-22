@@ -607,8 +607,9 @@ func checkSettings(t *testing.T, name string, m *Manifest, uses func(string) boo
 // a model's notices takes another's place in the bucket, nor that of one of its files.
 func checkNotices(t *testing.T, app string, model ModelPin) {
 	t.Helper()
-	if model.Licence == "" || len(model.Licence) > 40 || len(model.Conditions) > 160 {
-		t.Errorf("%s: %s's licence %q and conditions %q", app, model.Name, model.Licence, model.Conditions)
+	if model.Licence == "" || len(model.Licence) > 40 || len(model.Conditions) > 160 || len(model.About) > 160 {
+		t.Errorf("%s: %s's licence %q, conditions %q and about %q", app, model.Name, model.Licence, model.Conditions,
+			model.About)
 	}
 	names := map[string]bool{model.Name: true}
 	for _, file := range model.Files {

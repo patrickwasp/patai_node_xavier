@@ -92,9 +92,9 @@ type Config struct {
 	BackupSnapshot string
 	RestoreReport  string
 
-	// The night model (night.go): each service's, and what the console did about it tonight, kept with the console's
-	// state, which is empty in recovery mode.
-	NightPath string
+	// The model plan (plan.go): each service's night model, an app's ask, and what the console did about them, kept
+	// with the console's state, which is empty in recovery mode.
+	PlanPath string
 
 	// Remote access with Tailscale (tailscale.go): tailscaled's socket, the mark patai-rootd leaves while it's on, its
 	// binary, and the owner's settings, kept with the console's state, which is empty in recovery mode.
@@ -140,7 +140,7 @@ type Server struct {
 	tailnet  tailnetWatch
 	domain   domainWatch
 	backups  backupState
-	nights   nightState
+	plans    planState
 	working  working
 	zone     atomic.Pointer[time.Location] // the node's time zone (usage.go)
 

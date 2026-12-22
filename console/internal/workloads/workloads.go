@@ -183,12 +183,14 @@ type Layer struct {
 // otherwise. Mirror is where Wasupu's bucket holds it whole, at models/<sha256>/<name>, tried before URL, and
 // Notices are its licence and notices in the recipe's folder, which the console shows and the bucket holds beside it
 // and each of its files. Licence names its licence, and Conditions are the rules its maker sets beyond it, in a line or
-// two, as the console shows them.
+// two, as the console shows them. About is what it's good at and how fast, in a line, for an app's agent choosing one
+// (docs/apps.md, Asked by an app).
 // Files are more it needs beside it, such as a vision projector, kept with it. Env is what it needs over the
 // profile's settings while it runs.
 type ModelPin struct {
 	Name       string             `json:"name"`
 	Title      string             `json:"title"`
+	About      string             `json:"about,omitempty"`
 	Default    bool               `json:"default"`
 	Dir        string             `json:"dir"`
 	SHA256     string             `json:"sha256"`
@@ -354,6 +356,7 @@ const (
 type Part struct {
 	Name       string   `json:"name"`
 	Title      string   `json:"title,omitempty"`
+	About      string   `json:"about,omitempty"`
 	Size       int64    `json:"size"`
 	Here       bool     `json:"here"`
 	Unchecked  bool     `json:"unchecked,omitempty"`
@@ -516,7 +519,7 @@ func ReadStacks(recipes, data, models string, imageHere func(id string) bool, li
 			pins = append(pins, ModelPin{Name: own.Name, Dir: m.Model.Dir, SHA256: own.SHA256, Size: own.Size, URL: own.URL})
 		}
 		for i, pin := range pins {
-			model := Part{Name: pin.Name, Title: pin.Title, Own: i >= len(m.Models), Licence: pin.Licence,
+			model := Part{Name: pin.Name, Title: pin.Title, About: pin.About, Own: i >= len(m.Models), Licence: pin.Licence,
 				Conditions: pin.Conditions}
 			for _, notice := range pin.Notices {
 				model.Notices = append(model.Notices, filepath.Base(notice))

@@ -324,6 +324,20 @@ export type WorkloadStatus = {
   people?: Record<string, string[]> | null
   /** Each service's night model, by service. */
   night?: Record<string, NightModel>
+  asks?: Record<string, ModelAsk>
+}
+
+/** An app's ask for one of a service's models until `until`, such as Chat's for patbot, with what `for` in its words.
+ * `state` is `switching` until it runs, `on` while it does, and `over` once it's past or ended early, with `why`. */
+export type ModelAsk = {
+  model: string
+  app: string
+  app_title: string
+  for?: string
+  since: string
+  until: string
+  state: "switching" | "on" | "over"
+  why?: string
 }
 
 /** A service's night model: another of its models, run from `from` to `to` each night in `zone`. `state` is `day`

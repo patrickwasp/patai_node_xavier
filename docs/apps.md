@@ -664,28 +664,54 @@ again once. The agentic API calls llama-server itself, so its requests take whic
 sessions at once are its requests at once: each needs its own cache for its whole context, so it's the memory that
 decides how many, and with Qwen3.6 and both apps on that's 2 of 64k each.
 
-### At night
+### Changing models by themselves
 
-A service that runs one model at a time, as llama.cpp does for Chat and the AI API, can run another of its models for
-some hours each night: a slower one that does better at work nobody waits on, such as patbot's night pass. The owner, or
-an operator, picks it on the service's Models page, At night, with its hours and time zone; it's off until then, and
-only a model already on the node can be picked, as nothing is downloaded in the night.
+A service that runs one model at a time, as llama.cpp does for Chat and the AI API, can run another of its models for a
+while without anyone choosing it by hand: the owner's night model, and a model an app asks for. Both have to be on the
+node already, as nothing is downloaded for them. The console (`console/internal/api/plan.go`) changes the model as a
+job the trail shows from the node, and it loads as for Use, its own settings with it.
 
-- **Changing to it.** Once the night starts, the console (`console/internal/api/night.go`) changes the model, as a job
-  the trail shows from the node, at the first moment nothing goes through the gateway to that service's model: no
-  person's answer and no background work. The model then loads as for Use, its own settings with it.
-- **Changing back.** Once the night is over, at the first moment no person's answer is in flight. Background work is
-  waited for 30 minutes at most. If someone chose another model in the night, that one stays.
-- **Not tonight.** If the change is refused, for memory, or the night ends before a quiet moment, the night is skipped
-  and says why; the next one tries again.
-- **What apps see.** `/v1/models` gives the service's model a `night`: its `model`, `from`, `to` and `zone`, tonight's
-  `start` and `end` (or the next night's), and its `state`: `day`, `switching` while the model changes for it, `on`
-  while it runs, and `skipped`, with `why`. Chat runs its night work in that night: none while `switching`, and with
-  longer turns and budgets while `on` (patai_chat `docs/patbot.md`, The node's night model).
+- **Changing to it** happens at the first moment nothing goes through the gateway to that service's model: no person's
+  answer and no background work.
+- **Changing back,** to the model a person chose, happens at the first moment no person's answer is in flight.
+  Background work is waited for 30 minutes at most.
+- **A person's choice wins.** If someone chooses another model meanwhile, that one stays: the ask is over, and the
+  night is skipped until the next.
+- **Refused,** for memory, the ask or the night doesn't run, and says why. A night that ends before a quiet moment
+  doesn't run either; the next one tries again.
+- **An ask comes before the night.** One made in the night runs over the night model, which comes back after it if the
+  night isn't over.
 
 The gateway counts what's in flight on each model; requests the agentic API sends llama.cpp itself aren't counted, but
-the client's request to the agentic API is, for as long as it's open. What the console did tonight is kept beside the
-choice in `/persist/console/night.json`, so a restart in the night carries on.
+the client's request to the agentic API is, for as long as it's open. What the console did is kept beside the night
+model and the ask in `/persist/console/model-plan.json`, so a restart carries on.
+
+#### At night
+
+The owner, or an operator, picks a night model on the service's Models page, At night, with its hours and time zone:
+a slower one that does better at work nobody waits on, such as patbot's night pass. It's off until then.
+`/v1/models` gives the service's model a `night`: its `model`, `from`, `to` and `zone`, tonight's `start` and `end`
+(or the next night's), and its `state`: `day`, `switching` while the model changes for it, `on` while it runs, and
+`skipped`, with `why`. Chat runs its night work in that night: none while `switching`, and with longer turns and
+budgets while `on` (patai_chat `docs/patbot.md`, The node's night model).
+
+#### Asked by an app
+
+An app with a key of its own whose manifest has an API routed to `/model` may ask for one of that API's service's
+models while the API is on. Chat's is Model switching, on by default, which patbot uses (patai_chat `docs/patbot.md`,
+Switching the node's model); the owner turns it off on Chat's page. On the gateway for apps:
+
+- `GET /model` is the service's models on the node, each with its `id`, `title`, `size` and `about`, a line on what
+  it's good at and how fast; `in_use`; `own`, the model a person chose, which it goes back to; and the `ask` and
+  `night`, if there are any.
+- `PUT /model` with `{"model", "minutes", "for"}` asks for one for 5 to 480 minutes, `for` saying what for in 200
+  characters, which the Models page shows. It answers as GET does, and the trail shows it as the app's. A new ask
+  takes the place of the last.
+- `DELETE /model` gives it back before its time.
+
+`/v1/models` gives the model an `ask` too: `model`, `app`, `for`, `since`, `until`, and its `state`: `switching`
+until the model runs, `on` while it does, and `over` once it's past or ended early, with `why`. It's forgotten an hour
+after it's over.
 
 ## People
 

@@ -45,6 +45,7 @@
     {
       "name": "Qwen3.6-35B-A3B-MTP-UD-IQ3_XXS.gguf",
       "title": "Qwen3.6 35B-A3B",
+      "about": "The default: the best all round, with tools, code and images, at about 24 tokens/s.",
       "licence": "Apache-2.0",
       "default": true,
       "dir": "",
@@ -74,6 +75,7 @@
     {
       "name": "gemma-4-26B-A4B-it-qat-UD-Q4_K_XL.gguf",
       "title": "Gemma 4 26B-A4B QAT",
+      "about": "Writes fastest, about 31 tokens/s, and points best in a screenshot, but did fewer of the agentic and code tasks.",
       "licence": "Apache-2.0",
       "default": false,
       "dir": "",
@@ -228,6 +230,7 @@
     {
       "name": "Muse-Glimmer-1.5-30B-UD-Q4_K_XL.gguf",
       "title": "Muse Glimmer 1.5 30B",
+      "about": "Thinks, and does agentic and code work as well as the default, but writes about 5 tokens/s: for work that can wait.",
       "licence": "Apache-2.0",
       "conditions": "Meta's usage policy: not for anyone under 18. Nothing unlawful, harmful or deceptive, and its answers aren't passed off as a person's.",
       "default": false,
@@ -254,6 +257,7 @@
     {
       "name": "Inkling-2-Mini-UD-IQ4_XS.gguf",
       "title": "Inkling-2-Mini",
+      "about": "Thinks, and does agentic and code work as well as the default, at about 10 tokens/s.",
       "licence": "Apache-2.0",
       "conditions": "Thinking Machines' usage policy: people are told they're talking to an AI. Nothing unlawful, harmful or deceptive.",
       "default": false,

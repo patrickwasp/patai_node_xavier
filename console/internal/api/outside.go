@@ -256,8 +256,10 @@ type modelEntry struct {
 	Efforts []string `json:"efforts,omitempty"`
 	// The level it answers at unasked, if known.
 	DefaultEffort string `json:"default_effort,omitempty"`
-	// For one of the unit's own whose service has a night model: when it runs, and whether it does now (night.go).
+	// For one of the unit's own whose service has a night model: when it runs, and whether it does now; and an app's
+	// ask for one of its models (plan.go).
 	Night *nightView `json:"night,omitempty"`
+	Ask   *askView   `json:"ask,omitempty"`
 	API   string     `json:"api,omitempty"`
 	// For an outside one: the service it's of, by the console's id, and what Chat may send it: its level, "node" or
 	// "chosen", and for "chosen" the kinds of data the owner allows, which may be none.

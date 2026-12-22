@@ -80,7 +80,8 @@ func (s *Server) apiJob(kind string) authed {
 	}
 }
 
-// workloadStatus is patai-workload's, with each service's night model, which the console keeps (night.go).
+// workloadStatus is patai-workload's, with each service's night model and an app's ask, which the console keeps
+// (plan.go).
 func (s *Server) workloadStatus(w http.ResponseWriter, r *http.Request, p *Principal) {
 	output, ok := s.ask(w, r, rootd.Request{Verb: "workload-status"})
 	if !ok {
@@ -91,9 +92,12 @@ func (s *Server) workloadStatus(w http.ResponseWriter, r *http.Request, p *Princ
 		writeJSON(w, http.StatusOK, json.RawMessage(output))
 		return
 	}
-	night, err := json.Marshal(s.nightViews(r.Context()))
-	if err == nil {
+	nights, asks := s.planViews(r.Context())
+	if night, err := json.Marshal(nights); err == nil {
 		status["night"] = night
+	}
+	if ask, err := json.Marshal(asks); err == nil {
+		status["asks"] = ask
 	}
 	writeJSON(w, http.StatusOK, status)
 }

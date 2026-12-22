@@ -76,6 +76,15 @@ func (s *Server) AppsHandler() http.Handler {
 			s.listModels(w, r, &view{routes: chat, models: v.models}, &store.Limits{}, s.outsideModels(app))
 			return
 		}
+		if r.URL.Path == askPath {
+			rt, ok := routes[askPath]
+			if !ok {
+				apiError(w, http.StatusNotFound, "invalid_request_error", "unknown_url", "this app's Models API is off")
+				return
+			}
+			s.appModel(w, r, app, v.titles[app], rt.service)
+			return
+		}
 		if r.URL.Path == voicesPath {
 			s.listVoices(w, v, routes)
 			return
