@@ -197,6 +197,9 @@ func TestPlanNightElse(t *testing.T) {
 	st = night()
 	st.step("2026-12-22 01:00", "day.gguf", 0, 0)
 	st.done("2026-12-22 01:01", "night.gguf", "")
+	if v := st.p.nightView(at(t, "UTC", "2026-12-22 02:59"), "other.gguf"); v.State != "skipped" || v.Why != chose {
+		t.Fatalf("the pages say so at once: %+v", v)
+	}
 	model, doing = st.step("2026-12-22 03:00", "other.gguf", 0, 0)
 	st.expect(model, doing, "", "")
 	if st.p.Own != "other.gguf" || st.p.nightView(at(t, "UTC", "2026-12-22 03:00"), "other.gguf").State != "skipped" {
@@ -300,6 +303,10 @@ func TestPlanAsk(t *testing.T) {
 	st.p.Ask = ask("slow.gguf", "2026-12-22 10:00", "2026-12-22 18:00")
 	st.step("2026-12-22 10:00", "day.gguf", 0, 0)
 	st.done("2026-12-22 10:01", "slow.gguf", "")
+	// The pages say so as soon as the model changes, before the console's next step.
+	if v := st.p.askView(at(t, "UTC", "2026-12-22 10:29"), "other.gguf"); v.State != "over" || v.Why != chose {
+		t.Fatalf("%+v", v)
+	}
 	model, doing = st.step("2026-12-22 10:30", "other.gguf", 0, 0)
 	st.expect(model, doing, "", "")
 	if st.p.Own != "other.gguf" || st.p.Ask.Why != "someone chose another model" {

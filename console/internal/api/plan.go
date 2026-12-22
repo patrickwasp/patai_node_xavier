@@ -34,6 +34,9 @@ const backGrace = 30 * time.Minute
 // moment later, so the gap between its requests isn't the end of it, and a change there would cut it off.
 const settle = 2 * time.Minute
 
+// Why an ask or a night ends early when a person changes the model.
+const chose = "someone chose another model"
+
 // How long an app may ask for a model: at least a few minutes, at most a working day.
 const (
 	askLeast = 5 * time.Minute
@@ -216,10 +219,10 @@ func (p modelPlan) step(m planMoment) (modelPlan, string, string) {
 		// Someone chose another model since: that's the one that stays, until the next night.
 		p.Own, p.Set, p.Doing, p.Due = m.inUse, "", "", ""
 		if p.asking(m.now) {
-			p.Ask.Why = "someone chose another model"
+			p.Ask.Why = chose
 		}
 		if night, ok := p.tonight(m.now); ok {
-			p.Skip, p.Why = night, "someone chose another model"
+			p.Skip, p.Why = night, chose
 		}
 	}
 	if p.Set == "" {
@@ -306,6 +309,8 @@ func (p modelPlan) nightView(now time.Time, inUse string) *nightView {
 	switch {
 	case p.Skip == stamp(start):
 		v.State, v.Why = "skipped", p.Why
+	case p.overruled(inUse):
+		v.State, v.Why = "skipped", chose
 	case inUse == p.Night.Model && p.Job == 0:
 		v.State = "on"
 	case p.asking(now):
@@ -341,8 +346,17 @@ func (p modelPlan) askView(now time.Time, inUse string) *askView {
 		if inUse == a.Model && p.Job == 0 {
 			v.State = "on"
 		}
+		if p.overruled(inUse) {
+			v.State, v.Why = "over", chose
+		}
 	}
 	return v
+}
+
+// overruled says whether someone chose another model since the console's change, which the next step keeps: the pages
+// say so at once.
+func (p modelPlan) overruled(inUse string) bool {
+	return p.Set != "" && p.Job == 0 && inUse != "" && inUse != p.Set
 }
 
 func (s *Server) plansLocked() map[string]modelPlan {
