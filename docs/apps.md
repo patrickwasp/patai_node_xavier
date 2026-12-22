@@ -671,9 +671,10 @@ while without anyone choosing it by hand: the owner's night model, and a model a
 node already, as nothing is downloaded for them. The console (`console/internal/api/plan.go`) changes the model as a
 job the trail shows from the node, and it loads as for Use, its own settings with it.
 
-- **Changing to it** happens at the first moment nothing goes through the gateway to that service's model: no person's
-  answer and no background work.
-- **Changing back,** to the model a person chose, happens at the first moment no person's answer is in flight.
+- **Changing to it** happens once nothing has gone through the gateway to that service's model for two minutes: no
+  person's answer and no background work. An answer that runs a tool asks the model again a moment later, so a
+  quiet moment alone isn't the end of it.
+- **Changing back,** to the model a person chose, happens once no person's answer has been in flight for two minutes.
   Background work is waited for 30 minutes at most.
 - **A person's choice wins.** If someone chooses another model meanwhile, that one stays: the ask is over, and the
   night is skipped until the next.

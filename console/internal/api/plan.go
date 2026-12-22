@@ -30,6 +30,10 @@ import (
 // answer it always waits for.
 const backGrace = 30 * time.Minute
 
+// How long nothing has to have been in flight before a change. An answer that runs a tool asks the model again a
+// moment later, so the gap between its requests isn't the end of it, and a change there would cut it off.
+const settle = 2 * time.Minute
+
 // How long an app may ask for a model: at least a few minutes, at most a working day.
 const (
 	askLeast = 5 * time.Minute
@@ -176,11 +180,18 @@ func (p modelPlan) wants(now time.Time) (string, string) {
 // planMoment is what a step of the plan needs to know about now.
 type planMoment struct {
 	now        time.Time
-	inUse      string // the model the service runs
-	answering  int    // people's answers in flight
-	background int    // background work in flight
-	job        string // the state of p.Job, if there is one
+	inUse      string    // the model the service runs
+	answering  int       // people's answers in flight
+	background int       // background work in flight
+	answered   time.Time // when a person's answer was last in flight, zero if none has been
+	worked     time.Time // when anything was last in flight, zero if nothing has been
+	job        string    // the state of p.Job, if there is one
 	jobResult  string
+}
+
+// recent says whether something was in flight less than settle ago.
+func (m planMoment) recent(at time.Time) bool {
+	return !at.IsZero() && m.now.Before(at.Add(settle))
 }
 
 // step is what the console does next about a service's plan: the plan to keep, and the model to change to, and what
@@ -227,8 +238,8 @@ func (p modelPlan) step(m planMoment) (modelPlan, string, string) {
 		return p, "", ""
 	}
 	if want != p.Own {
-		// Away from a person's model only at a moment nothing is answered, so nothing is cut off.
-		if m.answering > 0 || m.background > 0 {
+		// Away from a person's model only once nothing has been answered for a while, so nothing is cut off.
+		if m.answering > 0 || m.background > 0 || m.recent(m.worked) {
 			return p, "", ""
 		}
 		p.Set, p.Doing, p.Due = want, why, ""
@@ -238,7 +249,8 @@ func (p modelPlan) step(m planMoment) (modelPlan, string, string) {
 	if p.Due == "" {
 		p.Due = stamp(m.now)
 	}
-	if m.answering > 0 || m.background > 0 && m.now.Before(parseStamp(p.Due).Add(backGrace)) {
+	if m.answering > 0 || m.recent(m.answered) ||
+		(m.background > 0 || m.recent(m.worked)) && m.now.Before(parseStamp(p.Due).Add(backGrace)) {
 		return p, "", ""
 	}
 	p.Set, p.Doing, p.Due = p.Own, forBack, ""
@@ -466,7 +478,7 @@ func (s *Server) planTick(ctx context.Context, now time.Time) {
 	}
 	for service, p := range by {
 		m := planMoment{now: now, inUse: inUse(v, service)}
-		m.answering, m.background = s.working.now(service)
+		m.answering, m.background, m.answered, m.worked = s.working.now(service)
 		if p.Job != 0 {
 			if j, err := s.Store.Job(p.Job); err == nil {
 				m.job, m.jobResult = j.State, j.Result
@@ -630,8 +642,9 @@ func (s *Server) putNight(w http.ResponseWriter, r *http.Request, p *Principal) 
 // working counts the requests in flight on each service's model through the gateway, people's and background work
 // apart, so the console changes a model only when it cuts nothing off.
 type working struct {
-	mu sync.Mutex
-	by map[string]*[2]int // answering, background
+	mu   sync.Mutex
+	by   map[string]*[2]int       // answering, background
+	last map[string]*[2]time.Time // when each last ended
 }
 
 // add counts a request on service's model until the function it returns is called, which says whether that was the
@@ -647,6 +660,10 @@ func (wk *working) add(service string, background bool) func() bool {
 	}
 	if wk.by[service] == nil {
 		wk.by[service] = &[2]int{}
+		if wk.last == nil {
+			wk.last = map[string]*[2]time.Time{}
+		}
+		wk.last[service] = &[2]time.Time{}
 	}
 	wk.by[service][i]++
 	wk.mu.Unlock()
@@ -654,17 +671,31 @@ func (wk *working) add(service string, background bool) func() bool {
 		wk.mu.Lock()
 		defer wk.mu.Unlock()
 		wk.by[service][i]--
+		wk.last[service][i] = time.Now()
 		return wk.by[service][0] == 0 && wk.by[service][1] == 0
 	}
 }
 
-func (wk *working) now(service string) (answering, background int) {
+// now says what's in flight on service's model, and when a person's answer, and anything, last was: now, while one is.
+func (wk *working) now(service string) (answering, background int, answered, worked time.Time) {
 	wk.mu.Lock()
 	defer wk.mu.Unlock()
-	if n := wk.by[service]; n != nil {
-		return n[0], n[1]
+	n := wk.by[service]
+	if n == nil {
+		return 0, 0, time.Time{}, time.Time{}
 	}
-	return 0, 0
+	at := time.Now()
+	answered, worked = wk.last[service][0], wk.last[service][1]
+	if n[0] > 0 {
+		answered = at
+	}
+	if n[1] > 0 {
+		worked = at
+	}
+	if answered.After(worked) {
+		worked = answered
+	}
+	return n[0], n[1], answered, worked
 }
 
 // askPath is where, on the gateway for apps, an app whose Models API is on asks for one of its chat service's models
