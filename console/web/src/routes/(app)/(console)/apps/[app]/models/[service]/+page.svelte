@@ -4,6 +4,8 @@
 	import AddModel from "#lib/components/apps/AddModel.svelte"
 	import JobResult from "#lib/components/apps/JobResult.svelte"
 	import Models from "#lib/components/apps/Models.svelte"
+	import AskPanel from "#lib/components/apps/AskPanel.svelte"
+	import NightPanel from "#lib/components/apps/NightPanel.svelte"
 	import { appJobs } from "#lib/components/apps/run.ts"
 	import SubHead from "#lib/components/apps/SubHead.svelte"
 	import { box } from "#lib/components/list/box.ts"
@@ -30,5 +32,8 @@
 	{#if stack.formats.length > 0}<div><AddModel {stack} onadded={() => status.refresh()} /></div>{/if}
 	{#if stack.one_model && stack.models.length > 1}
 		<p class="px-1 text-sm text-muted-foreground">One runs at a time, for every app that uses it.</p>
+		{@const ask = info.asks?.[stack.name]}
+		{#if ask && ask.state !== "over"}<AskPanel {stack} {ask} />{/if}
+		<NightPanel {stack} night={info.night?.[stack.name] ?? null} disabled={run.busy} onchange={() => status.refresh()} />
 	{/if}
 {/if}

@@ -1,21 +1,21 @@
 {
   "name": "llama-cpp",
   "title": "llama.cpp",
-  "version": "1.0.0",
+  "version": "b13548",
   "licences": {
     "llama.cpp": "MIT",
-    "gpt-oss, Gemma 4, Qwen3, Qwen3.6 and Qwen2.5": "Apache-2.0",
+    "gpt-oss, Gemma 4, Muse Glimmer 1.5, Inkling-2-Mini, Qwen3, Qwen3.6 and Qwen2.5": "Apache-2.0",
     "LFM2.5 and LFM3": "LFM Open License 1.0: commercial use under US$10M of yearly revenue"
   },
   "gpu": true,
   "ready": "http://127.0.0.1:18080/health",
   "networks": ["patai-ai"],
   "image": {
-    "ref": "ghcr.io/patrickwasp/patai-llama-cpp:v1.0.0",
-    "digest": "sha256:8fafbf12fc98f15294d4f06e841334fc4796f19c3b23904ea2deaa0e407cb462",
-    "id": "sha256:05f9cda1b9eb5a28c4ab68b3be9146700b0caea1c201c56826e1661a388c33b0",
-    "size": 312047940,
-    "unpacked": 799336345,
+    "ref": "ghcr.io/patrickwasp/patai-llama-cpp:b13548",
+    "digest": "sha256:4e1f6ccae69b1005a7ae5a3d32bee475394b626eaccb07b6ccd051d665d16be6",
+    "id": "sha256:f8982153dd670f82e44598d8a4a351bf065cd294d283091ce926c7eff31ed790",
+    "size": 341841807,
+    "unpacked": 916957904,
     "layers": [
       {
         "digest": "sha256:1f5d3bfca4dd132c2eaf92f52745ebf6609444916c195bbda3b82f31c59dc65a",
@@ -30,25 +30,54 @@
         "size": 282125
       },
       {
-        "digest": "sha256:2d33e92477daf14d7fd3c22a30c4656d6a30b05a7b5eec7721c4c2ae7d5c190f",
-        "size": 313365
+        "digest": "sha256:229de49c4c067b8340e5cce8ea9897c56018b4655ff8ecb47ee79323addac73b",
+        "size": 337358
       },
       {
-        "digest": "sha256:00ed7e9a00ab88997a4c7c0f98040934a30773cb5df1212bdbffc24a36dbcac2",
-        "size": 42992662
+        "digest": "sha256:474b5b03fb0945291843e015ed4452f7b3f0b9d26cbc052ee2040788e2841ccc",
+        "size": 72765496
       },
-      {
-        "digest": "sha256:06708ec854cc9653d888c635797b5d9147e8b5f0ce2495c25cfeeee5e541287f",
-        "size": 12080
-      },
-      {"digest": "sha256:5f04a969b30ef82974e5a0f8d36cae5bf4fe4551175a6cbea854510cae5887f5", "size": 125}
+      {"digest": "sha256:01bf5685c155d48d62c85a24d028f2990e3d755b459b715f57216618a811ae26", "size": 9121},
+      {"digest": "sha256:701191acfa676dc319e6bf98cddefe7514a16a652e3596f50ddbc1e5c332b6f6", "size": 124}
     ]
   },
   "models": [
     {
+      "name": "Qwen3.6-35B-A3B-MTP-UD-IQ3_XXS.gguf",
+      "title": "Qwen3.6 35B-A3B",
+      "about": "The default: the best all round, with tools, code and images, at about 24 tokens/s.",
+      "licence": "Apache-2.0",
+      "default": true,
+      "dir": "",
+      "sha256": "36f9ec0e4c775f6efd3a61c1ea76f0875128469c3d012e3d9e2495a90e7a7150",
+      "size": 14069266720,
+      "url": "https://huggingface.co/unsloth/Qwen3.6-35B-A3B-MTP-GGUF/resolve/5bc3e238d916f48a861bac2f8a1990a0e9b7e98d/Qwen3.6-35B-A3B-UD-IQ3_XXS.gguf",
+      "mirror": "https://wasupu-xavier-rogue.s3.bhs.io.cloud.ovh.net/models/36f9ec0e4c775f6efd3a61c1ea76f0875128469c3d012e3d9e2495a90e7a7150/Qwen3.6-35B-A3B-MTP-UD-IQ3_XXS.gguf",
+      "notices": ["notices/qwen3.6/LICENSE"],
+      "files": [
+        {
+          "name": "Qwen3.6-35B-A3B-MTP-mmproj-F16.gguf",
+          "sha256": "71f3cbc1f7cc0f30d09d41cfa924c0060827ebc33bf15ace7e86661e856f0160",
+          "size": 899283584,
+          "url": "https://huggingface.co/unsloth/Qwen3.6-35B-A3B-MTP-GGUF/resolve/5bc3e238d916f48a861bac2f8a1990a0e9b7e98d/mmproj-F16.gguf",
+          "mirror": "https://wasupu-xavier-rogue.s3.bhs.io.cloud.ovh.net/models/71f3cbc1f7cc0f30d09d41cfa924c0060827ebc33bf15ace7e86661e856f0160/Qwen3.6-35B-A3B-MTP-mmproj-F16.gguf"
+        }
+      ],
+      "env": {
+        "LLAMA_ARG_MMPROJ": "/models/Qwen3.6-35B-A3B-MTP-mmproj-F16.gguf",
+        "LLAMA_ARG_SPEC_TYPE": "draft-mtp",
+        "LLAMA_ARG_SPEC_DRAFT_N_MAX": "2"
+      },
+      "settings": {"thinking": "off"},
+      "limits": {"context": 131072},
+      "memory": {"base_mib": 16539, "kv_mib_per_1k": 19.1, "request_mib": 400}
+    },
+    {
       "name": "gemma-4-26B-A4B-it-qat-UD-Q4_K_XL.gguf",
       "title": "Gemma 4 26B-A4B QAT",
-      "default": true,
+      "about": "Writes fastest, about 31 tokens/s, and points best in a screenshot, but did fewer of the agentic and code tasks.",
+      "licence": "Apache-2.0",
+      "default": false,
       "dir": "",
       "sha256": "a7c5bc715f5ff8e99a3e8901ce7d2b42b402c669bf24f7c5250747633d0f5891",
       "size": 14249047104,
@@ -77,13 +106,15 @@
         "LLAMA_ARG_SPEC_DRAFT_MODEL": "/models/gemma-4-26B-A4B-it-qat-mtp.gguf",
         "LLAMA_ARG_SPEC_DRAFT_N_MAX": "2"
       },
-      "settings": {"thinking": "off"},
+      "settings": {"thinking": "off", "context": 32768},
       "limits": {"context": 131072},
       "memory": {"base_mib": 18801, "kv_mib_per_1k": 20.6, "request_mib": 1200}
     },
     {
       "name": "gpt-oss-20b-MXFP4.gguf",
       "title": "gpt-oss 20B",
+      "licence": "Apache-2.0",
+      "conditions": "OpenAI's usage policy: use it within the law.",
       "default": false,
       "dir": "",
       "sha256": "27cd6c432c7672cb812a92f611cf3ba7bbc35928262bb1e1253ff4ee6ae35901",
@@ -97,6 +128,7 @@
     {
       "name": "gemma-4-12b-it-qat-q4_0.gguf",
       "title": "Gemma 4 12B QAT",
+      "licence": "Apache-2.0",
       "default": false,
       "dir": "",
       "sha256": "93567e57a8fe10b23569b9d9ec38cd005deedf71e29477c421a4b83f418a538b",
@@ -125,6 +157,7 @@
     {
       "name": "gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf",
       "title": "Gemma 4 E4B QAT",
+      "licence": "Apache-2.0",
       "default": false,
       "dir": "",
       "sha256": "df0fd4ee07072c607c29a0a1cb4f98918426cca12f45a2776bdd6ee6d09a4de3",
@@ -153,6 +186,7 @@
     {
       "name": "gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf",
       "title": "Gemma 4 E2B QAT",
+      "licence": "Apache-2.0",
       "default": false,
       "dir": "",
       "sha256": "e531007218dfab990486a5de7676a6932d6ea8dea233d1f698d7c21cf8a16889",
@@ -181,6 +215,7 @@
     {
       "name": "Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf",
       "title": "Qwen3 30B-A3B Instruct 2507",
+      "licence": "Apache-2.0",
       "default": false,
       "dir": "",
       "sha256": "6c997b8af17debdfb01d890214400ccbab00db6acc0ba8da5de1cc906c4774d0",
@@ -193,54 +228,91 @@
       "settings": {"context": 32768, "parallel": 1}
     },
     {
-      "name": "Qwen3.6-35B-A3B-UD-IQ3_XXS.gguf",
-      "title": "Qwen3.6 35B-A3B",
+      "name": "Muse-Glimmer-1.5-30B-UD-Q4_K_XL.gguf",
+      "title": "Muse Glimmer 1.5 30B",
+      "about": "Thinks, and does agentic and code work as well as the default, but writes about 5 tokens/s: for work that can wait.",
+      "licence": "Apache-2.0",
+      "conditions": "Meta's usage policy: not for anyone under 18. Nothing unlawful, harmful or deceptive, and its answers aren't passed off as a person's.",
       "default": false,
       "dir": "",
-      "sha256": "9c964e657212fea1f24905dd7b0a89b82fd807d19fab0b41da14251b07b88fbe",
-      "size": 13211155424,
-      "url": "https://huggingface.co/unsloth/Qwen3.6-35B-A3B-GGUF/resolve/a483e9e6cbd595906af30beda3187c2663a1118c/Qwen3.6-35B-A3B-UD-IQ3_XXS.gguf",
-      "mirror": "https://wasupu-xavier-rogue.s3.bhs.io.cloud.ovh.net/models/9c964e657212fea1f24905dd7b0a89b82fd807d19fab0b41da14251b07b88fbe/Qwen3.6-35B-A3B-UD-IQ3_XXS.gguf",
-      "notices": ["notices/qwen3.6/LICENSE"],
+      "sha256": "638bff03d01a73b9a6efb869f8044e629f42664e947d1fc41956cdc192d584fa",
+      "size": 15686273120,
+      "url": "https://huggingface.co/unsloth/Muse-Glimmer-1.5-30B-GGUF/resolve/ed6648bec6218743a833b54606b4ab8a6fce0d87/Muse-Glimmer-1.5-30B-UD-Q4_K_XL.gguf",
+      "mirror": "https://wasupu-xavier-rogue.s3.bhs.io.cloud.ovh.net/models/638bff03d01a73b9a6efb869f8044e629f42664e947d1fc41956cdc192d584fa/Muse-Glimmer-1.5-30B-UD-Q4_K_XL.gguf",
+      "notices": ["notices/muse-glimmer/LICENSE", "notices/muse-glimmer/USAGE_POLICY"],
       "files": [
         {
-          "name": "Qwen3.6-35B-A3B-mmproj-F16.gguf",
-          "sha256": "8971ee4f331ff0a4c609374f32984b3d4e6dc086c0aa35f1d637fad1829e887f",
-          "size": 899283680,
-          "url": "https://huggingface.co/unsloth/Qwen3.6-35B-A3B-GGUF/resolve/a483e9e6cbd595906af30beda3187c2663a1118c/mmproj-F16.gguf",
-          "mirror": "https://wasupu-xavier-rogue.s3.bhs.io.cloud.ovh.net/models/8971ee4f331ff0a4c609374f32984b3d4e6dc086c0aa35f1d637fad1829e887f/Qwen3.6-35B-A3B-mmproj-F16.gguf"
+          "name": "Muse-Glimmer-1.5-30B-mmproj-Q4_K_M.gguf",
+          "sha256": "117d56155de6e58119cc05d29ec1a7a9870c27430ec519648c3323bd3179a629",
+          "size": 1664293824,
+          "url": "https://huggingface.co/unsloth/Muse-Glimmer-1.5-30B-GGUF/resolve/ed6648bec6218743a833b54606b4ab8a6fce0d87/mmproj-Muse-Glimmer-1.5-30B-Q4_K_M.gguf",
+          "mirror": "https://wasupu-xavier-rogue.s3.bhs.io.cloud.ovh.net/models/117d56155de6e58119cc05d29ec1a7a9870c27430ec519648c3323bd3179a629/Muse-Glimmer-1.5-30B-mmproj-Q4_K_M.gguf"
         }
       ],
-      "env": {"LLAMA_ARG_MMPROJ": "/models/Qwen3.6-35B-A3B-mmproj-F16.gguf"},
-      "settings": {"thinking": "off"},
+      "env": {"LLAMA_ARG_MMPROJ": "/models/Muse-Glimmer-1.5-30B-mmproj-Q4_K_M.gguf"},
+      "settings": {"effort": "low"},
       "limits": {"context": 131072},
-      "memory": {"base_mib": 15652, "kv_mib_per_1k": 21.1}
+      "memory": {"base_mib": 18901, "kv_mib_per_1k": 16.9, "request_mib": 600}
+    },
+    {
+      "name": "Inkling-2-Mini-UD-IQ4_XS.gguf",
+      "title": "Inkling-2-Mini",
+      "about": "Thinks, and does agentic and code work as well as the default, at about 10 tokens/s.",
+      "licence": "Apache-2.0",
+      "conditions": "Thinking Machines' usage policy: people are told they're talking to an AI. Nothing unlawful, harmful or deceptive.",
+      "default": false,
+      "dir": "",
+      "sha256": "374970bf6f151fc50da49419751c3e77b82e373a3b9445ded617bd386cd12163",
+      "size": 15733756512,
+      "url": "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/resolve/8078d149286eec7193795413b9e0643da6d11fa1/Mainline_Support/Inkling-2-Mini-UD-IQ4_XS.gguf_file",
+      "mirror": "https://wasupu-xavier-rogue.s3.bhs.io.cloud.ovh.net/models/374970bf6f151fc50da49419751c3e77b82e373a3b9445ded617bd386cd12163/Inkling-2-Mini-UD-IQ4_XS.gguf",
+      "notices": ["notices/inkling-2/LICENSE", "notices/inkling-2/USAGE_POLICY"],
+      "files": [
+        {
+          "name": "Inkling-2-Mini-mmproj-F16.gguf",
+          "sha256": "3bff75ffeb2d6e0371ba7bd42e30d26a7d98aea681fa44b03b5a20891cfa2c5f",
+          "size": 639348160,
+          "url": "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/resolve/8078d149286eec7193795413b9e0643da6d11fa1/mmproj-F16.gguf",
+          "mirror": "https://wasupu-xavier-rogue.s3.bhs.io.cloud.ovh.net/models/3bff75ffeb2d6e0371ba7bd42e30d26a7d98aea681fa44b03b5a20891cfa2c5f/Inkling-2-Mini-mmproj-F16.gguf"
+        }
+      ],
+      "env": {"LLAMA_ARG_MMPROJ": "/models/Inkling-2-Mini-mmproj-F16.gguf"},
+      "settings": {"effort": "low", "context": 32768},
+      "limits": {"context": 131072},
+      "memory": {"base_mib": 18270, "kv_mib_per_1k": 33.1, "request_mib": 1000}
     },
     {
       "name": "LFM2.5-24B-A2B-QAD-Q4_0.gguf",
       "title": "LFM2.5 24B-A2B",
+      "licence": "LFM Open License 1.0",
+      "conditions": "No commercial use by an organisation with US$10M or more in yearly revenue.",
       "default": false,
       "dir": "",
       "sha256": "d1c03f73ecaf61017d70419eec9e5dc0b05d50ae26c23d522829b934fbabf8a5",
       "size": 13578190880,
       "url": "https://huggingface.co/LiquidAI/LFM2.5-24B-A2B-GGUF/resolve/d790f111166905bfb36a81e12a403701ac23a1ca/LFM2.5-24B-A2B-QAD-Q4_0.gguf",
       "limits": {"context": 131072},
-      "memory": {"base_mib": 14293, "kv_mib_per_1k": 19.5}
+      "memory": {"base_mib": 14293, "kv_mib_per_1k": 19.5},
+      "notices": ["notices/lfm/LICENSE"]
     },
     {
       "name": "LFM3-1.7B-Q8_0.gguf",
       "title": "LFM3 1.7B",
+      "licence": "LFM Open License 1.0",
+      "conditions": "No commercial use by an organisation with US$10M or more in yearly revenue.",
       "default": false,
       "dir": "",
       "sha256": "8f6b24182258205e9e01e21f1f24a1f208c1e8115578825d202ce39976af20b6",
       "size": 1846238496,
       "url": "https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/resolve/cd0c74c575b5c416f3011b5b4c298077f26ca8c2/LFM3-1.7B-Q8_0.gguf",
       "limits": {"context": 131072},
-      "memory": {"base_mib": 2525, "kv_mib_per_1k": 16.0}
+      "memory": {"base_mib": 2525, "kv_mib_per_1k": 16.0},
+      "notices": ["notices/lfm/LICENSE"]
     },
     {
       "name": "Qwen2.5-7B-Instruct-Q4_K_M.gguf",
       "title": "Qwen2.5 7B Instruct",
+      "licence": "Apache-2.0",
       "default": false,
       "dir": "",
       "sha256": "65b8fcd92af6b4fefa935c625d1ac27ea29dcb6ee14589c55a8f115ceaaa1423",
@@ -253,7 +325,7 @@
         "LLAMA_ARG_ROPE_SCALE": "4",
         "LLAMA_ARG_YARN_ORIG_CTX": "32768"
       },
-      "settings": {"context": 131072, "cache_8bit": true},
+      "settings": {"cache_8bit": true},
       "limits": {"context": 131072},
       "memory": {"base_mib": 5136, "kv_mib_per_1k": 56.6}
     }
@@ -279,17 +351,18 @@
     {
       "name": "context",
       "title": "Context",
-      "about": "Tokens shared by the requests at once. Longer takes more memory.",
+      "about": "Tokens each conversation can hold. Longer takes more memory.",
       "type": "int",
       "choices": [4096, 8192, 16384, 32768, 65536, 131072],
       "unit": "tokens",
       "default": 65536,
-      "env": "LLAMA_CONTEXT"
+      "env": "LLAMA_CONTEXT",
+      "times": "parallel"
     },
     {
       "name": "parallel",
       "title": "Requests at once",
-      "about": "Each gets an equal share of the context.",
+      "about": "Each has its own context, and the memory it takes.",
       "type": "int",
       "min": 1,
       "max": 4,

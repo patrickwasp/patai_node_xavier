@@ -253,6 +253,11 @@ export type WorkloadModel = WorkloadPart & {
   in_use?: boolean
   own?: boolean
   source?: string
+  /** A pinned model's licence, and the rules its maker sets beyond it. */
+  licence?: string
+  conditions?: string
+  /** Its notice files, its LICENSE first: GET .../models/{model}/notices/{n} reads the nth. */
+  notices?: string[]
 }
 
 export type WorkloadFetch = {
@@ -317,6 +322,36 @@ export type WorkloadStatus = {
   memory: { budget: number; services: Record<string, number>; reserved?: Record<string, number> } | null
   /** Each service run for each person: the people whose runs. */
   people?: Record<string, string[]> | null
+  /** Each service's night model, by service. */
+  night?: Record<string, NightModel>
+  asks?: Record<string, ModelAsk>
+}
+
+/** An app's ask for one of a service's models until `until`, such as Chat's for patbot, with what `for` in its words.
+ * `state` is `switching` until it runs, `on` while it does, and `over` once it's past or ended early, with `why`. */
+export type ModelAsk = {
+  model: string
+  app: string
+  app_title: string
+  for?: string
+  since: string
+  until: string
+  state: "switching" | "on" | "over"
+  why?: string
+}
+
+/** A service's night model: another of its models, run from `from` to `to` each night in `zone`. `state` is `day`
+ * outside the night, `switching` while the model changes for it, `on` while it runs, and `skipped` for a night it
+ * doesn't, with `why`. `start` and `end` are tonight's, or the next night's. */
+export type NightModel = {
+  model: string
+  from: string
+  to: string
+  zone: string
+  state: "day" | "switching" | "on" | "skipped"
+  start: string
+  end: string
+  why?: string
 }
 
 /** An API key's limits. Zero is none, and no APIs is all of them. */

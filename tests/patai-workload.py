@@ -1061,6 +1061,19 @@ class Admission(Base):
         self.assertIsNone(self.run_it("set", "llama", '{"parallel": 4}'))
         self.assertEqual(self.w.needs(self.w.desired())["llama"], 12000 + 800 + 4 * 1200)
 
+    def test_a_context_for_each_request_counts_once_for_each(self):
+        found = json.loads(open(f"{self.root}/recipes/llama/manifest.json").read())
+        found["settings"][0]["times"] = "parallel"
+        found["settings"].append({"name": "parallel", "title": "Requests at once", "type": "int", "default": 2, "min": 1,
+                                  "max": 4, "env": "LLAMA_ARG_N_PARALLEL"})
+        self.write("recipes/llama/manifest.json", json.dumps(found))
+        # 12000, and 800 for each of 2 requests' 8k.
+        self.assertEqual(self.w.needs(self.w.desired())["llama"], 12000 + 2 * 800)
+        values = self.w.settings_of("llama", found, self.w.desired())["values"]
+        self.assertEqual(self.w.settings_env(found, values)["LLAMA_CONTEXT"], "16384")
+        self.assertIsNone(self.run_it("set", "llama", '{"parallel": 3}'))
+        self.assertEqual(self.w.needs(self.w.desired())["llama"], 12000 + 3 * 800)
+
     def test_an_owners_model_is_estimated_from_its_file(self):
         self.write("provision/models.json", json.dumps({"llama": {"have": ["a.gguf", "mine.gguf"], "use": "mine.gguf", "own": [
             {"name": "mine.gguf", "sha256": "c" * 64, "size": 8 * 2**30, "url": ""}]}}))

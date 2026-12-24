@@ -139,6 +139,7 @@ func main() {
 		cfg.OutsidePath = filepath.Join(dir, "outside.json")
 		cfg.TailscalePath = filepath.Join(dir, "tailscale.json")
 		cfg.BackupPath = filepath.Join(dir, "backup.json")
+		cfg.PlanPath = filepath.Join(dir, "model-plan.json")
 		cfg.NodeKey = &certs.KeyFile{Path: filepath.Join(dir, "node-key.pem")}
 		cfg.PeopleKey = &certs.KeyFile{Path: filepath.Join(dir, "people-key.pem")}
 		cfg.OIDCKeyPath = filepath.Join(dir, "oidc-key.pem")
@@ -212,6 +213,7 @@ func main() {
 		go server.WatchTailnet(ctx)
 		go server.WatchDomain(ctx)
 		go server.WatchBackups(ctx)
+		go server.WatchPlans(ctx)
 		go server.PlaceOutside(ctx)
 	}
 	go publishScreen(server, cfg, screenPath)

@@ -40,6 +40,7 @@
     {
       "name": "flux-2-klein-4b-Q8_0.gguf",
       "title": "FLUX.2 klein 4B",
+      "licence": "Apache-2.0",
       "default": true,
       "dir": "",
       "sha256": "0bba6951258ec8f92d51114a8fa13e66828297bfff58a738f52729b3ef66fa28",
@@ -51,6 +52,7 @@
     {
       "name": "flux2-vae.safetensors",
       "title": "FLUX.2 klein's VAE",
+      "licence": "Apache-2.0",
       "default": true,
       "dir": "",
       "sha256": "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3",
@@ -62,6 +64,7 @@
     {
       "name": "Qwen3-4B-Q8_0.gguf",
       "title": "FLUX.2 klein's text encoder, Qwen3 4B",
+      "licence": "Apache-2.0",
       "default": true,
       "dir": "",
       "sha256": "8c2f07f26af9747e41988551106f149b03eb9b5cb6df636027b6bf6278473300",
