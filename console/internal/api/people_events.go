@@ -10,17 +10,31 @@ import (
 
 // What apps hear of people (patai_docs notes/people.md, 2): someone added with the app, changed, given it, losing it, or
 // removed from the node; and a session that ended, however it ended, by the short id its assertions carry (`sid`), so an
-// app stops what it does for that session alone, such as a browser's notifications. Apps with people follow these on
-// the gateway for apps, and check those they know at start, so one that was off hears of a removal then.
+// app stops what it does for that session alone, such as a browser's notifications; and what changed of someone's
+// account that they should hear of (accountChanged), for an app that can tell them away from the node. Apps with people
+// follow these on the gateway for apps, and check those they know at start, so one that was off hears of a removal then.
 type personEvent struct {
-	Type     string `json:"type"` // added, changed, got_app, lost_app, removed or signed_out
+	Type     string `json:"type"` // added, changed, got_app, lost_app, removed, signed_out or account
 	ID       string `json:"id"`
 	Sid      string `json:"sid,omitempty"`
 	Username string `json:"username,omitempty"`
 	Name     string `json:"name,omitempty"`
 	Role     string `json:"role,omitempty"`
 	App      string `json:"app,omitempty"`
+	// An account event's: what changed, on which device, as Devices names it, and whether an owner did it for them,
+	// whose device it then doesn't say.
+	Change  string `json:"change,omitempty"`
+	Device  string `json:"device,omitempty"`
+	ByOwner bool   `json:"by_owner,omitempty"`
 }
+
+// What an account event says changed.
+const (
+	changeSignedIn      = "signed_in"
+	changeRecoveryCode  = "recovery_code"
+	changePasswordReset = "password_reset"
+	changeTwoStepOff    = "two_step_off"
+)
 
 type peopleFeed struct {
 	mu   sync.Mutex
@@ -131,6 +145,20 @@ func (s *Server) peopleChanged(before, after store.Person) {
 
 // peopleRemoved tells every app, which deletes what's theirs.
 func (s *Server) peopleRemoved(p store.Person) { s.feed.send(personEvent{Type: "removed", ID: p.UID}) }
+
+// accountChanged tells the apps someone has of a sign-in, a recovery code used, a password reset or two-step sign-in
+// turned off, so they hear of one that wasn't them. A change that ends their sessions is told before those end: an app
+// that notifies devices drops each with its session. Nothing keeps it for an app that isn't listening; the trail has it.
+func (s *Server) accountChanged(p store.Person, change, device string, byOwner bool) {
+	apps := s.appsOf(p)
+	if len(apps) == 0 {
+		return
+	}
+	if byOwner {
+		device = ""
+	}
+	s.feed.send(personEvent{Type: "account", ID: p.UID, Change: change, Device: device, ByOwner: byOwner}, apps...)
+}
 
 // peopleSignedOut tells every app with people of each session that ended, after it's gone: by its sid alone, which says
 // nothing of whose it was to an app that never saw it.

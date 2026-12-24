@@ -268,8 +268,9 @@ func TestAnAppHearsOfItsPeople(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if strings.HasPrefix(line, "event: ") {
-				return strings.TrimSpace(strings.TrimPrefix(line, "event: "))
+			// Their sign-ins are events too (TestAnAppHearsAnAccountChanged).
+			if kind, ok := strings.CutPrefix(line, "event: "); ok && strings.TrimSpace(kind) != "account" {
+				return strings.TrimSpace(kind)
 			}
 		}
 	}
