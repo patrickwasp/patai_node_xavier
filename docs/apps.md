@@ -753,6 +753,14 @@ session is there and its person has the app, else `404`, for an app that missed 
 while its stream was down. An app deletes someone's data on `removed`, or on a `404` when it checks those it knows at
 start, never because a list came back short; and stops what it does for a session only on its `404`.
 
+The same stream has `account`, for an app that can tell someone away from the node that their account changed, as Chat's
+notifications do: their `id`, and `change`, one of `signed_in`, a new session on a browser or phone; `recovery_code`, one
+used to sign in; `password_reset`, by an owner; and `two_step_off`. `device` is what Devices calls it, "Firefox on Linux",
+never its address, and `by_owner` says an owner did it, with no `device`, which would be the owner's. One sign-in is one
+event. A change that ends the person's sessions comes before their `signed_out`, so the app can still reach the devices
+it's about to drop. An app that wasn't listening doesn't get it later: the trail has it. `patai-console reset-owner`, run
+on the unit itself, sends none.
+
 ### Upstream apps: OpenID Connect
 
 An upstream app whose manifest has `people.sign_in` `oidc` signs its people in with the node as its OpenID provider

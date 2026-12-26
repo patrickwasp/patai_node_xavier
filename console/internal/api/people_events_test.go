@@ -3,8 +3,10 @@ package api
 import (
 	"bufio"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -173,4 +175,78 @@ func TestAnAppAsksAfterASession(t *testing.T) {
 	if got := status(sid, appKey); got != http.StatusNotFound {
 		t.Fatalf("signed out: %d", got)
 	}
+}
+
+// Someone's apps hear of a sign-in and of what changes of their account, once each, naming the device but never an
+// owner's, and of a change that ends their sessions before those end: Chat reaches the devices it's about to drop.
+func TestAnAppHearsAnAccountChanged(t *testing.T) {
+	r := newRig(t)
+	still(t)
+	clockSays(r, `{"synced":true}`)
+	r.peopleApp(t)
+	owner, _ := r.claim()
+	kim := r.person(owner, "kim", store.RoleMember, "chat")
+	r.person(owner, "lee", store.RoleMember)
+	events, done := r.s.feed.subscribe("chat")
+	defer done()
+	// What came of an act: each account event, and "ended" for the sessions that ended with it, in order.
+	after := func(act func()) []string {
+		act()
+		list := []string{}
+		for {
+			select {
+			case e := <-events:
+				switch e.Type {
+				case "account":
+					if e.ID != kim {
+						t.Fatalf("someone else's: %+v", e)
+					}
+					list = append(list, fmt.Sprintf("%s %q %t", e.Change, e.Device, e.ByOwner))
+				case "signed_out":
+					if len(list) == 0 || list[len(list)-1] != "ended" {
+						list = append(list, "ended")
+					}
+				}
+			case <-time.After(200 * time.Millisecond):
+				return list
+			}
+		}
+	}
+	expect := func(what string, got []string, want ...string) {
+		t.Helper()
+		if !slices.Equal(got, want) {
+			t.Fatalf("%s: %q, not %q", what, got, want)
+		}
+	}
+	var cookie string
+	expect("a sign-in", after(func() {
+		w := r.do("POST", "/_patai/api/sign-in", map[string]string{"username": "kim", "password": password},
+			opts{headers: map[string]string{"User-Agent": "Mozilla/5.0 (X11; Linux x86_64; rv:147.0) Gecko/20100101 Firefox/147.0"}})
+		want(t, w, 200)
+		cookie = cookieOf(t, w)
+	}), `signed_in "Firefox on Linux" false`)
+	expect("someone without the app", after(func() { r.signIn("lee") }))
+	expect("a wrong password", after(func() {
+		want(t, r.do("POST", "/_patai/api/sign-in", map[string]string{"username": "kim", "password": "not hers at all"}, opts{}), 401)
+	}))
+	var codes []string
+	expect("two-step on", after(func() { _, codes = authenticator(t, r, cookie) }))
+	expect("a recovery code for a code", after(func() { cookie, _ = signInWith(t, r, "kim", codes[0], true) }),
+		`recovery_code "" false`)
+	expect("two-step off", after(func() {
+		want(t, r.do("DELETE", "/_patai/api/two-step/authenticator", map[string]string{"current_password": password}, opts{cookie: cookie}), 204)
+	}), `two_step_off "" false`)
+	expect("two-step reset", after(func() {
+		authenticator(t, r, cookie)
+		want(t, r.do("DELETE", "/api/v1/people/"+kim+"/two-step", map[string]string{"current_password": password}, opts{cookie: owner}), 204)
+	}), `two_step_off "" true`, "ended")
+	cookie = r.signIn("kim")
+	expect("recovering", after(func() {
+		_, codes = authenticator(t, r, cookie)
+		want(t, r.do("POST", "/_patai/api/recover", map[string]string{"username": "kim", "code": codes[0], "second_code": codes[1],
+			"password": "another fine password"}, opts{}), 200)
+	}), `signed_in "" false`, `recovery_code "" false`, "ended")
+	expect("a reset", after(func() {
+		want(t, r.do("POST", "/api/v1/people/"+kim+"/password", map[string]string{"current_password": password}, opts{cookie: owner}), 200)
+	}), `password_reset "" true`, "ended")
 }
