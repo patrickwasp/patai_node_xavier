@@ -33,6 +33,15 @@ const (
 	kindPhone   = "phone"
 )
 
+// How a recovery code signed someone in, as Devices and the trail say it: in place of the password, with a second one or
+// the authenticator's code where that's on, or in place of the authenticator's code.
+const (
+	howRecoveryCode        = "recovery code"
+	howRecoveryCodes       = "recovery codes"
+	howRecoveryAndCode     = "recovery code and code"
+	howPasswordAndRecovery = "password and recovery code"
+)
+
 // heldOn is a request held open on a session: its cancel, and the app it's for.
 type heldOn struct {
 	cancel context.CancelFunc
@@ -272,6 +281,14 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, p store.Pe
 	}
 	if kind == kindBrowser {
 		s.setSession(w, token)
+	}
+	switch how {
+	case howRecoveryCode, howRecoveryCodes, howRecoveryAndCode:
+		// recover has told of it already, before the person's other sessions ended.
+	case howPasswordAndRecovery:
+		s.accountChanged(p, changeRecoveryCode, device, false)
+	default:
+		s.accountChanged(p, changeSignedIn, device, false)
 	}
 	return token, nil
 }

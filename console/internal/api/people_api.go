@@ -277,6 +277,7 @@ func (s *Server) resetPassword(w http.ResponseWriter, r *http.Request, p *Princi
 		s.failStore(w, err)
 		return
 	}
+	s.accountChanged(person, changePasswordReset, "", true)
 	s.signins.ended(ended...)
 	s.oidcEverywhere(person.UID, false, "")
 	writeJSON(w, http.StatusOK, map[string]any{"person": changed, "password": password})
@@ -300,6 +301,7 @@ func (s *Server) setupCode(w http.ResponseWriter, r *http.Request, p *Principal)
 		s.failStore(w, err)
 		return
 	}
+	s.accountChanged(person, changePasswordReset, "", true)
 	s.signins.ended(ended...)
 	s.oidcEverywhere(person.UID, false, "")
 	code, err := s.newCode(r, changed, true)

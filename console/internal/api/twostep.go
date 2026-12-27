@@ -373,7 +373,7 @@ func (s *Server) signInCode(w http.ResponseWriter, r *http.Request) {
 			s.failStore(w, err)
 			return
 		}
-		how = "password and recovery code"
+		how = howPasswordAndRecovery
 	} else {
 		right, found, err := s.checkCode(r.Context(), p, st, body.Code, body.NextCode)
 		if err != nil {
@@ -563,6 +563,9 @@ func (s *Server) stopAuthenticator(w http.ResponseWriter, r *http.Request, p *Pr
 		s.failStore(w, err)
 		return
 	}
+	if person, err := s.Store.PersonByUID(p.UID); err == nil {
+		s.accountChanged(person, changeTwoStepOff, p.Device, false)
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -652,6 +655,7 @@ func (s *Server) resetTwoStep(w http.ResponseWriter, r *http.Request, p *Princip
 		s.failStore(w, err)
 		return
 	}
+	s.accountChanged(person, changeTwoStepOff, "", true)
 	s.endSessions(ended)
 	w.WriteHeader(http.StatusNoContent)
 }

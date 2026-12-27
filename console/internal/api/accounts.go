@@ -314,7 +314,7 @@ func (s *Server) recover(w http.ResponseWriter, r *http.Request) {
 		refuse()
 		return
 	}
-	hashes, how := []string{hash}, "recovery code"
+	hashes, how := []string{hash}, howRecoveryCode
 	if on, err := s.codesOf(person); on || err != nil {
 		switch {
 		case body.SecondCode != "":
@@ -326,7 +326,7 @@ func (s *Server) recover(w http.ResponseWriter, r *http.Request) {
 				s.wrongCode(w, r, person, "recovery code")
 				return
 			}
-			hashes, how = append(hashes, second), "recovery codes"
+			hashes, how = append(hashes, second), howRecoveryCodes
 			a.Target = "recovery codes"
 		case body.AuthenticatorCode != "":
 			if err != nil {
@@ -345,7 +345,7 @@ func (s *Server) recover(w http.ResponseWriter, r *http.Request) {
 				s.wrongCode(w, r, person, "code")
 				return
 			}
-			how = "recovery code and code"
+			how = howRecoveryAndCode
 			a.Target = "recovery code and code"
 		default:
 			fail(w, http.StatusUnauthorized, "second-step", "send the code from your authenticator too, or a second recovery code")
@@ -364,6 +364,7 @@ func (s *Server) recover(w http.ResponseWriter, r *http.Request) {
 		s.failStore(w, err)
 		return
 	}
+	s.accountChanged(person, changeRecoveryCode, a.Device, false)
 	for _, se := range before {
 		s.signins.ended(se.Hash)
 	}

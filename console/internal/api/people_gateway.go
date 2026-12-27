@@ -18,7 +18,8 @@ import (
 //   - GET /people, those who have the app, and GET /people/{id}, one, with has_app, or 404 for an id the node doesn't
 //     know, which is what tells an app that was off to delete someone's data;
 //   - GET /people/events, server-sent events as people are added with it, changed, given it, lose it or are removed,
-//     and as a session ends, however it ends (`signed_out`, with the session's `sid` and no person);
+//     and as a session ends, however it ends (`signed_out`, with the session's `sid` and no person); and `account`, for
+//     a sign-in or a change to someone's account that they should hear of (accountChanged);
 //   - GET /sessions/{sid}, 204 while that session is there and its person has the app, else 404: so an app that missed
 //     a `signed_out`, as across a restore or while its stream was down, stops what it does for the session.
 //
