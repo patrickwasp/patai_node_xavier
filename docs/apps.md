@@ -710,9 +710,9 @@ Switching the node's model); the owner turns it off on Chat's page. On the gatew
   takes the place of the last.
 - `DELETE /model` gives it back before its time.
 
-`/v1/models` gives the model an `ask` too: `model`, `app`, `for`, `since`, `until`, and its `state`: `switching`
-until the model runs, `on` while it does, and `over` once it's past or ended early, with `why`. It's forgotten an hour
-after it's over.
+`/v1/models` gives the model an `ask` too: `model`, `app`, `since`, `until`, and its `state`: `switching` until the
+model runs, `on` while it does, and `over` once it's past or ended early, with `why`. It leaves out `for`, which can say
+what a person asked the app. It's forgotten an hour after it's over.
 
 ## People
 

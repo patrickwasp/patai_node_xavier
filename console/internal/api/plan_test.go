@@ -417,6 +417,15 @@ func TestAppAsksForAModel(t *testing.T) {
 	if answer.Ask == nil || answer.Ask.State != "switching" || answer.Ask.App != "chat" || answer.Ask.For != "a long report" {
 		t.Fatalf("%s", w.Body)
 	}
+	// Whoever may use the model sees that it was asked for, never what for.
+	req := httptest.NewRequest("GET", "http://172.17.0.1:18000/v1/models", nil)
+	req.Header.Set("Authorization", "Bearer "+key)
+	w = httptest.NewRecorder()
+	r.s.AppsHandler().ServeHTTP(w, req)
+	want(t, w, 200)
+	if body := w.Body.String(); !strings.Contains(body, `"state":"switching"`) || strings.Contains(body, "a long report") {
+		t.Fatalf("%s", body)
+	}
 	// The watch changes the model, as the schedule, at a quiet moment.
 	r.s.planTick(t.Context(), time.Now())
 	p, _ := r.s.plan("llm")

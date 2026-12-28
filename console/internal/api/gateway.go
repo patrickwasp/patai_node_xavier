@@ -689,7 +689,10 @@ func (s *Server) listModels(w http.ResponseWriter, r *http.Request, v *view, lim
 		var ask *askView
 		if p, ok := s.plan(rt.service); ok {
 			night = p.nightView(time.Now(), inUse(v, rt.service))
-			ask = p.askView(time.Now(), inUse(v, rt.service))
+			// What for is the app's words, which can say what a person asked it: for owners, on the Models page.
+			if ask = p.askView(time.Now(), inUse(v, rt.service)); ask != nil {
+				ask.For = ""
+			}
 		}
 		for _, name := range names {
 			list = append(list, model{ID: name, Object: "model", OwnedBy: s.Hostname,
