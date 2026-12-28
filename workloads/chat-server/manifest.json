@@ -1,17 +1,17 @@
 {
   "name": "chat-server",
   "title": "Chat server",
-  "version": "0.52.0",
+  "version": "0.52.1",
   "licences": {"patai chat": "Not chosen yet", "Node.js": "MIT"},
   "gpu": false,
   "ready": "http://127.0.0.1:18310/api/v1/health",
   "networks": ["patai-chat", "patai-web"],
   "image": {
-    "ref": "ghcr.io/patrickwasp/patai-chat:0.52.0",
-    "digest": "sha256:b6dfe91488345626e82df8d263e04c50b29d559c93d70ba8e13268cdaf02daa7",
-    "id": "sha256:9f07b15e5e63b2d2dcdedd690fc20518bcd3fbddb92ba3a1dd76115076af6b25",
-    "size": 85600472,
-    "unpacked": 355774493,
+    "ref": "ghcr.io/patrickwasp/patai-chat:0.52.1",
+    "digest": "sha256:867bfbe83b10de0ae44f4b01541f2e595fe3b77e85a61a682c350cd5f887dcb6",
+    "id": "sha256:00a183bbf957545d9bb08f5ff7710c2d732472fc345e3524635f96e152398682",
+    "size": 85599940,
+    "unpacked": 355774598,
     "layers": [
       {
         "digest": "sha256:901d35ff8923036b60514029892ad83eddb7fc9fdfaf5e638cd33a3bfc8bcef2",
@@ -37,20 +37,20 @@
         "size": 10508
       },
       {
-        "digest": "sha256:2159ea8409995fb3e9bff1c74c15f05681f6130fdce01607bb9dca47b063a6f6",
-        "size": 4457745
+        "digest": "sha256:236812a6b6d2d0353077c97c734d854b2e2eafbe47104f124a40070a48858536",
+        "size": 4458022
       },
       {
-        "digest": "sha256:7e9f92f3385fc3adecb0ddbab68686af5096e7002c48b3e30f0c7b1227b6af13",
-        "size": 2982358
+        "digest": "sha256:1c00c715d7bd83cd30af5360a029028eaaa081cfa154c16b786eacfc772cf12e",
+        "size": 2981549
       },
       {
-        "digest": "sha256:55d63daaf2abbbf76a716085dd4ba16aec48cbd13161adf8a68b2c853ea2545e",
-        "size": 15050
+        "digest": "sha256:b60aad7257441c934780400237909dea59b925b1bcfca2b0ade8f0a204b09315",
+        "size": 15052
       },
       {
-        "digest": "sha256:c5c8a5e5ab112a30c5acb6016fca71ddfbe7c0042e84398f3b8433c70b21fa24",
-        "size": 1516090
+        "digest": "sha256:aad6b8c090ca31343304298cafb61540352ca7b2816c406e5edf13d7a4803367",
+        "size": 1516088
       }
     ]
   },
