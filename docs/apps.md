@@ -205,6 +205,10 @@ too, also at effort low: all 12 and all 9 in 46 minutes, at about 10 tokens/s, a
 screenshot as Glimmer does, in pixels. Qwen3.6, Glimmer and Inkling need llama.cpp b13548 or later, which they were
 measured on.
 
+Its pin sets temperature 0.7 and top-p 0.8, which Qwen gives for thinking off. The file's own, 1.0 and 0.95, are for
+thinking on. With them the first word of an answer in another language kept a 7% chance after one connector's result, a
+Google presentation read for a question in English, and with 0.7 and 0.8 it had none (2026-12-27).
+
 ### The gateway
 
 The console's gateway is the only way in to the services. It routes by path, to the service behind the API that has
