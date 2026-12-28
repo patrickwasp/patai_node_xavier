@@ -68,7 +68,7 @@
         "LLAMA_ARG_SPEC_TYPE": "draft-mtp",
         "LLAMA_ARG_SPEC_DRAFT_N_MAX": "2"
       },
-      "settings": {"thinking": "off", "temperature": 0.7, "top_p": 0.8},
+      "settings": {"thinking": "off"},
       "limits": {"context": 131072},
       "memory": {"base_mib": 16539, "kv_mib_per_1k": 19.1, "request_mib": 400}
     },
