@@ -213,6 +213,7 @@ func main() {
 		go server.WatchTailnet(ctx)
 		go server.WatchDomain(ctx)
 		go server.WatchBackups(ctx)
+		go server.WatchTrouble(ctx)
 		go server.WatchPlans(ctx)
 		go server.PlaceOutside(ctx)
 	}

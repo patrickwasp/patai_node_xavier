@@ -268,9 +268,11 @@ func TestAnAppHearsOfItsPeople(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			// Their sign-ins are events too (TestAnAppHearsAnAccountChanged).
-			if kind, ok := strings.CutPrefix(line, "event: "); ok && strings.TrimSpace(kind) != "account" {
-				return strings.TrimSpace(kind)
+			// Their sign-ins are events too (TestAnAppHearsAnAccountChanged), and their sessions' ends, which come on
+			// their own time (TestAnAppHearsASessionEnded).
+			kind, ok := strings.CutPrefix(line, "event: ")
+			if kind = strings.TrimSpace(kind); ok && kind != "account" && kind != "signed_out" {
+				return kind
 			}
 		}
 	}

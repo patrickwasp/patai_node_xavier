@@ -761,6 +761,12 @@ event. A change that ends the person's sessions comes before their `signed_out`,
 it's about to drop. An app that wasn't listening doesn't get it later: the trail has it. `patai-console reset-owner`, run
 on the unit itself, sends none.
 
+And it has `node`, for an app that can tell the node's owners away from it that something is wrong, with no `id`:
+`problem` is `update`, with the `version` that wasn't installed or that the node went back from; `backup`, one that
+wasn't made; or `disk`, with the `percent` the fullest is used, from 95. Each comes once: an update for its release, a
+backup until one is made, a disk until all are under 85% again. It waits until an app is listening, so a release that
+went back is told once Chat is up again (`internal/api/node_events.go`). An app ignores a `problem` it doesn't know.
+
 ### Upstream apps: OpenID Connect
 
 An upstream app whose manifest has `people.sign_in` `oidc` signs its people in with the node as its OpenID provider
