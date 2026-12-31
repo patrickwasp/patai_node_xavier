@@ -1,8 +1,7 @@
 <!-- Who did what on this node, newest first. An owner's. The first 50 come with the page; Load older asks for the next. -->
 <script lang="ts">
 	import ErrorNote from "#lib/components/ErrorNote.svelte"
-	import Muted from "#lib/components/Muted.svelte"
-	import Panel from "#lib/components/Panel.svelte"
+	import Note from "#lib/components/list/Note.svelte"
 	import DataTable from "#lib/components/table/DataTable.svelte"
 	import type { Column } from "#lib/components/table/table.ts"
 	import { Badge } from "#lib/components/ui/badge/index.ts"
@@ -59,12 +58,12 @@
 			class: "text-xs text-muted-foreground",
 		},
 		{ id: "actor", header: "Who", value: actor, facet: {}, class: "font-medium" },
-		{ id: "action", header: "What", value: (entry) => auditAction(entry.action, refused(entry)), facet: {} },
-		{ id: "person", header: "Whom", value: (entry) => entry.person_name ?? "", facet: {} },
-		{ id: "target", header: "On", value: (entry) => entry.target, class: "font-mono text-xs whitespace-normal wrap-anywhere" },
-		{ id: "app", header: "App", value: (entry) => entry.app, facet: {} },
+		{ id: "action", header: "What", value: (entry) => auditAction(entry.action, refused(entry)), facet: {}, cell: actionCell, title: true, class: "whitespace-normal" },
+		{ id: "person", header: "Whom", value: (entry) => entry.person_name ?? "", facet: {}, folded: (entry) => entry.person_name !== actor(entry) },
+		{ id: "target", header: "On", value: (entry) => entry.target, class: "max-w-56 font-mono text-xs whitespace-normal wrap-break-word" },
+		{ id: "app", header: "App", value: (entry) => entry.app, facet: {}, hidden: true },
 		{ id: "device", header: "Device", value: (entry) => entry.device, facet: {}, hidden: true },
-		{ id: "result", header: "Result", value: result, facet: {}, cell: resultCell },
+		{ id: "result", header: "Result", value: result, facet: {}, hidden: true },
 		{
 			id: "source",
 			header: "From",
@@ -90,8 +89,9 @@
 	]
 </script>
 
-{#snippet resultCell(entry: AuditEntry)}
-	{#if refused(entry)}<Badge variant="destructive">{result(entry)}</Badge>{:else}{result(entry)}{/if}
+{#snippet actionCell(entry: AuditEntry)}
+	{auditAction(entry.action, refused(entry))}{#if entry.count > 1}{" "}×{entry.count}{/if}
+	{#if refused(entry)}<Badge variant="destructive" class="ml-1">{capitalise(entry.result)}</Badge>{/if}
 {/snippet}
 
 {#snippet loadMore()}
@@ -110,18 +110,16 @@
 
 <ErrorNote error={error ?? (entries === null ? first.error : null)} />
 {#if entries}
-	<Panel title="Audit trail">
-		<Muted>Sign-ins are kept 90 days. Programs read it with an audit token.</Muted>
-		<DataTable
-			id="audit"
-			label="Audit trail"
-			data={entries}
-			{columns}
-			rowId={(entry) => String(entry.seq)}
-			empty="Nothing yet."
-			sort={{ id: "at", desc: true }}
-			pageSize={50}
-			more={more ? loadMore : undefined}
-		/>
-	</Panel>
+	<DataTable
+		id="audit"
+		label="Audit trail"
+		data={entries}
+		{columns}
+		rowId={(entry) => String(entry.seq)}
+		empty="Nothing yet"
+		sort={{ id: "at", desc: true }}
+		pageSize={50}
+		more={more ? loadMore : undefined}
+	/>
+	<Note>Sign-ins are kept 90 days.</Note>
 {/if}

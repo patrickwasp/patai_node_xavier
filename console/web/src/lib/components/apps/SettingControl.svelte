@@ -3,6 +3,7 @@
 	import { Checkbox } from "#lib/components/ui/checkbox/index.ts"
 	import { Input } from "#lib/components/ui/input/index.ts"
 	import { Label } from "#lib/components/ui/label/index.ts"
+	import Select from "#lib/components/ui/Select.svelte"
 	import { optionWords, settingOptions } from "#lib/apps.ts"
 	import type { SettingValue, WorkloadSetting } from "#lib/types.ts"
 
@@ -36,7 +37,7 @@
 {:else if options}
 	<div class="grid gap-1.5">
 		{@render label()}
-		<select
+		<Select
 			{id}
 			value={String(value)}
 			{disabled}
@@ -44,12 +45,11 @@
 				const picked = options.find((option) => String(option.value) === event.currentTarget.value)
 				onchange(picked === undefined ? null : picked.value)
 			}}
-			class="h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 dark:bg-input/30"
 		>
 			{#each options as option (String(option.value))}
 				<option value={String(option.value)}>{optionWords(setting, option)}</option>
 			{/each}
-		</select>
+		</Select>
 	</div>
 {:else}
 	<div class="grid gap-1.5">

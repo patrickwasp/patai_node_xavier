@@ -9,8 +9,8 @@
 	import type { NetworkPort, NetworkTrial } from "#lib/types.ts"
 
 	const MODES = [
-		{ value: "dhcp", label: "DHCP", hint: "The network gives the address. This is how a new node starts." },
-		{ value: "static", label: "Static", hint: "An address you choose, for a network with no DHCP or a fixed address." },
+		{ value: "dhcp", label: "Automatic", hint: "The network gives it (DHCP)." },
+		{ value: "static", label: "Fixed", hint: "You choose it." },
 	]
 
 	let {
@@ -26,7 +26,7 @@
 
 <FormDialog
 	bind:open
-	title="Change {port.label}"
+	title="{port.label}'s address"
 	submit="Try it"
 	action={async (form) => {
 		const dns = field(form, "dns")
@@ -42,18 +42,18 @@
 	}}
 >
 	{#snippet description()}
-		The node tries it first, and goes back to how it is now unless you keep it within {minutes} minutes.{#if here}{" You're connected through this port, so if its address changes, this page loses the node and you keep the change from the new address."}{/if}
+		It goes back by itself unless you keep it within {minutes} minutes.{#if here}{" You're reaching the node through this port: if its address changes, open the new one to keep it."}{/if}
 	{/snippet}
 	<Choice
 		name="mode"
-		label="Address"
+		label="How it gets one"
 		options={MODES}
 		value={port.saved.mode}
 		onchange={(value) => (mode = value === "static" ? "static" : "dhcp")}
 	/>
 	{#if mode === "static"}
 		<Field
-			label="Address and prefix length"
+			label="Address"
 			name="address"
 			value={port.saved.address ?? ""}
 			placeholder="192.168.1.20/24"
@@ -68,7 +68,7 @@
 			name="gateway"
 			value={port.saved.gateway ?? ""}
 			placeholder="192.168.1.1"
-			hint="Leave it empty on a network that doesn't lead to the internet."
+			hint="Empty for a network without internet."
 			inputmode="decimal"
 			autocapitalize="none"
 			autocorrect="off"
@@ -79,8 +79,8 @@
 			label="DNS servers"
 			name="dns"
 			value={mode === port.saved.mode ? port.saved.dns.join(" ") : ""}
-			placeholder={mode === "static" ? "192.168.1.1" : "From DHCP"}
-			hint={mode === "static" ? "Up to 3, separated by spaces." : "Leave it empty to use the ones DHCP gives. Up to 3."}
+			placeholder={mode === "static" ? "192.168.1.1" : "Automatic"}
+			hint={mode === "static" ? "Up to 3, separated by spaces." : "Empty for the network's own. Up to 3."}
 			inputmode="decimal"
 			autocapitalize="none"
 			autocorrect="off"

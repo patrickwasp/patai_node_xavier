@@ -24,13 +24,24 @@ export function duration(seconds: number): string {
   return plural(Math.round(hours / 24), "day")
 }
 
-/** A date from the unit, or null if there's none to show. It may be wrong: a unit may not know the date. */
-export function when(value: string | null | undefined): string | null {
+/** A date from the node, or null if there's none to show, its year only when that isn't this one. It may be wrong: a node
+ * may not know the date. */
+export function when(value: string | null | undefined, { seconds = false, now = new Date() } = {}): string | null {
   if (!value) return null
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return value
-  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(date)
+  return new Intl.DateTimeFormat(undefined, {
+    month: "short",
+    day: "numeric",
+    year: date.getFullYear() === now.getFullYear() ? undefined : "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    second: seconds ? "2-digit" : undefined,
+  }).format(date)
 }
+
+/** A time zone's name as it's read: "America/New York". */
+export const zoneLabel = (zone: string) => zone.replaceAll("_", " ")
 
 export function capitalise(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1)

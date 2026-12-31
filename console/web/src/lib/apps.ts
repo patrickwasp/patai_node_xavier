@@ -2,7 +2,7 @@
 // GET /api/v1/workloads/status.
 import { atPort } from "./browser.ts"
 import { bytes, capitalise } from "./format.ts"
-import type { Level } from "./health.ts"
+import type { Level } from "./needs.ts"
 import type {
 	APIKey,
 	App,

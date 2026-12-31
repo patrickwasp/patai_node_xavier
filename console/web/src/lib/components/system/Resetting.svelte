@@ -12,8 +12,8 @@
 		<div class="grid gap-1">
 			<p class="text-lg font-semibold">The node is resetting</p>
 			<Muted>
-				It comes back in a couple of minutes with no owner, its factory name and a new certificate, so this page won't
-				reconnect. Its screen shows its address and fingerprint.
+				It comes back in a couple of minutes with no owner, its factory name and a new certificate. This page won't
+				reconnect.
 			</Muted>
 		</div>
 		<Notice level="warn" title="Claim code for the next owner">

@@ -2,6 +2,8 @@
 // in the field differ and the report is written by a separate program. Everything past readReport can
 // rely on these types.
 
+import { powerLabel } from "./labels.ts"
+
 export type Disk = { size: number; used: number }
 
 export type Report = {
@@ -151,9 +153,14 @@ export function readStatus(raw: unknown): Status {
   }
 }
 
-/** The workload the report says is up, if any. */
-export function runningStack(report: Report | null): string | null {
-  const workload = report?.workload
-  if (!workload?.stack) return null
-  return workload.state === "running" || workload.state === "starting" ? workload.stack : null
+/** The fan, in words: "Off", or how fast. */
+export function fanWords(pwm: number | null): string | null {
+  if (pwm === null) return null
+  return pwm === 0 ? "Off" : `${Math.round((pwm / 255) * 100)}%`
+}
+
+/** The power mode, by its name when the report has one. */
+export function powerWords(report: Pick<Report, "powerModeName" | "powerModeId">): string | null {
+  if (report.powerModeName) return powerLabel(report.powerModeName)
+  return report.powerModeId === null ? null : `Mode ${report.powerModeId}`
 }

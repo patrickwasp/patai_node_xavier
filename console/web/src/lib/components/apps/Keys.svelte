@@ -1,7 +1,6 @@
 <!-- An app's API keys, those that reach its APIs: made with limits, shown once, revoked at once. -->
 <script lang="ts">
 	import Pencil from "@lucide/svelte/icons/pencil"
-	import Plus from "@lucide/svelte/icons/plus"
 	import Trash2 from "@lucide/svelte/icons/trash-2"
 	import { onMount } from "svelte"
 	import CopyButton from "#lib/components/CopyButton.svelte"
@@ -24,12 +23,12 @@
 	import type { APIKey, App, KeyLimits } from "#lib/types.ts"
 	import LimitFields from "./LimitFields.svelte"
 
-	let { app }: { app: App } = $props()
+	/** `creating`: the page's head asks for a new one. */
+	let { app, creating = $bindable(false) }: { app: App; creating?: boolean } = $props()
 
 	// The page brings them; one kept a while is asked again when the tab opens, and the new answer taken in place.
 	const keys = resource<APIKey[]>(KEYS)
 	onMount(() => void need(KEYS))
-	let creating = $state(false)
 	let editing = $state<APIKey | null>(null)
 	let removing = $state<APIKey | null>(null)
 	let created = $state<string | null>(null)
@@ -97,9 +96,10 @@
 			id: "limits",
 			header: "Limits",
 			value: (key) => limitWords(key.limits),
+			lead: "Limits:",
 			class: "text-xs text-muted-foreground whitespace-normal",
 		},
-		{ id: "requests", header: "Requests today", value: (key) => key.today?.requests ?? 0, numeric: true, cell: requestsCell },
+		{ id: "requests", header: "Requests today", value: (key) => key.today?.requests ?? 0, numeric: true, cell: requestsCell, lead: "Requests today:" },
 		{
 			id: "tokens",
 			header: "Tokens today",
@@ -108,7 +108,7 @@
 			cell: tokensCell,
 			hidden: true,
 		},
-		{ id: "expires", header: "Expires", value: (key) => key.expires_at ?? "", searchable: false, cell: expiresCell },
+		{ id: "expires", header: "Expires", value: (key) => key.expires_at ?? "Never", sortBy: (key) => key.expires_at, searchable: false, cell: expiresCell, lead: "Expires:" },
 		{
 			id: "created_at",
 			header: "Added",
@@ -139,9 +139,6 @@
 	</RowActions>
 {/snippet}
 
-<div class="flex justify-end">
-	<Button size="sm" variant="outline" onclick={() => (creating = true)}><Plus aria-hidden="true" />Add a key</Button>
-</div>
 <ErrorNote error={keys.error} />
 {#if keys.data}
 	<DataTable
@@ -150,7 +147,7 @@
 		data={keysOf(app, keys.data)}
 		{columns}
 		rowId={(key) => String(key.id)}
-		empty="No keys yet."
+		empty="No keys yet"
 		sort={{ id: "name", desc: false }}
 	/>
 {/if}

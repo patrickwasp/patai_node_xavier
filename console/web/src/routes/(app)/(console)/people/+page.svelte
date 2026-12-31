@@ -1,11 +1,13 @@
 <!-- The node's people, for an owner. -->
 <script lang="ts">
-	import PageTitle from "#lib/components/PageTitle.svelte"
-	import PeoplePanel from "#lib/components/people/PeoplePanel.svelte"
-	import { title } from "#lib/state/node.svelte.ts"
+	import PageHead from "#lib/components/PageHead.svelte"
+	import PeopleList from "#lib/components/people/PeopleList.svelte"
+	import { Button } from "#lib/components/ui/button/index.ts"
+
+	let adding = $state(false)
 </script>
 
-<svelte:head><title>{title("People")}</title></svelte:head>
-
-<PageTitle>People</PageTitle>
-<PeoplePanel />
+<PageHead title="People">
+	{#snippet action()}<Button onclick={() => (adding = true)}>Add a person</Button>{/snippet}
+</PageHead>
+<PeopleList bind:adding />

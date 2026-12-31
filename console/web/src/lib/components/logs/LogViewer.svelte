@@ -8,7 +8,6 @@
 	import ErrorNote from "#lib/components/ErrorNote.svelte"
 	import Muted from "#lib/components/Muted.svelte"
 	import Notice from "#lib/components/Notice.svelte"
-	import Panel from "#lib/components/Panel.svelte"
 	import Spinner from "#lib/components/Spinner.svelte"
 	import { Button } from "#lib/components/ui/button/index.ts"
 	import { Checkbox } from "#lib/components/ui/checkbox/index.ts"
@@ -20,17 +19,17 @@
 	import type { LogEntry, LogIndex, LogPage } from "#lib/types.ts"
 	import { cn } from "#lib/utils.ts"
 	import { asked, bootLabel, COUNTS, EPOCH, KEEP, linesPath, type Look, lookQuery, stackOf, timeFormat } from "./logs.ts"
-	import Select from "./Select.svelte"
+	import LogChoice from "./LogChoice.svelte"
 
 	type Follow = { state: "off" } | { state: "on" } | { state: "lost" } | { state: "ended"; reason: string }
 
 	const index = resource<LogIndex>("/api/v1/logs")
 	const status = resource<unknown>("/api/v1/status")
-	// A link can open an app's output: /logs/?source=output&app=<app>. Read once, as the page comes.
+	// A link can open one log, or an app's output. Read once, as the page comes.
 	const from = untrack(() => asked(page.url.searchParams))
 	const linked = from.linked
 
-	let source = $state(from.output ? "output" : "all")
+	let source = $state(from.source)
 	let boot = $state("")
 	let important = $state(false)
 	let count = $state(COUNTS[0])
@@ -209,11 +208,11 @@
 	</li>
 {/snippet}
 
-<Panel title={about.label} action={canFollow ? following : undefined}>
+<div class="grid min-w-0 gap-3">
 	<ErrorNote error={index.error} />
 	<div class="grid gap-3 sm:grid-cols-2">
-		<Select label="Log" value={source} onchange={(value) => (source = value)} options={sources} disabled={!index.data} />
-		<Select
+		<LogChoice label="Log" value={source} onchange={(value) => (source = value)} options={sources} disabled={!index.data} />
+		<LogChoice
 			label="Start"
 			value={output ? "" : boot}
 			onchange={(value) => (boot = value)}
@@ -233,8 +232,9 @@
 			aria-label="Find in these lines"
 			placeholder="Find in these lines"
 			bind:value={search}
-			class="h-8 min-w-0 flex-1 basis-48"
+			class="h-9 min-w-0 flex-1 basis-48"
 		/>
+		{#if canFollow}{@render following()}{/if}
 	</div>
 	{#if about.hint}<Muted>{about.hint}</Muted>{/if}
 	{#if output && !stack}<Muted>No app has been turned on, so there's nothing it printed.</Muted>{/if}
@@ -265,7 +265,7 @@
 		<ol
 			bind:this={box}
 			aria-label="Log lines"
-			class="max-h-[65svh] overflow-auto rounded-lg border bg-muted/30 p-2 font-mono text-xs leading-relaxed"
+			class="max-h-[65svh] overflow-auto rounded-xl border bg-card p-2 font-mono text-xs leading-relaxed"
 		>
 			{#if shown.length === 0}
 				<li class="p-2 text-muted-foreground">{needle ? "No line has that in it." : "Nothing here."}</li>
@@ -274,8 +274,7 @@
 		</ol>
 		<div class="flex flex-wrap items-center justify-between gap-2">
 			<p class="text-xs text-muted-foreground">
-				{needle ? `${shown.length} of ${lines.entries.length} lines` : `${lines.entries.length} lines`}, oldest first, in
-				this browser's time by the node's clock.
+				{needle ? `${shown.length} of ${lines.entries.length} lines` : `${lines.entries.length} lines`}, oldest first.
 			</p>
 			{#if lines.more && count < COUNTS[COUNTS.length - 1] && follow.state !== "on"}
 				<Button
@@ -289,4 +288,4 @@
 			{/if}
 		</div>
 	{/if}
-</Panel>
+</div>

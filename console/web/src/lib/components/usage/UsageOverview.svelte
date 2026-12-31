@@ -16,9 +16,9 @@
 		type Item,
 	} from "#lib/usage.ts"
 	import Controls from "./Controls.svelte"
-	import Empty from "./Empty.svelte"
+	import Empty from "#lib/components/list/Empty.svelte"
 	import { overviewPaths } from "./paths.ts"
-	import Segmented from "./Segmented.svelte"
+	import Segmented from "#lib/components/list/Segmented.svelte"
 	import TokenChart from "./TokenChart.svelte"
 	import Totals from "./Totals.svelte"
 	import UsageList from "./UsageList.svelte"
@@ -71,9 +71,9 @@
 	<Controls view={view.chosen} change={view.change} {outside} />
 	{#if answer.total.requests === 0}
 		{#if view.shown.period === "12m" && view.shown.where === "all"}
-			<Empty title="No AI use yet.">It shows here once someone uses an app.</Empty>
+			<Empty title="No AI use yet">It shows here once someone uses an app.</Empty>
 		{:else}
-			<Empty title="No AI use {PERIOD_WORDS[view.shown.period]}.">Try a longer period.</Empty>
+			<Empty title="No AI use {PERIOD_WORDS[view.shown.period]}">Try a longer period.</Empty>
 		{/if}
 		<ZoneNote zone={answer.zone} change />
 	{:else}

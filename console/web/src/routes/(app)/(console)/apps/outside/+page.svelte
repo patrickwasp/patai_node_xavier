@@ -1,17 +1,17 @@
 <!-- Models from services: chat models of outside services an owner adds with a key, for the apps they choose. -->
 <script lang="ts">
-	import BackLink from "#lib/components/BackLink.svelte"
 	import OutsideModels from "#lib/components/apps/outside/OutsideModels.svelte"
-	import PageTitle from "#lib/components/PageTitle.svelte"
+	import PageHead from "#lib/components/PageHead.svelte"
+	import { Button } from "#lib/components/ui/button/index.ts"
 	import { STATUS } from "#lib/apps.ts"
 	import { resource } from "#lib/state/cache.svelte.ts"
-	import { title as tabTitle } from "#lib/state/node.svelte.ts"
 	import type { WorkloadStatus } from "#lib/types.ts"
 
 	const status = resource<WorkloadStatus>(STATUS)
+	let adding = $state(false)
 </script>
 
-<svelte:head><title>{tabTitle("Models from services")}</title></svelte:head>
-<BackLink href="/apps/" class="-mb-3">Apps</BackLink>
-<PageTitle>Models from services</PageTitle>
-{#if status.data}<OutsideModels apps={status.data.apps} />{/if}
+<PageHead title="Models from services">
+	{#snippet action()}<Button onclick={() => (adding = true)}>Add a service</Button>{/snippet}
+</PageHead>
+{#if status.data}<OutsideModels apps={status.data.apps} bind:adding />{/if}

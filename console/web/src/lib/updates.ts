@@ -1,19 +1,47 @@
-// What to say of a node's last look for new releases. A node with no update channel doesn't look, and that isn't a
-// failure, though patai-update records "no update channel is set" as one each time its timer runs: it's shown as plainly
-// as there being no channel.
+// The one thing to say of a node's releases (the Updates page's first row): what's happening, what waits for the owner,
+// or that there's nothing to do.
+import type { Updates } from "./types.ts"
 
-export type CheckShown =
-	| { kind: "no-channel" }
+export type ReleaseState =
+	/** On its way in. */
+	| { kind: "installing"; version: string | null; percent: number; step: string }
+	/** Installed, and starts at the next restart. `other`: the channel has a different one, which would take its place.
+	 * `failed`: what went wrong the last time, an install or a look at the channel. */
+	| { kind: "waiting"; version: string; other: string | null; failed: string | null }
+	/** Ready to install. `tried`: the node installed it before and went back from it. */
+	| { kind: "offered"; version: string; tried: boolean; failed: string | null }
+	/** The channel couldn't be read. `worked`: when it last could. */
+	| { kind: "failed"; detail: string; worked: string | null }
 	| { kind: "unchecked" }
-	| { kind: "failed"; detail: string }
-	| { kind: "ok"; detail: string }
+	/** No channel to look at. patai-update records that as a failed check each time its timer runs; it isn't one. */
+	| { kind: "no-channel" }
+	| { kind: "current" }
 
-export function checkShown(
-	channel: string | null | undefined,
-	check: { ok: boolean | null; detail: string | null } | null | undefined,
-): CheckShown {
-	if (!channel) return { kind: "no-channel" }
+export type ReleaseInput = Pick<Updates, "channel" | "slots" | "check" | "tried" | "installing" | "percent" | "step" | "history">
+
+export function releaseState(updates: ReleaseInput, release: string): ReleaseState {
+	const { check } = updates
+	if (updates.installing) {
+		const step = updates.step.replace(/\.+$/, "")
+		return { kind: "installing", version: updates.history[0]?.version || null, percent: updates.percent, step }
+	}
+	const offered = updates.channel && check?.offered && check.offered !== release ? check.offered : null
+	const wrong = updates.channel && check?.ok === false ? (check.detail ?? "") : null
+	const waiting = updates.slots.find((slot) => slot.primary && !slot.booted)
+	if (waiting) {
+		const other = offered === waiting.version ? null : offered
+		return { kind: "waiting", version: waiting.version, other, failed: wrong }
+	}
+	if (!updates.channel) return { kind: "no-channel" }
 	if (!check) return { kind: "unchecked" }
-	if (check.ok === false) return { kind: "failed", detail: check.detail ?? "" }
-	return { kind: "ok", detail: check.detail ?? "" }
+	if (offered) return { kind: "offered", version: offered, tried: offered === updates.tried, failed: wrong }
+	if (wrong !== null) return { kind: "failed", detail: wrong, worked: check.last_success ?? null }
+	return { kind: "current" }
+}
+
+/** The release a restart could go back to, in the other copy. null when there's none. */
+export function previousRelease(updates: Pick<Updates, "slots">): string | null {
+	const other = updates.slots.find((slot) => !slot.booted)
+	if (!other || other.primary || other.state === "bad") return null
+	return other.version || "The one it was set up with"
 }

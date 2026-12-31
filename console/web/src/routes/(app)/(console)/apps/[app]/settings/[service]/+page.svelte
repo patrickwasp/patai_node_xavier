@@ -4,6 +4,7 @@
 	import Secrets from "#lib/components/apps/Secrets.svelte"
 	import Settings from "#lib/components/apps/Settings.svelte"
 	import SubHead from "#lib/components/apps/SubHead.svelte"
+	import Note from "#lib/components/list/Note.svelte"
 	import { box } from "#lib/components/list/box.ts"
 	import { serviceTitle, sharedWith, STATUS } from "#lib/apps.ts"
 	import { resource } from "#lib/state/cache.svelte.ts"
@@ -25,5 +26,5 @@
 		{#if stack.settings.length > 0}<Settings {stack} onsaved={refresh} />{/if}
 		<Secrets {stack} onsaved={refresh} />
 	</div>
-	{#if others.length}<p class="px-1 text-sm text-muted-foreground">Shared with {others.join(", ")}: a change is theirs too.</p>{/if}
+	{#if others.length}<Note>Shared with {others.join(", ")}: a change is theirs too.</Note>{/if}
 {/if}

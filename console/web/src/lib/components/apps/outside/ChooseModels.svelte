@@ -166,7 +166,7 @@
 				data={catalogue}
 				{columns}
 				rowId={(m) => m.id}
-				empty="The service lists no models."
+				empty="The service lists no models"
 				filters={catalogue.some((m) => m.fit === "good") ? { fit: [String(FITS.indexOf("good"))] } : {}}
 				sort={{ id: "fit", desc: false }}
 				pageSize={20}

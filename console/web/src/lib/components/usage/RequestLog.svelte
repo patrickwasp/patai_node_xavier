@@ -2,12 +2,12 @@
      (/api/v1/api-requests?app={name}&limit=50), so a page that lists it in its _gets shows it at once; older pages come
      on asking. -->
 <script lang="ts">
-	import RefreshCw from "@lucide/svelte/icons/refresh-cw"
 	import { untrack } from "svelte"
 	import ErrorNote from "#lib/components/ErrorNote.svelte"
 	import DataTable from "#lib/components/table/DataTable.svelte"
 	import type { Column } from "#lib/components/table/table.ts"
 	import { Button } from "#lib/components/ui/button/index.ts"
+	import { when } from "#lib/format.ts"
 	import { queryEscape } from "#lib/routes.ts"
 	import { api, plainError } from "#lib/state/api.ts"
 	import { need, resource } from "#lib/state/cache.svelte.ts"
@@ -18,7 +18,6 @@
 	let { app }: { app: App } = $props()
 
 	const PAGE = 50
-	const moment = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium" })
 
 	const path = $derived(`/api/v1/api-requests?app=${queryEscape(app.name)}&limit=${PAGE}`)
 	const first = $derived(resource<APIRequest[]>(path))
@@ -34,7 +33,8 @@
 	let busy = $state(false)
 	let error = $state<string | null>(null)
 
-	async function refresh() {
+	/** The newest again. The page's head has the button. */
+	export async function refresh() {
 		busy = true
 		await first.refresh()
 		if (!first.error) {
@@ -75,29 +75,23 @@
 		{ id: "part", header: "Part", value: (line) => PARTS[line.part]?.[0] ?? line.part, facet: {}, hidden: true },
 		{ id: "endpoint", header: "Endpoint", value: (line) => line.endpoint, class: "font-mono text-xs", hidden: true },
 		{ id: "model", header: "Model", value: (line) => line.model, facet: {} },
-		{ id: "status", header: "Status", value: (line) => line.status, cell: statusCell, facet: {}, numeric: true },
-		{ id: "input_tokens", header: "Tokens in", value: (line) => line.input_tokens, cell: inCell, numeric: true },
-		{ id: "output_tokens", header: "Tokens out", value: (line) => line.output_tokens, cell: outCell, numeric: true },
+		{ id: "status", header: "Status", value: (line) => line.status, cell: statusCell, facet: {}, numeric: true, lead: "Status" },
+		{ id: "input_tokens", header: "Tokens in", value: (line) => line.input_tokens, cell: inCell, numeric: true, lead: "In" },
+		{ id: "output_tokens", header: "Tokens out", value: (line) => line.output_tokens, cell: outCell, numeric: true, lead: "Out" },
 		{ id: "images", header: "Images", value: (line) => line.images, cell: imagesCell, numeric: true, hidden: true },
 		{ id: "millis", header: "Took", value: (line) => line.millis, cell: tookCell, numeric: true, searchable: false },
 	]
 </script>
 
-{#snippet atCell(line: APIRequest)}{moment.format(new Date(line.at))}{/snippet}
+{#snippet atCell(line: APIRequest)}{when(line.at, { seconds: true })}{/snippet}
 {#snippet statusCell(line: APIRequest)}<span class={cn(line.status >= 400 && "text-destructive")}>{line.status}</span>{/snippet}
 {#snippet inCell(line: APIRequest)}{number(line.input_tokens)}{/snippet}
 {#snippet outCell(line: APIRequest)}{number(line.output_tokens)}{/snippet}
 {#snippet imagesCell(line: APIRequest)}{number(line.images)}{/snippet}
 {#snippet tookCell(line: APIRequest)}{seconds(line.millis)}{/snippet}
 
-{#snippet actions()}
-	<Button size="sm" variant="ghost" disabled={busy} onclick={refresh}>
-		<RefreshCw aria-hidden="true" />
-		Refresh
-	</Button>
-	{#if more}
-		<Button size="sm" variant="outline" disabled={busy} onclick={loadOlder}>Load older</Button>
-	{/if}
+{#snippet loadMore()}
+	<Button size="sm" variant="outline" disabled={busy} onclick={loadOlder}>Load older</Button>
 {/snippet}
 
 <ErrorNote error={error ?? first.error} />
@@ -108,8 +102,8 @@
 		data={lines}
 		{columns}
 		rowId={(line) => String(line.id)}
-		empty="No requests yet."
+		empty="No requests yet"
 		sort={{ id: "at", desc: true }}
-		more={actions}
+		more={more ? loadMore : undefined}
 	/>
 {/if}

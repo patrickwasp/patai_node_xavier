@@ -2,7 +2,7 @@
 <script lang="ts">
 	import ErrorNote from "#lib/components/ErrorNote.svelte"
 	import FormDialog from "#lib/components/FormDialog.svelte"
-	import Muted from "#lib/components/Muted.svelte"
+	import List from "#lib/components/list/List.svelte"
 	import Notice from "#lib/components/Notice.svelte"
 	import { Input } from "#lib/components/ui/input/index.ts"
 	import { Label } from "#lib/components/ui/label/index.ts"
@@ -46,7 +46,7 @@
 <FormDialog
 	bind:open
 	title="Add a certificate"
-	description="For a name that points at this node. Give its certificate, followed by any that issued it, and its private key, both as PEM files."
+	description="For a name that points at this node, as PEM files."
 	submit="Use this certificate"
 	action={async () => {
 		if (!preview) throw new FormError(problem ?? "Choose both files first.")
@@ -76,26 +76,19 @@
 			required
 		/>
 		<p id="{id}-key-hint" class="text-xs text-muted-foreground">
-			Without a passphrase. Use one made for this node alone: its storage isn't encrypted, so a stolen node gives up the key.
+			Without a passphrase. Use one made for this node alone: a stolen node gives it up.
 		</p>
 	</div>
 	<ErrorNote error={problem} />
 	{#if preview}
-		<div class="grid gap-2 rounded-lg border p-3">
-			<CertificateDetails owner={preview} />
+		<div class="grid gap-3">
+			<List><CertificateDetails owner={preview} /></List>
 			{#if preview.dates_unsure}
 				<Notice level="warn">
 					The node's clock may be wrong, so it couldn't check the dates. Browsers check them with their own.
 				</Notice>
 			{/if}
 			{#if life?.level}<Notice level="warn">{life.text}</Notice>{/if}
-			{#if (preview.unused ?? []).length > 0}
-				<Muted>Not used for {preview.unused.join(", ")}: those keep the node's own certificate.</Muted>
-			{/if}
-			<Muted>
-				At its names you'll sign in again, because each address has its own sign-in. The node doesn't renew it, so replace
-				it before it runs out.
-			</Muted>
 		</div>
 	{/if}
 </FormDialog>

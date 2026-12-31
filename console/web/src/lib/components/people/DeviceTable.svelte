@@ -28,7 +28,7 @@
 		{ id: "apps", header: "Apps", value: (d) => d.apps.join(", ") },
 		{ id: "how", header: "Signed in with", value: (d) => howLabel(d.how), facet: {} },
 		{ id: "address", header: "From", value: (d) => `${d.address} · ${wayLabel(d.way)}`, class: "font-mono text-xs" },
-		{ id: "used_at", header: "Last used", value: (d) => d.used_at, cell: usedCell, searchable: false },
+		{ id: "used_at", header: "Last used", value: (d) => d.used_at, cell: usedCell, searchable: false, lead: "Used" },
 		{
 			id: "created_at",
 			header: "Signed in",
@@ -63,6 +63,6 @@
 	data={devices}
 	{columns}
 	rowId={(d) => String(d.id)}
-	empty="None."
+	empty="No devices"
 	sort={{ id: "used_at", desc: true }}
 />

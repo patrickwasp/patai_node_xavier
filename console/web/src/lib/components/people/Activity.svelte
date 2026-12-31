@@ -1,8 +1,7 @@
 <!-- What the trail holds about the person: what owners see of them. -->
 <script lang="ts">
 	import ErrorNote from "#lib/components/ErrorNote.svelte"
-	import Muted from "#lib/components/Muted.svelte"
-	import Panel from "#lib/components/Panel.svelte"
+	import Section from "#lib/components/list/Section.svelte"
 	import DataTable from "#lib/components/table/DataTable.svelte"
 	import type { Column } from "#lib/components/table/table.ts"
 	import { when } from "#lib/format.ts"
@@ -21,7 +20,7 @@
 			searchable: false,
 			class: "text-xs text-muted-foreground",
 		},
-		{ id: "action", header: "What", value: (e) => auditAction(e.action, e.result !== "ok"), facet: {} },
+		{ id: "action", header: "What", value: (e) => auditAction(e.action, e.result !== "ok"), facet: {}, title: true },
 		{ id: "by", header: "By", value: (e) => (e.actor_name && e.actor !== `person:${e.person}` ? e.actor_name : "") },
 		{ id: "device", header: "Device", value: (e) => e.device },
 		{
@@ -35,12 +34,12 @@
 			header: "Result",
 			value: (e) => (e.result === "ok" ? "Ok" : e.result) + (e.count > 1 ? ` ×${e.count}` : ""),
 			facet: {},
+			folded: (e) => e.result !== "ok" || e.count > 1,
 		},
 	]
 </script>
 
-<Panel title="Activity">
-	<Muted>Kept 90 days.</Muted>
+<Section title="Activity" note="Kept 90 days.">
 	<ErrorNote error={list.error} />
 	{#if list.data}
 		<DataTable
@@ -49,9 +48,9 @@
 			data={list.data}
 			{columns}
 			rowId={(e) => String(e.seq)}
-			empty="Nothing yet."
+			empty="Nothing yet"
 			sort={{ id: "at", desc: true }}
 			pageSize={10}
 		/>
 	{/if}
-</Panel>
+</Section>

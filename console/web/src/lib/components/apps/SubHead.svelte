@@ -1,13 +1,10 @@
-<!-- The head of a page under an app's: back to the app, by its name, and the page's own title. -->
+<!-- The head of a page under an app's: back to the app, by its name. -->
 <script lang="ts">
-	import BackLink from "#lib/components/BackLink.svelte"
-	import PageTitle from "#lib/components/PageTitle.svelte"
+	import type { Snippet } from "svelte"
+	import PageHead from "#lib/components/PageHead.svelte"
 	import { appPath } from "#lib/apps.ts"
-	import { title as tabTitle } from "#lib/state/node.svelte.ts"
 
-	let { name, app, title }: { name: string; app: string; title: string } = $props()
+	let { name, app, title, action }: { name: string; app: string; title: string; action?: Snippet } = $props()
 </script>
 
-<svelte:head><title>{tabTitle(`${title} · ${app}`)}</title></svelte:head>
-<BackLink href={appPath(name)} class="-mb-3">{app}</BackLink>
-<PageTitle>{title}</PageTitle>
+<PageHead {title} tab="{title} · {app}" back={{ href: appPath(name), label: app }} {action} />

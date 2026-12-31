@@ -5,6 +5,7 @@
 	import ErrorNote from "#lib/components/ErrorNote.svelte"
 	import List from "#lib/components/list/List.svelte"
 	import ListRow from "#lib/components/list/ListRow.svelte"
+	import Note from "#lib/components/list/Note.svelte"
 	import Switch from "#lib/components/ui/Switch.svelte"
 	import { STATUS } from "#lib/apps.ts"
 	import { api, plainError } from "#lib/state/api.ts"
@@ -51,7 +52,7 @@
 			</ListRow>
 		{/each}
 	</List>
-	<p class="px-1 text-sm text-muted-foreground">
+	<Note>
 		The same as each person's apps on <a href="/people/" class="underline underline-offset-4">People</a>.
-	</p>
+	</Note>
 {/if}

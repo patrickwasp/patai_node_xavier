@@ -5,10 +5,10 @@
 	import { need, resource } from "#lib/state/cache.svelte.ts"
 	import type { UsageAnswer } from "#lib/types.ts"
 	import { appItems, chartOf, compact, dollars, modelItems, number, tokensOf, type Show } from "#lib/usage.ts"
-	import Empty from "./Empty.svelte"
+	import Empty from "#lib/components/list/Empty.svelte"
 	import { all, ownPaths, type Span } from "./paths.ts"
 	import Section from "#lib/components/list/Section.svelte"
-	import Segmented from "./Segmented.svelte"
+	import Segmented from "#lib/components/list/Segmented.svelte"
 	import TokenChart from "./TokenChart.svelte"
 	import Totals from "./Totals.svelte"
 	import UsageList from "./UsageList.svelte"
@@ -58,7 +58,7 @@
 			/>
 		</div>
 		{#if total.requests === 0}
-			<Empty title={shown === "1" ? "No AI use today." : "No AI use in the last 30 days."}>
+			<Empty title={shown === "1" ? "No AI use today" : "No AI use in the last 30 days"}>
 				Answers from the phone's own model aren't counted.
 			</Empty>
 		{:else}

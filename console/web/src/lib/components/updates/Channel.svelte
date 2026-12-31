@@ -1,88 +1,101 @@
-<!-- The file server this node gets its releases from, and whether they install and restart by themselves. -->
+<!-- Where this node gets its releases, and whether they install and restart by themselves. Each switch is kept at once. -->
 <script lang="ts">
+	import { onDestroy } from "svelte"
 	import ErrorNote from "#lib/components/ErrorNote.svelte"
 	import Field from "#lib/components/Field.svelte"
 	import FormDialog from "#lib/components/FormDialog.svelte"
-	import Panel from "#lib/components/Panel.svelte"
-	import Row from "#lib/components/Row.svelte"
-	import { Button } from "#lib/components/ui/button/index.ts"
-	import { Checkbox } from "#lib/components/ui/checkbox/index.ts"
-	import { Label } from "#lib/components/ui/label/index.ts"
+	import List from "#lib/components/list/List.svelte"
+	import ListRow from "#lib/components/list/ListRow.svelte"
+	import Section from "#lib/components/list/Section.svelte"
+	import Switch from "#lib/components/ui/Switch.svelte"
 	import { api } from "#lib/state/api.ts"
-	import { field, JobRun } from "#lib/state/work.svelte.ts"
+	import { field, JobRun, Submit } from "#lib/state/work.svelte.ts"
 	import type { Updates } from "#lib/types.ts"
+
+	type Settings = Pick<Updates, "channel" | "channel_name" | "auto_install" | "auto_restart">
 
 	let { updates, reload }: { updates: Updates; reload: () => Promise<void> } = $props()
 	let asking = $state(false)
-	const run = new JobRun(() => void reload())
-	$effect(() => () => run.dispose())
+	const saving = new Submit(async () => {})
+	const check = new JobRun(() => void reload())
+	onDestroy(() => check.dispose())
+	const failed = $derived(check.job?.state === "failed" ? check.job.result || "The channel couldn't be checked." : null)
+
+	async function save(change: Partial<Settings>) {
+		const { channel, channel_name, auto_install, auto_restart } = updates
+		await api("/api/v1/updates/settings", {
+			method: "PUT",
+			body: { channel, channel_name, auto_install, auto_restart, ...change },
+		})
+		await reload()
+	}
 </script>
 
-<Panel title="Update channel">
-	<dl class="grid gap-1.5">
-		<Row label="Address">
-			{#if updates.channel}<code class="font-mono text-xs break-all">{updates.channel}</code>{:else}None{/if}
-		</Row>
+<Section title="Settings">
+	<ErrorNote error={saving.error ?? check.error ?? failed} />
+	<List>
+		<ListRow name="Update channel" onclick={() => (asking = true)}>
+			{#snippet sub()}
+				{#if updates.channel}
+					<span class="font-mono break-all">{updates.channel}</span>{!updates.channel_name ? " · No name, so nothing installs" : updates.channel_name === updates.channel ? "" : ` · ${updates.channel_name}`}
+				{:else}None{/if}
+			{/snippet}
+		</ListRow>
 		{#if updates.channel}
-			<Row label="Name">{updates.channel_name || "None, so nothing installs"}</Row>
-			<Row label="New releases">{updates.auto_install ? "Install by themselves" : "Wait for a person"}</Row>
-			<Row label="Then">{updates.auto_restart ? "Restart straight away" : "Wait for the next restart"}</Row>
+			<ListRow name="Install new releases">
+				{#snippet end()}
+					<Switch
+						checked={updates.auto_install}
+						label="Install new releases"
+						disabled={saving.busy}
+						onchange={(on) => void saving.run(() => save({ auto_install: on }))}
+					/>
+				{/snippet}
+			</ListRow>
+			<ListRow name="Restart after installing" sub="Apps stop for about two minutes">
+				{#snippet end()}
+					<Switch
+						checked={updates.auto_restart}
+						label="Restart after installing"
+						disabled={saving.busy}
+						onchange={(on) => void saving.run(() => save({ auto_restart: on }))}
+					/>
+				{/snippet}
+			</ListRow>
 		{/if}
-	</dl>
-	<ErrorNote error={run.error} />
-	{#if run.job?.state === "failed"}<ErrorNote error={run.job.result || "The check didn't work."} />{/if}
-	<Button variant="outline" class="justify-self-start" onclick={() => (asking = true)}>Change</Button>
-	<FormDialog
-		bind:open={asking}
-		title="Update channel"
-		description="The file server this node gets its releases and apps from."
-		submit="Save"
-		action={async (form) => {
-			const channel = field(form, "channel").trim()
-			await api("/api/v1/updates/settings", {
-				method: "PUT",
-				body: {
-					channel,
-					channel_name: field(form, "channel_name").trim(),
-					auto_install: field(form, "auto_install") !== "",
-					auto_restart: field(form, "auto_restart") !== "",
-				},
-			})
-			asking = false
-			await reload()
-			if (channel) void run.start("/api/v1/updates/check")
-		}}
-	>
-		<Field
-			label="Address"
-			name="channel"
-			value={updates.channel}
-			placeholder="http://files.example.lan/patai"
-			hint="The folder with latest.json. Empty for none."
-			inputmode="url"
-			autocapitalize="none"
-			autocorrect="off"
-			spellcheck={false}
-		/>
-		<Field
-			label="Name"
-			name="channel_name"
-			value={updates.channel_name}
-			placeholder="stable"
-			hint="Given with the address."
-			autocapitalize="none"
-			autocorrect="off"
-			spellcheck={false}
-		/>
-		<div class="grid gap-2">
-			<Label class="items-center gap-3 leading-snug">
-				<Checkbox name="auto_install" checked={updates.auto_install} />
-				Install new releases by themselves
-			</Label>
-			<Label class="items-center gap-3 leading-snug">
-				<Checkbox name="auto_restart" checked={updates.auto_restart} />
-				Restart straight after, which stops any app
-			</Label>
-		</div>
-	</FormDialog>
-</Panel>
+	</List>
+</Section>
+
+<FormDialog
+	bind:open={asking}
+	title="Update channel"
+	submit="Save"
+	action={async (form) => {
+		const channel = field(form, "channel").trim()
+		await save({ channel, channel_name: field(form, "channel_name").trim() })
+		asking = false
+		if (channel) void check.start("/api/v1/updates/check")
+	}}
+>
+	<Field
+		label="Address"
+		name="channel"
+		value={updates.channel}
+		placeholder="http://files.example.lan/patai"
+		hint="Empty for none."
+		inputmode="url"
+		autocapitalize="none"
+		autocorrect="off"
+		spellcheck={false}
+	/>
+	<Field
+		label="Name"
+		name="channel_name"
+		value={updates.channel_name}
+		placeholder="stable"
+		hint="Given with the address."
+		autocapitalize="none"
+		autocorrect="off"
+		spellcheck={false}
+	/>
+</FormDialog>

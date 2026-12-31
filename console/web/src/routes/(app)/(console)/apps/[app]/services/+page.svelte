@@ -4,6 +4,7 @@
 	import SubHead from "#lib/components/apps/SubHead.svelte"
 	import List from "#lib/components/list/List.svelte"
 	import ListRow from "#lib/components/list/ListRow.svelte"
+	import Note from "#lib/components/list/Note.svelte"
 	import StateText from "#lib/components/list/StateText.svelte"
 	import { SERVICE_STATES, serviceTitle, sharedWith, STATUS, stacksOf } from "#lib/apps.ts"
 	import { bytes, capitalise, duration } from "#lib/format.ts"
@@ -52,5 +53,5 @@
 			{/each}
 		{/each}
 	</List>
-	<p class="px-1 text-sm text-muted-foreground">Each opens what it printed, on Logs.</p>
+	<Note>Each opens what it printed, on Logs.</Note>
 {/if}

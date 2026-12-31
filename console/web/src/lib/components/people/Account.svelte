@@ -1,16 +1,15 @@
-<!-- A person's own Account: name, password, their AI use, two-step sign-in, Connect phone, devices and activity. -->
+<!-- A person's own Account: who they are, how they sign in, their AI use, devices and activity. -->
 <script lang="ts">
-	import KeyRound from "@lucide/svelte/icons/key-round"
-	import LogOut from "@lucide/svelte/icons/log-out"
-	import QrCode from "@lucide/svelte/icons/qr-code"
-	import UserRound from "@lucide/svelte/icons/user-round"
 	import ErrorNote from "#lib/components/ErrorNote.svelte"
 	import Field from "#lib/components/Field.svelte"
 	import FormDialog from "#lib/components/FormDialog.svelte"
-	import Muted from "#lib/components/Muted.svelte"
-	import Panel from "#lib/components/Panel.svelte"
+	import Fact from "#lib/components/list/Fact.svelte"
+	import List from "#lib/components/list/List.svelte"
+	import ListRow from "#lib/components/list/ListRow.svelte"
+	import Section from "#lib/components/list/Section.svelte"
 	import TwoStepRow from "#lib/components/twostep/TwoStepRow.svelte"
 	import { Button } from "#lib/components/ui/button/index.ts"
+	import * as Dialog from "#lib/components/ui/dialog/index.ts"
 	import OwnUsage from "#lib/components/usage/OwnUsage.svelte"
 	import { roleLabel } from "#lib/labels.ts"
 	import { api, FormError, plainError } from "#lib/state/api.ts"
@@ -80,61 +79,46 @@
 	<ErrorNote error={me.error} />
 {:else if me.data}
 	{@const person = me.data.person}
-	<Panel title="You">
-		<dl class="grid gap-2 text-sm sm:grid-cols-[10rem_1fr]">
-			<dt class="text-muted-foreground">Name</dt>
-			<dd>{person.name}</dd>
-			<dt class="text-muted-foreground">Username</dt>
-			<dd class="font-mono">{person.username}</dd>
-			<dt class="text-muted-foreground">Role</dt>
-			<dd>{roleLabel(person.role)}</dd>
-		</dl>
-		<div class="flex flex-wrap gap-2">
-			<Button size="sm" variant="outline" onclick={() => (renaming = true)}>
-				<UserRound aria-hidden="true" />
-				Change name
-			</Button>
-			<Button size="sm" variant="outline" onclick={() => (changing = true)}>
-				<KeyRound aria-hidden="true" />
-				Change password
-			</Button>
-		</div>
-	</Panel>
+	<Section title="You">
+		<List>
+			<ListRow name="Name" value={person.name} onclick={() => (renaming = true)} />
+			<Fact label="Username" value={person.username} />
+			<Fact label="Role" value={roleLabel(person.role)} />
+		</List>
+	</Section>
+
+	<Section title="Sign-in">
+		<ErrorNote error={codeError} />
+		<List>
+			<ListRow name="Password" onclick={() => (changing = true)} />
+			<TwoStepRow />
+			<ListRow name="Connect phone" sub="A code its patai app scans" onclick={() => void showCode()} />
+		</List>
+	</Section>
 
 	<OwnUsage />
 
-	<TwoStepRow />
-
-	<Panel title="Connect phone">
+	<Section title="Devices" note="Owners can see your devices, sign-ins and the addresses they came from.">
 		{#snippet action()}
-			<Button size="sm" variant="outline" onclick={showCode}>
-				<QrCode aria-hidden="true" />
-				Show code
-			</Button>
+			<Button size="sm" variant="outline" onclick={() => (everywhere = true)}>Sign out everywhere</Button>
 		{/snippet}
-		<ErrorNote error={codeError} />
-		{#if code}
-			<CodeQR {code} label="Connect phone code" />
-		{:else}
-			<Muted>Anyone who scans the code signs in as you.</Muted>
-		{/if}
-	</Panel>
-
-	<Panel title="Devices">
-		{#snippet action()}
-			<Button size="sm" variant="outline" onclick={() => (everywhere = true)}>
-				<LogOut aria-hidden="true" />
-				Sign out everywhere
-			</Button>
-		{/snippet}
-		<Muted>Owners can see your devices, sign-ins and the addresses they came from.</Muted>
 		<ErrorNote error={signOutError ?? list.error} />
 		{#if list.data}
 			<DeviceTable id="my-devices" devices={list.data.devices} current={list.data.this} onsignout={signOut} />
 		{/if}
-	</Panel>
+	</Section>
 
 	<Activity />
+
+	<Dialog.Root bind:open={() => code !== null, (open) => !open && (code = null)}>
+		<Dialog.Content>
+			<Dialog.Header>
+				<Dialog.Title>Connect phone</Dialog.Title>
+				<Dialog.Description>Anyone who scans the code signs in as you.</Dialog.Description>
+			</Dialog.Header>
+			{#if code}<CodeQR {code} label="Connect phone code" />{/if}
+		</Dialog.Content>
+	</Dialog.Root>
 
 	<FormDialog bind:open={renaming} title="Change name" submit="Save" action={rename}>
 		<Field label="Name" name="name" value={person.name} maxlength={100} required />
