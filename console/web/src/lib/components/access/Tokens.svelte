@@ -8,8 +8,7 @@
 	import ErrorNote from "#lib/components/ErrorNote.svelte"
 	import Field from "#lib/components/Field.svelte"
 	import FormDialog from "#lib/components/FormDialog.svelte"
-	import Muted from "#lib/components/Muted.svelte"
-	import Panel from "#lib/components/Panel.svelte"
+	import Section from "#lib/components/list/Section.svelte"
 	import DataTable from "#lib/components/table/DataTable.svelte"
 	import RowActions from "#lib/components/table/RowActions.svelte"
 	import type { Column } from "#lib/components/table/table.ts"
@@ -37,7 +36,7 @@
 	const columns: Column<Token>[] = [
 		{ id: "name", header: "Name", value: (token) => token.name, cell: nameCell, class: "font-medium" },
 		{ id: "scope", header: "Can", value: (token) => roleLabel(token.scope), facet: {} },
-		{ id: "expires", header: "Expires", value: (token) => token.expires_at ?? "", cell: expiresCell, searchable: false },
+		{ id: "expires", header: "Expires", value: (token) => token.expires_at ?? "Never", sortBy: (token) => token.expires_at, cell: expiresCell, searchable: false, lead: "Expires:" },
 		{ id: "created_by", header: "Added by", value: (token) => token.created_by, facet: {}, hidden: true },
 		{
 			id: "created_at",
@@ -59,7 +58,7 @@
 {/snippet}
 
 {#snippet expiresCell(token: Token)}
-	{token.expires_at ? `${expired(token) ? "Expired" : ""} ${when(token.expires_at)}`.trim() : "Never"}
+	{token.expires_at ? when(token.expires_at) : "Never"}
 {/snippet}
 
 {#snippet addedCell(token: Token)}
@@ -75,17 +74,13 @@
 	</RowActions>
 {/snippet}
 
-<Panel title="API tokens">
+<Section title="API tokens" note="For programs that manage the node. Keys for the apps' APIs are on each app's page.">
 	{#snippet action()}
 		<Button size="sm" variant="outline" onclick={() => (creating = true)}>
 			<Plus aria-hidden="true" />
 			Add
 		</Button>
 	{/snippet}
-	<Muted>
-		For programs that manage the node. A token can't manage people or other tokens. Keys for the apps' APIs are on the API
-		platform's page.
-	</Muted>
 	<ErrorNote error={tokens.error} />
 	{#if managing}
 		<DataTable
@@ -94,7 +89,7 @@
 			data={managing}
 			{columns}
 			rowId={(token) => String(token.id)}
-			empty="No tokens yet."
+			empty="No tokens yet"
 			sort={{ id: "name", desc: false }}
 		/>
 	{/if}
@@ -177,4 +172,4 @@
 			</Dialog.Content>
 		</Dialog.Root>
 	{/if}
-</Panel>
+</Section>

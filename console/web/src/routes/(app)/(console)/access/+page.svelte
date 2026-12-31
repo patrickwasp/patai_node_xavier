@@ -3,12 +3,9 @@
 <script lang="ts">
 	import SshKeys from "#lib/components/access/SshKeys.svelte"
 	import Tokens from "#lib/components/access/Tokens.svelte"
-	import PageTitle from "#lib/components/PageTitle.svelte"
-	import { title } from "#lib/state/node.svelte.ts"
+	import PageHead from "#lib/components/PageHead.svelte"
 </script>
 
-<svelte:head><title>{title("Access")}</title></svelte:head>
-
-<PageTitle>Access</PageTitle>
+<PageHead title="Access" />
 <Tokens />
 <SshKeys />

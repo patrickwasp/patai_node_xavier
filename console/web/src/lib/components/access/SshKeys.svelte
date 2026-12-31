@@ -6,8 +6,7 @@
 	import ErrorNote from "#lib/components/ErrorNote.svelte"
 	import Field from "#lib/components/Field.svelte"
 	import FormDialog from "#lib/components/FormDialog.svelte"
-	import Muted from "#lib/components/Muted.svelte"
-	import Panel from "#lib/components/Panel.svelte"
+	import Section from "#lib/components/list/Section.svelte"
 	import DataTable from "#lib/components/table/DataTable.svelte"
 	import RowActions from "#lib/components/table/RowActions.svelte"
 	import type { Column } from "#lib/components/table/table.ts"
@@ -39,17 +38,13 @@
 	</RowActions>
 {/snippet}
 
-<Panel title="SSH keys">
+<Section title="SSH keys" note="Each signs in as admin, with full control of the node.">
 	{#snippet action()}
 		<Button size="sm" variant="outline" onclick={() => (adding = true)}>
 			<Plus aria-hidden="true" />
 			Add
 		</Button>
 	{/snippet}
-	<Muted>
-		Each key can sign in as <code class="font-mono">admin</code>, which has full control of the node. Without a key, a
-		forgotten password and no recovery codes can mean reflashing it.
-	</Muted>
 	<ErrorNote error={keys.error} />
 	{#if keys.data}
 		<DataTable
@@ -58,7 +53,7 @@
 			data={keys.data}
 			{columns}
 			rowId={(key) => key.id}
-			empty="No keys yet."
+			empty="No keys yet"
 			sort={{ id: "name", desc: false }}
 		/>
 	{/if}
@@ -104,4 +99,4 @@
 			}}
 		/>
 	{/if}
-</Panel>
+</Section>

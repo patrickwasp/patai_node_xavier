@@ -1,9 +1,8 @@
-<!-- The People page: an owner's. Who requires two-step sign-in, then everyone, each with what an owner can do to them. -->
+<!-- Everyone on the node, each with what an owner can do to them, then who has to use two-step sign-in. -->
 <script lang="ts">
 	import Boxes from "@lucide/svelte/icons/boxes"
 	import KeyRound from "@lucide/svelte/icons/key-round"
 	import MonitorSmartphone from "@lucide/svelte/icons/monitor-smartphone"
-	import Plus from "@lucide/svelte/icons/plus"
 	import QrCode from "@lucide/svelte/icons/qr-code"
 	import ShieldCheck from "@lucide/svelte/icons/shield-check"
 	import ShieldOff from "@lucide/svelte/icons/shield-off"
@@ -14,7 +13,6 @@
 	import ErrorNote from "#lib/components/ErrorNote.svelte"
 	import Field from "#lib/components/Field.svelte"
 	import FormDialog from "#lib/components/FormDialog.svelte"
-	import Panel from "#lib/components/Panel.svelte"
 	import DataTable from "#lib/components/table/DataTable.svelte"
 	import RowActions from "#lib/components/table/RowActions.svelte"
 	import type { Column } from "#lib/components/table/table.ts"
@@ -51,9 +49,13 @@
 	const twoStep = $derived(list.data?.two_step ?? {})
 	const titleOf = (name: string) => apps.find((app) => app.name === name)?.title ?? name
 
-	let adding = $state(false)
+	/** Adding someone: the page's head asks for it. */
+	let { adding = $bindable(false) }: { adding?: boolean } = $props()
 	// Owners have every app, so the form asks which only for a member.
 	let addingOwner = $state(false)
+	$effect(() => {
+		if (adding) addingOwner = false
+	})
 	let setup = $state(false)
 	// The person a row's action is for, kept while its dialog fades.
 	let target = $state<Person | null>(null)
@@ -143,10 +145,10 @@
 	const lastHere = (p: Person) => (p.must_change_password ? "Not yet" : (when(p.last_seen) ?? "Not yet"))
 	const columns: Column<Person>[] = [
 		{ id: "name", header: "Name", value: (p) => p.name, cell: nameCell, class: "font-medium" },
-		{ id: "username", header: "Username", value: (p) => p.username, class: "font-mono text-xs" },
+		{ id: "username", header: "Username", value: (p) => p.username, class: "font-mono text-xs", folded: false },
 		{ id: "role", header: "Role", value: (p) => roleLabel(p.role), facet: {} },
-		{ id: "apps", header: "Apps", value: (p) => (p.role === "owner" ? "All" : p.apps.map(titleOf).join(", ") || "None") },
-		{ id: "two_step", header: "Two-step", value: (p) => twoStepWords(twoStep[p.id]), facet: {} },
+		{ id: "apps", header: "Apps", value: (p) => (p.role === "owner" ? "All" : p.apps.map(titleOf).join(", ") || "None"), lead: "Apps:" },
+		{ id: "two_step", header: "Two-step", value: (p) => twoStepWords(twoStep[p.id]), facet: {}, lead: "Two-step:" },
 		// Shown in words, sorted by when, Not yet last.
 		{
 			id: "last_seen",
@@ -154,6 +156,7 @@
 			value: lastHere,
 			sortBy: (p) => (p.must_change_password ? null : p.last_seen),
 			searchable: false,
+			lead: "Last here:",
 		},
 		{ id: "actions", header: "Actions", cell: actionsCell, actions: true },
 	]
@@ -213,169 +216,152 @@
 	</fieldset>
 {/snippet}
 
+<ErrorNote error={list.error} />
 {#if list.data}
+	<DataTable
+		id="people"
+		label="People"
+		data={list.data.people}
+		{columns}
+		rowId={(p) => p.id}
+		empty="Nobody yet"
+		sort={{ id: "name", desc: false }}
+	/>
 	<RequireTwoStep
 		required={list.data.required}
 		mine={twoStep[me]?.authenticator ?? false}
 		onchanged={() => list.refresh()}
 	/>
 {/if}
-<Panel title="People">
-	{#snippet action()}
-		<Button
-			size="sm"
-			variant="outline"
-			onclick={() => {
-				addingOwner = false
-				adding = true
-			}}
-		>
-			<Plus aria-hidden="true" />
-			Add
-		</Button>
-	{/snippet}
-	<ErrorNote error={list.error} />
-	{#if list.data}
-		<DataTable
-			id="people"
-			label="People"
-			data={list.data.people}
-			{columns}
-			rowId={(p) => p.id}
-			empty="Nobody yet."
-			sort={{ id: "name", desc: false }}
-		/>
-	{/if}
 
-	<FormDialog bind:open={adding} title="Add a person" submit="Add" action={add}>
-		<Field label="Name" name="name" maxlength={100} required />
+<FormDialog bind:open={adding} title="Add a person" submit="Add" action={add}>
+	<Field label="Name" name="name" maxlength={100} required />
+	<Field
+		label="Username"
+		name="username"
+		hint="Lower case letters, numbers and . _ -"
+		autocomplete="off"
+		autocapitalize="none"
+		spellcheck={false}
+		pattern={"[a-z0-9][a-z0-9._\\-]{0,63}"}
+		maxlength={64}
+		required
+	/>
+	<Choice name="role" label="Role" options={ROLES} value="member" onchange={(value) => (addingOwner = value === "owner")} />
+	{#if !addingOwner}{@render appBoxes(apps.filter((app) => app.name === "chat").map((app) => app.name))}{/if}
+	<Choice
+		name="how"
+		label="Sign-in"
+		value={setup ? "code" : "password"}
+		onchange={(value) => (setup = value === "code")}
+		options={[
+			{ value: "password", label: "Password", hint: "Made for them, shown once." },
+			{ value: "code", label: "Set-up code", hint: "Their phone scans it, then they choose a password." },
+		]}
+	/>
+	<CurrentPassword />
+</FormDialog>
+
+{#if target}
+	{@const person = target}
+	<FormDialog
+		bind:open={() => dialog === "apps", (on) => close("apps", on)}
+		title="{person.name}'s apps"
+		description="Taken away, an app keeps their data, out of their reach."
+		submit="Save"
+		action={saveApps}
+	>
+		{@render appBoxes(person.apps)}
+	</FormDialog>
+
+	<FormDialog
+		bind:open={() => dialog === "role", (on) => close("role", on)}
+		title={person.role === "owner" ? `Make ${person.name} a member?` : `Make ${person.name} an owner?`}
+		description={person.role === "owner" ? "They stop running the node." : "They run the node, manage people and have every app."}
+		submit={person.role === "owner" ? "Make member" : "Make owner"}
+		action={changeRole}
+	>
+		<CurrentPassword />
+	</FormDialog>
+
+	<FormDialog
+		bind:open={() => dialog === "password", (on) => close("password", on)}
+		title="Reset {person.name}'s password"
+		description="Signs them out everywhere. They choose a new password."
+		submit="Reset"
+		action={reset}
+	>
+		<CurrentPassword />
+	</FormDialog>
+
+	<FormDialog
+		bind:open={() => dialog === "setup", (on) => close("setup", on)}
+		title="Set-up code for {person.name}"
+		description="Signs them out everywhere. They choose a new password."
+		submit="Show code"
+		action={reset}
+	>
+		<CurrentPassword />
+	</FormDialog>
+
+	<FormDialog
+		bind:open={() => dialog === "remove", (on) => close("remove", on)}
+		title="Remove {person.name}?"
+		description="Everything of theirs in every app is deleted."
+		submit="Remove"
+		destructive
+		action={remove}
+	>
 		<Field
-			label="Username"
+			label="Type {person.username}"
 			name="username"
-			hint="Lower case letters, numbers and . _ -"
 			autocomplete="off"
 			autocapitalize="none"
 			spellcheck={false}
-			pattern={"[a-z0-9][a-z0-9._\\-]{0,63}"}
-			maxlength={64}
 			required
-		/>
-		<Choice name="role" label="Role" options={ROLES} value="member" onchange={(value) => (addingOwner = value === "owner")} />
-		{#if !addingOwner}{@render appBoxes(apps.filter((app) => app.name === "chat").map((app) => app.name))}{/if}
-		<Choice
-			name="how"
-			label="Sign-in"
-			value={setup ? "code" : "password"}
-			onchange={(value) => (setup = value === "code")}
-			options={[
-				{ value: "password", label: "Password", hint: "Made for them, shown once." },
-				{ value: "code", label: "Set-up code", hint: "Their phone scans it, then they choose a password." },
-			]}
 		/>
 		<CurrentPassword />
 	</FormDialog>
 
-	{#if target}
-		{@const person = target}
-		<FormDialog
-			bind:open={() => dialog === "apps", (on) => close("apps", on)}
-			title="{person.name}'s apps"
-			description="Taken away, an app keeps their data, out of their reach."
-			submit="Save"
-			action={saveApps}
-		>
-			{@render appBoxes(person.apps)}
-		</FormDialog>
+	<PersonDevices {person} bind:open={() => dialog === "devices", (on) => close("devices", on)} />
 
-		<FormDialog
-			bind:open={() => dialog === "role", (on) => close("role", on)}
-			title={person.role === "owner" ? `Make ${person.name} a member?` : `Make ${person.name} an owner?`}
-			description={person.role === "owner" ? "They stop running the node." : "They run the node, manage people and have every app."}
-			submit={person.role === "owner" ? "Make member" : "Make owner"}
-			action={changeRole}
-		>
-			<CurrentPassword />
-		</FormDialog>
-
-		<FormDialog
-			bind:open={() => dialog === "password", (on) => close("password", on)}
-			title="Reset {person.name}'s password"
-			description="Signs them out everywhere. They choose a new password."
-			submit="Reset"
-			action={reset}
-		>
-			<CurrentPassword />
-		</FormDialog>
-
-		<FormDialog
-			bind:open={() => dialog === "setup", (on) => close("setup", on)}
-			title="Set-up code for {person.name}"
-			description="Signs them out everywhere. They choose a new password."
-			submit="Show code"
-			action={reset}
-		>
-			<CurrentPassword />
-		</FormDialog>
-
-		<FormDialog
-			bind:open={() => dialog === "remove", (on) => close("remove", on)}
-			title="Remove {person.name}?"
-			description="Everything of theirs in every app is deleted."
-			submit="Remove"
-			destructive
-			action={remove}
-		>
-			<Field
-				label="Type {person.username}"
-				name="username"
-				autocomplete="off"
-				autocapitalize="none"
-				spellcheck={false}
-				required
-			/>
-			<CurrentPassword />
-		</FormDialog>
-
-		<PersonDevices {person} bind:open={() => dialog === "devices", (on) => close("devices", on)} />
-
-		<FormDialog
-			bind:open={() => dialog === "two-step", (on) => close("two-step", on)}
-			title="Reset {person.name}'s two-step sign-in?"
-			description="Turns off their authenticator, removes their passkeys and recovery codes, and signs them out everywhere."
-			submit="Reset"
-			destructive
-			action={resetTwoStep}
-		>
-			<CurrentPassword />
-		</FormDialog>
-	{/if}
-
-	<Dialog.Root
-		bind:open={showing}
-		onOpenChangeComplete={(on) => {
-			// Once it has gone, the password or code goes too.
-			if (!on) shown = null
-		}}
+	<FormDialog
+		bind:open={() => dialog === "two-step", (on) => close("two-step", on)}
+		title="Reset {person.name}'s two-step sign-in?"
+		description="Turns off their authenticator, removes their passkeys and recovery codes, and signs them out everywhere."
+		submit="Reset"
+		destructive
+		action={resetTwoStep}
 	>
-		<Dialog.Content>
-			{#if shown}
-				<Dialog.Header>
-					<Dialog.Title>{shown.title}</Dialog.Title>
-					<Dialog.Description>
-						{shown.code ? "Their phone scans it with patai." : "Shown once. They change it when they sign in."}
-					</Dialog.Description>
-				</Dialog.Header>
-				{#if shown.password}
-					<div class="flex items-center justify-between gap-3 rounded-lg border p-3">
-						<code class="font-mono text-lg">{shown.password}</code>
-						<CopyButton text={shown.password} />
-					</div>
-				{/if}
-				{#if shown.code}<CodeQR code={shown.code} label="Set-up code" />{/if}
-				<Dialog.Footer>
-					<Button onclick={() => (showing = false)}>Done</Button>
-				</Dialog.Footer>
+		<CurrentPassword />
+	</FormDialog>
+{/if}
+
+<Dialog.Root
+	bind:open={showing}
+	onOpenChangeComplete={(on) => {
+		// Once it has gone, the password or code goes too.
+		if (!on) shown = null
+	}}
+>
+	<Dialog.Content>
+		{#if shown}
+			<Dialog.Header>
+				<Dialog.Title>{shown.title}</Dialog.Title>
+				<Dialog.Description>
+					{shown.code ? "Their phone scans it with patai." : "Shown once. They change it when they sign in."}
+				</Dialog.Description>
+			</Dialog.Header>
+			{#if shown.password}
+				<div class="flex items-center justify-between gap-3 rounded-lg border p-3">
+					<code class="font-mono text-lg">{shown.password}</code>
+					<CopyButton text={shown.password} />
+				</div>
 			{/if}
-		</Dialog.Content>
-	</Dialog.Root>
-</Panel>
+			{#if shown.code}<CodeQR code={shown.code} label="Set-up code" />{/if}
+			<Dialog.Footer>
+				<Button onclick={() => (showing = false)}>Done</Button>
+			</Dialog.Footer>
+		{/if}
+	</Dialog.Content>
+</Dialog.Root>

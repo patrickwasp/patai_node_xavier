@@ -22,9 +22,10 @@ to static files and embedded in the binary (The pages, below). There's no Node o
 outside it, so it works offline. All of it ships in the image, so nothing installs at runtime. Its words are short and
 clinical: labels, states and a line where one is needed, and how things work stays in these docs. Lists of records
 (people, tokens, keys, jobs, installs, usage, requests, the audit log) are data tables: a filter, a menu of values for
-columns like role or state, sorting, pages, and a choice of columns that each browser keeps for itself. The Status page
-has a banner only when something needs attention. Each card on it links to where its facts are managed, and its Load
-card reads CPU, GPU and memory every 3 s through `patai-rootd`'s `resources`, which needs root for nvmap's counts.
+columns like role or state, sorting, pages, and a choice of columns that each browser keeps for itself; with only a few
+rows they have none of that, and on a phone each row folds to its name and one line of the rest. The Status page lists
+what needs the owner, each opening the page that has the fix, then a few figures. Its Machine page reads CPU, GPU and
+memory every 3 s through `patai-rootd`'s `resources`, which needs root for nvmap's counts.
 Memory in use there leaves out nvmap's pool, as `apps.md` measures it.
 
 These services get CPU weight, OOM protection and memory the kernel doesn't take back (Memory, below), because
@@ -39,7 +40,7 @@ reach the unit, SSH and mDNS. Measured on patai-dev:
 | Unit | What it holds | Measured | Given |
 | --- | --- | --- | --- |
 | `patai-api` | The console, its pages, the gateway | 30 MiB at rest, 34 serving the UI, Status page and Chat's answers at once, 150 to 205 while people log in | `MemoryMin=192M` |
-| `patai-rootd` | Root's verbs, and the tools it runs for the console's pages: `docker`, Python for `patai-workload`, `rauc` | 18 at rest, 50 to 127 while the Status page and Load card ask | `MemoryMin=192M` |
+| `patai-rootd` | Root's verbs, and the tools it runs for the console's pages: `docker`, Python for `patai-workload`, `rauc` | 18 at rest, 50 to 127 while the Status and Machine pages ask | `MemoryMin=192M` |
 | `docker.service` | dockerd, and `docker-proxy`, which carries every request from the gateway to a service's loopback port, and every container's output | 115 to 165 | `MemoryLow=256M` |
 | `containerd.service` | containerd, and each container's shim, which relays its output to dockerd | 90 to 125 | `MemoryLow=192M` |
 | `ssh.service` | sshd's listener, and each connection until it has logged in | 5 at rest, 16 with 12 connections opening at once | `MemoryMin=32M` |
@@ -147,6 +148,11 @@ were, which hid each page until its slowest request was in and ran a script per 
   components on bits-ui, owned in the tree with patai's sizes. Geist and Geist Mono come by script: Latin on every
   page, other scripts only when a page's text has them. `docker/console.Dockerfile` builds them with Node, checks and
   tests them, and embeds `build/` in `patai-api` (`internal/web`). Each file has a Brotli and a gzip copy beside it.
+- **How they're laid out.** The console's pages are one tree (`lib/console.ts`), which the side list, a phone's menu,
+  Back and Find all read, so a page is listed once. The side list scrolls by itself, apart from the page. System is a
+  list of rows, each a page of its own (About, Network, Remote access, Your own name, Clock, Power mode, Data disk,
+  Factory reset). What needs an owner comes from one list too (`lib/needs.ts`): Status, the side list's counts and the
+  account menu's show the same ones.
 - **Serving** (`internal/api/ui.go`). The build's own files are under `/_patai/app/`, sent Brotli or gzip as the browser
   takes them, the hashed ones cached for good. Every other address is `index.html` with that page's first data in it:
   who the node is, and the answers to the GETs the page shows first, made by the API's own handlers in the same process
@@ -365,7 +371,7 @@ A network change from the console has to be kept within 5 minutes, or it goes ba
 
 ## Network settings
 
-The System page shows each port by its label on the board, GbE 1 (J1A) and GbE 2 (J1B), with its cable, addresses,
+System's Network page shows each port by its label on the board, GbE 1 (J1A) and GbE 2 (J1B), with its cable, addresses,
 gateway and DNS, from `/api/v1/network`. An owner can set one port at a time to DHCP or to a static IPv4 address with
 an optional gateway, and either way give up to three DNS servers. That's all v1 has: no VLANs, bonds, routes, MTU or
 proxy, IPv6 stays automatic, and a port can't be turned off. It takes a fresh password, and never a token or the cloud.
@@ -416,7 +422,7 @@ Patrick on 2026-11-21, are in patai_docs `notes/remote-access.md` and ops `decis
 | Your own domain | The owner's domain and DNS provider | Built 2026-11-21 |
 | Through patai.ca | Wasupu introduces the two ends, which then connect directly; its relay, which can't decrypt, is the fallback | Agreed 2026-11-21, not built: after the App Store release |
 
-The System page's card is **Remote access**. It lists each way with its state, and each can be on alone or with the
+System's page for these is **Remote access**. It lists each way with its state, and each can be on alone or with the
 others. Each change takes a fresh password, never a token or the cloud, and is audited, an auth key never.
 
 ### The node key
@@ -440,15 +446,15 @@ own tailnet, and the owner reaches the node at `https://<unit>.<tailnet>.ts.net`
 from their own devices anywhere. Wasupu has no tailnet and is on none of the owners'; ops `decisions/0003` still rules
 out a Wasupu VPN to units.
 
-- **One wizard on the card.** Turn on, then Log in, which shows the login link and a QR code of it for a phone, or an
+- **One wizard on the page.** Turn on, then Log in, which shows the login link and a QR code of it for a phone, or an
   auth key from the owner's tailnet, used once and never kept. A control server of their own, such as Headscale's, is
   under More. Then only what's missing:
   - **Approval.** A device waiting for the tailnet's approval says so, with a link to its machines page.
   - **HTTPS.** With MagicDNS or HTTPS off for the tailnet: "Turn on MagicDNS and HTTPS for your tailnet.", a link to
     its DNS settings, and that the name will be public in certificate logs. Tailscale turns HTTPS on only in its admin
-    console, so the card reads `CurrentTailnet.MagicDNSEnabled` and `CertDomains` every 5 s and goes on by itself.
+    console, so the page reads `CurrentTailnet.MagicDNSEnabled` and `CertDomains` every 5 s and goes on by itself.
   - **Expiry.** A key that expires shows its date, with a link to turn expiry off for the unit.
-- **Running,** the card shows the tailnet, the unit's tailnet name with links to Chat and the console, its addresses,
+- **Running,** the page shows the tailnet, the unit's tailnet name with links to Chat and the console, its addresses,
   when its key runs out (warned of 30 days ahead), Tailscale's health messages, and Settings, Log out and Turn off.
   "Each phone needs Tailscale, signed in to <tailnet>."
 - **The certificate.** One from Let's Encrypt through Tailscale, at the unit's tailnet name, whose key stays on the unit,
@@ -480,8 +486,8 @@ out a Wasupu VPN to units.
 
 ### Your own domain
 
-Agreed 2026-11-21, built the same day (`internal/acme`, `internal/api/domain.go`, `web/src/lib/components/system/DomainSection.svelte`). Under More,
-on the Remote access card, for an owner with a domain at a DNS provider that has an API.
+Agreed 2026-11-21, built the same day (`internal/acme`, `internal/api/domain.go`, `web/src/routes/(app)/(console)/system/domain/`). System's
+Your own name page, for an owner with a domain at a DNS provider that has an API.
 
 - **Setting it up.** The owner gives one name, such as `patai.example.com`, the provider, its credentials, and accepts
   Let's Encrypt's Subscriber Agreement. The unit checks the credentials by writing and removing a TXT record at
@@ -489,12 +495,12 @@ on the Remote access card, for an owner with a domain at a DNS provider that has
   by DNS-01, with the node key, and puts it in the selector beside an owner's uploaded one, so the console and Chat
   answer to the name. A name that's an address, a single label, a wildcard, under `.local` or another name no public CA
   certifies, under `ts.net` or under `node.patai.ca` is refused.
-- **Pointing the name** stays the owner's, in their DNS: the card shows the unit's LAN and tailnet addresses, what the
+- **Pointing the name** stays the owner's, in their DNS: the page shows the unit's LAN and tailnet addresses, what the
   name resolves to now, and a warning while it isn't one of them. lego writes only TXT records, so keeping an A record
   up to date for the owner, which the design proposed, would need each provider's own API; not built.
 - **Renewal** is the unit's, by ARI (RFC 9773), naming the certificate it replaces, or at two thirds of its life where
   the CA has no ARI. A failure is tried again after 5 minutes, doubling to 6 hours; the certificate in use stays in use.
-  The card says why, and the Status page has a banner after 7 days of failures or with a week left. Nothing is asked
+  The page says why, and the Status page lists it after 7 days of failures or with a week left. Nothing is asked
   for while the clock isn't trusted (Clock).
 - **Kept** in `/persist/console`, each written durably: `domain.json` (the name and provider), `domain-credentials.json`
   (0600), `domain-cert.pem` and, for acme-dns, `domain-acmedns.json`; the node key and the account's key beside them.
@@ -502,7 +508,7 @@ on the Remote access card, for an owner with a domain at a DNS provider that has
   empty on Change keep what's kept for the same provider.
 - **The credentials** are the owner's, set on the unit, so they stay here (ops `decisions/0009`). They're in backups,
   which are encrypted to the owner's key, and a factory reset removes them. The eMMC isn't encrypted, so a stolen unit
-  gives them up: the card names the narrowest credential each provider has.
+  gives them up: the page names the narrowest credential each provider has.
 - **Removing it** takes a fresh password, forgets the name and the credentials, stops answering to the name and revokes
   the certificate.
 - **Providers,** through lego v5.6.0 (patai_docs `notes/remote-access.md`, decision 3): Cloudflare, Amazon Route 53,
