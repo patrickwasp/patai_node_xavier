@@ -13,8 +13,9 @@ import (
 // app stops what it does for that session alone, such as a browser's notifications; and what changed of someone's
 // account that they should hear of (accountChanged), for an app that can tell them away from the node. Apps with people
 // follow these on the gateway for apps, and check those they know at start, so one that was off hears of a removal then.
+// `node` is no one's: a problem of the node's own (node_events.go).
 type personEvent struct {
-	Type     string `json:"type"` // added, changed, got_app, lost_app, removed, signed_out or account
+	Type     string `json:"type"` // added, changed, got_app, lost_app, removed, signed_out, account or node
 	ID       string `json:"id"`
 	Sid      string `json:"sid,omitempty"`
 	Username string `json:"username,omitempty"`
@@ -26,6 +27,10 @@ type personEvent struct {
 	Change  string `json:"change,omitempty"`
 	Device  string `json:"device,omitempty"`
 	ByOwner bool   `json:"by_owner,omitempty"`
+	// A node event's: update, backup or disk, with the release that wasn't installed or how full the disk is.
+	Problem string `json:"problem,omitempty"`
+	Version string `json:"version,omitempty"`
+	Percent int    `json:"percent,omitempty"`
 }
 
 // What an account event says changed.
@@ -56,10 +61,11 @@ func (f *peopleFeed) subscribe(app string) (chan personEvent, func()) {
 	}
 }
 
-// send gives an event to the apps it's for: an empty app is every app's.
-func (f *peopleFeed) send(e personEvent, apps ...string) {
+// send gives an event to the apps it's for, every app's with none named, and says how many streams took it.
+func (f *peopleFeed) send(e personEvent, apps ...string) int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	took := 0
 	for ch, app := range f.subs {
 		if len(apps) > 0 && !slices.Contains(apps, app) {
 			continue
@@ -68,12 +74,14 @@ func (f *peopleFeed) send(e personEvent, apps ...string) {
 		e.App = app
 		select {
 		case ch <- e:
+			took++
 		default:
 			// A stream that can't keep up is closed, and its app checks everyone when it comes back.
 			close(ch)
 			delete(f.subs, ch)
 		}
 	}
+	return took
 }
 
 func eventOf(kind string, p store.Person) personEvent {
