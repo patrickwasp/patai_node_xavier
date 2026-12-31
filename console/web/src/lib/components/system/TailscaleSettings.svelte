@@ -31,7 +31,7 @@
 		<span class="grid gap-0.5">
 			<span>Don't use a certificate</span>
 			<span class="text-muted-foreground">
-				Keeps {status.name ?? "the node's tailnet name"} out of public certificate logs. Browsers warn at the tailnet address.
+				Keeps {status.name ?? "the node's Tailscale name"} out of public certificate logs. Browsers warn at that address.
 			</span>
 		</span>
 	</label>
@@ -40,7 +40,7 @@
 		<span class="grid gap-0.5">
 			<span>Send logs to Tailscale</span>
 			<span class="text-muted-foreground">
-				For Tailscale's support, and tailnets that require network logs. Restarts Tailscale.
+				For Tailscale's support. Restarts Tailscale.
 			</span>
 		</span>
 	</label>

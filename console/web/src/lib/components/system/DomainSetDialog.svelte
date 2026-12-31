@@ -5,13 +5,13 @@
 	import Muted from "#lib/components/Muted.svelte"
 	import { Checkbox } from "#lib/components/ui/checkbox/index.ts"
 	import { Label } from "#lib/components/ui/label/index.ts"
+	import Select from "#lib/components/ui/Select.svelte"
+	import { Textarea } from "#lib/components/ui/textarea/index.ts"
 	import { api } from "#lib/state/api.ts"
 	import { field } from "#lib/state/work.svelte.ts"
 	import type { DomainStatus } from "#lib/types.ts"
 
 	const SUBSCRIBER_AGREEMENT = "https://letsencrypt.org/repository/"
-	const SELECT =
-		"h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
 
 	let {
 		status,
@@ -32,8 +32,8 @@
 
 <FormDialog
 	bind:open={() => true, (open) => !open && onclose()}
-	title="Your own domain"
-	description="The node gets a certificate for this name from Let's Encrypt, and renews it itself."
+	title="Get a certificate"
+	description="From Let's Encrypt, for a name you own. The node renews it."
 	submit="Save"
 	action={async (form) => {
 		const credentials: Record<string, string> = {}
@@ -50,23 +50,23 @@
 	<Field label="Name" name="name" value={status.name ?? ""} placeholder="patai.example.com" autocomplete="off" />
 	<div class="grid gap-1.5">
 		<Label for="{id}-provider">DNS provider</Label>
-		<select id="{id}-provider" bind:value={providerId} class={SELECT}>
+		<Select id="{id}-provider" bind:value={providerId}>
 			{#each status.providers as p (p.id)}<option value={p.id}>{p.title}</option>{/each}
-		</select>
+		</Select>
 	</div>
 	{#each provider?.fields ?? [] as f (f.name)}
 		{@const hint = hintOf(f)}
 		{#if f.multiline}
 			<div class="grid gap-1.5">
 				<Label for="{id}-{f.name}">{f.label}</Label>
-				<textarea
+				<Textarea
 					id="{id}-{f.name}"
 					name="cred_{f.name}"
 					rows={4}
 					autocomplete="off"
 					spellcheck={false}
-					class="min-h-20 w-full rounded-lg border border-input bg-transparent px-2 py-1 font-mono text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
-				></textarea>
+					class="min-h-20 font-mono"
+				/>
 				{#if hint}<p class="text-xs text-muted-foreground">{hint}</p>{/if}
 			</div>
 		{:else}

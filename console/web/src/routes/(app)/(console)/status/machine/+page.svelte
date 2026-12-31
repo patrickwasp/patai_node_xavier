@@ -33,12 +33,13 @@
 	const cells = $derived.by((): [string, string, string?][] => {
 		const l = load.data
 		if (!l) return []
-		return [
+		const cells: [string, string, string?][] = [
 			["Processor", percent(l.cpu_percent)],
 			["Graphics", percent(l.gpu_percent)],
 			["Memory", bytes(l.memory_used), l.gpu_memory === null ? `of ${bytes(l.memory_total)}` : `${bytes(l.gpu_memory)} graphics`],
-			["Swap", bytes(l.swap_used), `of ${bytes(l.swap_total)}`],
 		]
+		if (l.swap_total > 0) cells.push(["Swap", bytes(l.swap_used), `of ${bytes(l.swap_total)}`])
+		return cells
 	})
 	const slotWords = (name: string, state: string | null) =>
 		report?.bootedSlot === name ? "In use" : state === "bad" ? "Can't start" : report?.primarySlot === name ? "Starts next" : "Ready"

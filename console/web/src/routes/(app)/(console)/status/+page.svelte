@@ -9,6 +9,7 @@
 	import List from "#lib/components/list/List.svelte"
 	import ListRow from "#lib/components/list/ListRow.svelte"
 	import NeedRow from "#lib/components/list/NeedRow.svelte"
+	import Note from "#lib/components/list/Note.svelte"
 	import Section from "#lib/components/list/Section.svelte"
 	import PageHead from "#lib/components/PageHead.svelte"
 	import { TODAY } from "#lib/apps.ts"
@@ -85,5 +86,5 @@
 	{:else}
 		<Empty title="No report yet" />
 	{/if}
-	<p class="px-1 text-xs text-muted-foreground">{reportedLine(report, status.age, shortTime)}</p>
+	<Note>{reportedLine(report, status.age, shortTime)}</Note>
 {/if}

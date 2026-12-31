@@ -1,26 +1,36 @@
-<!-- Over the whole page while the node shuts down: when to unplug it, and what happens if nobody does. -->
+<!-- Following a shutdown: over the whole page, when to unplug the node and what happens if nobody does, or why it couldn't
+     shut down. Gone with its page. -->
 <script lang="ts">
+	import { onDestroy } from "svelte"
+	import ErrorNote from "#lib/components/ErrorNote.svelte"
 	import Muted from "#lib/components/Muted.svelte"
 	import Spinner from "#lib/components/Spinner.svelte"
 	import { Button } from "#lib/components/ui/button/index.ts"
 	import { signInPage } from "#lib/state/api.ts"
 	import { clock as countdown } from "#lib/state/network.svelte.ts"
 	import { clockTime } from "#lib/system.ts"
-	import { type Stage, UNPLUG_BY_S, UNSURE_WAIT_S } from "./shutdown.svelte.ts"
+	import { type Shutdown, type Stage, UNPLUG_BY_S, UNSURE_WAIT_S } from "./shutdown.svelte.ts"
 
-	let { stage, since }: { stage: Stage; since: number | null } = $props()
+	let { shutdown }: { shutdown: Shutdown } = $props()
+	onDestroy(() => shutdown.dispose())
+	const since = $derived(shutdown.since)
 
 	// Ticks once a second while it's shown.
 	let now = $state(Date.now())
 	$effect(() => {
+		if (!shutdown.stage) return
 		const timer = setInterval(() => (now = Date.now()), 1_000)
 		return () => clearInterval(timer)
 	})
 
 	const gone = $derived(since === null ? 0 : Math.max(0, (now - since) / 1000))
 	// The page re-renders each second, which can be ahead of the stage the last look set.
-	const shown = $derived<Stage>((stage === "unplug" || stage === "unsure") && gone >= UNPLUG_BY_S ? "restarting" : stage)
+	const shown = $derived.by<Stage | null>(() => {
+		const { stage } = shutdown
+		return (stage === "unplug" || stage === "unsure") && gone >= UNPLUG_BY_S ? "restarting" : stage
+	})
 	const words = $derived.by(() => {
+		if (!shown) return null
 		const until = since === null ? 0 : since + UNPLUG_BY_S * 1000
 		const deadline = `Unplug it by ${clockTime(until)}, in ${countdown(UNPLUG_BY_S - gone)}. If it's still plugged in after that, it starts again by itself.`
 		const all: Record<Stage, { title: string; text: string }> = {
@@ -50,11 +60,15 @@
 	)
 </script>
 
-<div role="status" class="fixed inset-0 z-50 grid place-items-center bg-background p-6">
-	<div class="grid max-w-sm justify-items-center gap-3 text-center">
-		{#if waiting}<Spinner class="size-8" />{/if}
-		<p class="text-lg font-semibold">{words.title}</p>
-		<Muted>{words.text}</Muted>
-		{#if shown === "back"}<Button onclick={() => window.location.assign(signInPage())}>Sign in</Button>{/if}
+{#if words}
+	<div role="status" class="fixed inset-0 z-50 grid place-items-center bg-background p-6">
+		<div class="grid max-w-sm justify-items-center gap-3 text-center">
+			{#if waiting}<Spinner class="size-8" />{/if}
+			<p class="text-lg font-semibold">{words.title}</p>
+			<Muted>{words.text}</Muted>
+			{#if shown === "back"}<Button onclick={() => window.location.assign(signInPage())}>Sign in</Button>{/if}
+		</div>
 	</div>
-</div>
+{:else}
+	<ErrorNote error={shutdown.error} />
+{/if}

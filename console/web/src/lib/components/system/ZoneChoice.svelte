@@ -4,6 +4,7 @@
 	import { Button } from "#lib/components/ui/button/index.ts"
 	import * as Dialog from "#lib/components/ui/dialog/index.ts"
 	import { Input } from "#lib/components/ui/input/index.ts"
+	import { zoneLabel } from "#lib/format.ts"
 	import { api, plainError } from "#lib/state/api.ts"
 
 	let { zone, onsaved }: { zone: string; onsaved: (zone: string) => void } = $props()
@@ -37,7 +38,7 @@
 <div class="grid gap-4">
 	<Dialog.Header>
 		<Dialog.Title>Time zone</Dialog.Title>
-		<Dialog.Description>Usage days and keys' daily limits turn at midnight here.</Dialog.Description>
+		<Dialog.Description>Usage and daily limits start again at midnight.</Dialog.Description>
 	</Dialog.Header>
 	<Input type="search" bind:value={find} placeholder="Find a time zone" aria-label="Find a time zone" autocomplete="off" />
 	<div bind:this={list} role="radiogroup" aria-label="Time zones" class="max-h-56 overflow-auto rounded-lg border">
@@ -51,7 +52,7 @@
 					checked={z === chosen}
 					onchange={() => (chosen = z)}
 					class="accent-[var(--ink)]"
-				/>{z.replace(/_/g, " ")}</label
+				/>{zoneLabel(z)}</label
 			>
 		{/each}
 	</div>
