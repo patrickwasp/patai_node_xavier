@@ -4,6 +4,7 @@
 	import Check from "@lucide/svelte/icons/check"
 	import ErrorNote from "#lib/components/ErrorNote.svelte"
 	import FormDialog from "#lib/components/FormDialog.svelte"
+	import { rowOpens } from "#lib/components/list/box.ts"
 	import List from "#lib/components/list/List.svelte"
 	import PageHead from "#lib/components/PageHead.svelte"
 	import Spinner from "#lib/components/Spinner.svelte"
@@ -15,6 +16,7 @@
 	import { Submit } from "#lib/state/work.svelte.ts"
 	import { byPower, modeHint, modeName } from "#lib/system.ts"
 	import type { PowerModeInfo, PowerStatus } from "#lib/types.ts"
+	import { cn } from "#lib/utils.ts"
 
 	const MAXIMUM = "MAXN"
 
@@ -51,7 +53,7 @@
 					type="button"
 					role="radio"
 					aria-checked={on}
-					class="grid min-h-14 w-full grid-cols-[minmax(0,1fr)_1.25rem] items-center gap-3 border-t px-4 py-2 text-left outline-none first:border-t-0 hover:bg-muted focus-visible:bg-muted"
+					class={cn(rowOpens, "grid min-h-14 w-full grid-cols-[minmax(0,1fr)_1.25rem] items-center gap-3 border-t px-4 py-2 text-left first:border-t-0")}
 					onclick={() => choose(mode)}
 				>
 					<span class="grid">

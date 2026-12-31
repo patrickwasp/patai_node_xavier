@@ -3,7 +3,7 @@
 	import ChevronRight from "@lucide/svelte/icons/chevron-right"
 	import { dollars, figure, weight, type Item } from "#lib/usage.ts"
 	import { cn } from "#lib/utils.ts"
-	import { box } from "#lib/components/list/box.ts"
+	import { box, rowOpens } from "#lib/components/list/box.ts"
 
 	let { items, share = false }: { items: Item[]; share?: boolean } = $props()
 	const top = $derived(Math.max(1, ...items.map((item) => (item.row ? weight(item.row) : 0))))
@@ -37,7 +37,7 @@
 	{#each items as item (item.key)}
 		{@const look = cn(
 			"grid min-h-14 items-center gap-3 border-t px-4 py-2 first:border-t-0",
-			item.href ? "grid-cols-[minmax(0,1fr)_auto_1rem] hover:bg-muted" : "grid-cols-[minmax(0,1fr)_auto]",
+			item.href ? cn(rowOpens, "grid-cols-[minmax(0,1fr)_auto_1rem]") : "grid-cols-[minmax(0,1fr)_auto]",
 			!item.row && "text-muted-foreground",
 		)}
 		{#if item.href}

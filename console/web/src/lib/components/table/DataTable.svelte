@@ -175,30 +175,32 @@
 					</DropdownMenu.Root>
 				</span>
 				{#if hideable.length > 0}
-					<DropdownMenu.Root>
-						<DropdownMenu.Trigger>
-							{#snippet child({ props })}
-								<Button {...props} size="sm" variant="outline" class="@min-[40rem]:ml-auto">
-									<Columns3 aria-hidden="true" />
-									Columns
-								</Button>
-							{/snippet}
-						</DropdownMenu.Trigger>
-						<DropdownMenu.Content align="end" class="w-auto min-w-44">
-							<DropdownMenu.Group>
-								<DropdownMenu.Label>Show</DropdownMenu.Label>
-								{#each hideable as c (c.id)}
-									<DropdownMenu.CheckboxItem
-										checked={visibility[c.id] !== false}
-										onCheckedChange={(on) => setVisible(c.id, on)}
-										closeOnSelect={false}
-									>
-										{c.header}
-									</DropdownMenu.CheckboxItem>
-								{/each}
-							</DropdownMenu.Group>
-						</DropdownMenu.Content>
-					</DropdownMenu.Root>
+					<span class="columns ml-auto">
+						<DropdownMenu.Root>
+							<DropdownMenu.Trigger>
+								{#snippet child({ props })}
+									<Button {...props} size="sm" variant="outline">
+										<Columns3 aria-hidden="true" />
+										Columns
+									</Button>
+								{/snippet}
+							</DropdownMenu.Trigger>
+							<DropdownMenu.Content align="end" class="w-auto min-w-44">
+								<DropdownMenu.Group>
+									<DropdownMenu.Label>Show</DropdownMenu.Label>
+									{#each hideable as c (c.id)}
+										<DropdownMenu.CheckboxItem
+											checked={visibility[c.id] !== false}
+											onCheckedChange={(on) => setVisible(c.id, on)}
+											closeOnSelect={false}
+										>
+											{c.header}
+										</DropdownMenu.CheckboxItem>
+									{/each}
+								</DropdownMenu.Group>
+							</DropdownMenu.Content>
+						</DropdownMenu.Root>
+					</span>
 				{/if}
 			</div>
 		{/if}
@@ -336,6 +338,10 @@
 		}
 		.sort {
 			display: inline-flex;
+		}
+		/* What a folded line says is the page's choice. */
+		.columns {
+			display: none;
 		}
 		tbody tr {
 			position: relative;

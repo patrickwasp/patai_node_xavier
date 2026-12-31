@@ -5,6 +5,7 @@
 	import ChevronRight from "@lucide/svelte/icons/chevron-right"
 	import type { Snippet } from "svelte"
 	import { cn } from "#lib/utils.ts"
+	import { rowOpens } from "./box.ts"
 
 	let {
 		href,
@@ -38,7 +39,7 @@
 			"grid min-h-14 items-center gap-3 border-t px-4 py-2 first:border-t-0",
 			icon ? "grid-cols-[auto_minmax(0,1fr)_auto]" : "grid-cols-[minmax(0,1fr)_auto]",
 			opens && (icon ? "grid-cols-[auto_minmax(0,1fr)_auto_1rem]" : "grid-cols-[minmax(0,1fr)_auto_1rem]"),
-			opens && "w-full text-left outline-none hover:bg-muted focus-visible:bg-muted disabled:pointer-events-none disabled:opacity-50",
+			opens && cn(rowOpens, "w-full text-left disabled:pointer-events-none disabled:opacity-50"),
 			className,
 		),
 	)
