@@ -42,7 +42,7 @@
 		return cells
 	})
 	const slotWords = (name: string, state: string | null) =>
-		report?.bootedSlot === name ? "In use" : state === "bad" ? "Can't start" : report?.primarySlot === name ? "Starts next" : "Ready"
+		report?.bootedSlot === name ? (state === "bad" ? "In use, marked as failed" : "In use") : state === "bad" ? "Can't start" : report?.primarySlot === name ? "Starts next" : "Ready"
 </script>
 
 <PageHead title="Machine">
@@ -96,6 +96,7 @@
 		<List>
 			<ListRow href="/updates/" name="Release" value={report.release} />
 			<Fact label="Up for" value={report.uptime === null ? null : capitalise(duration(report.uptime))} />
+			{#if report.failed.length > 0}<Fact label="Stopped" value={report.failed.join(" ")} mono />{/if}
 			{#each report.slots as slot (slot.name)}<Fact label="Copy {slot.name}" value={slotWords(slot.name, slot.state)} />{/each}
 		</List>
 	</Section>

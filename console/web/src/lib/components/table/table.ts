@@ -28,8 +28,8 @@ export type Column<T> = {
 	 * first column; or `lead` says in a word or two what its value is there, such as "Expires", its header being gone. */
 	title?: boolean
 	lead?: string
-	/** Whether it's in the folded line: true by default, where it has a value. By row, for one only worth saying at times. */
-	folded?: boolean | ((row: T) => boolean)
+	/** Whether the folded line says it of this row, for one only worth saying at times. Without one it does, where it has a value. */
+	folded?: (row: T) => boolean
 	/** Classes for its cells, such as letting long text wrap. */
 	class?: string
 	/** Hidden until a viewer shows it. */
@@ -42,7 +42,7 @@ export type Column<T> = {
 export function foldedAs<T>(column: Column<T>, titleId: string | undefined, row: T): "title" | "more" | "actions" | "none" {
 	if (column.actions) return "actions"
 	if (column.id === titleId) return "title"
-	if (typeof column.folded === "function" ? !column.folded(row) : column.folded === false) return "none"
+	if (column.folded && !column.folded(row)) return "none"
 	return column.value && compare(column.value(row), null) === 0 ? "none" : "more"
 }
 

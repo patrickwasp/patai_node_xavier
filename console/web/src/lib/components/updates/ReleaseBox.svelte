@@ -11,7 +11,7 @@
 	import Spinner from "#lib/components/Spinner.svelte"
 	import type { Restart } from "#lib/components/system/restart.svelte.ts"
 	import { Button } from "#lib/components/ui/button/index.ts"
-	import { when } from "#lib/format.ts"
+	import { sentence, when } from "#lib/format.ts"
 	import { JobRun } from "#lib/state/work.svelte.ts"
 	import type { Updates } from "#lib/types.ts"
 	import { previousRelease, releaseState } from "#lib/updates.ts"
@@ -28,6 +28,7 @@
 
 	const now = $derived(releaseState(updates, release))
 	const working = $derived(run.busy || updates.busy)
+	const install = (version: string) => run.start("/api/v1/updates/install", { version })
 	const checked = $derived(updates.check?.time ? `Checked ${when(updates.check.time)}` : null)
 	const failed = $derived(run.job?.state === "failed" ? run.job.result || "That didn't work." : null)
 	const title = $derived.by(() => {
@@ -50,6 +51,12 @@
 	})
 </script>
 
+{#snippet check(size: "sm" | "lg")}
+	<Button {size} variant="outline" disabled={working} onclick={() => run.start("/api/v1/updates/check")}>
+		{#if run.busy}<Spinner class="size-4" />{/if}{size === "lg" ? "Check now" : "Check"}
+	</Button>
+{/snippet}
+
 <ErrorNote error={run.error ?? failed} />
 <div class={box}>
 	<div class="grid min-h-20 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 py-3">
@@ -59,29 +66,44 @@
 				{#if now.kind === "installing"}{now.step || "Starting"}
 				{:else if now.kind === "waiting"}Starts at the next restart. If it fails, {release} comes back.
 				{:else if now.kind === "offered" && now.tried}<StateText level="warn" text="The node went back from it before" />
-				{:else if now.kind === "failed"}<StateText level="warn" text={now.detail || "The channel didn't answer"} />
+				{:else if now.kind === "offered" && now.failed !== null}<StateText level="warn" text={sentence(now.failed || "The last try didn't work")} />
+				{:else if now.kind === "failed"}<StateText level="warn" text={sentence(now.detail || "The channel didn't answer")} />
+					{now.worked ? `Last worked ${when(now.worked)}.` : "It hasn't worked yet."}
 				{:else if now.kind === "no-channel"}Install releases from a file, or set a channel.
-				{:else}{checked}{/if}
+				{:else if now.kind !== "offered"}{checked}{/if}
 			</p>
 		</div>
 		{#if now.kind === "waiting"}
 			<Button size="lg" onclick={() => (asking = true)}>Restart</Button>
 		{:else if now.kind === "offered"}
-			<Button size="lg" disabled={working} onclick={() => run.start("/api/v1/updates/install", { version: now.version })}>
+			<Button size="lg" disabled={working} onclick={() => install(now.version)}>
 				{now.tried ? "Try again" : "Install"}
 			</Button>
 		{:else if now.kind !== "installing" && now.kind !== "no-channel"}
-			<Button size="lg" variant="outline" disabled={working} onclick={() => run.start("/api/v1/updates/check")}>
-				{#if run.busy}<Spinner class="size-4" />{/if}Check now
-			</Button>
+			{@render check("lg")}
 		{/if}
 		{#if now.kind === "installing"}
 			<div class="col-span-2"><ProgressBar percent={now.percent} label="How far the install has got" /></div>
 		{/if}
 	</div>
 	<div class="border-t">
+		{#if now.kind === "waiting" && now.newer}
+			{@const newer = now.newer}
+			<Fact label="Newer" value={newer}>
+				{#snippet end()}<Button size="sm" variant="outline" disabled={working} onclick={() => install(newer)}>Install</Button>{/snippet}
+			</Fact>
+		{/if}
+		<!-- Beside the big button where there's one, so a look is never out of reach. -->
+		{#if updates.channel && (now.kind === "waiting" || now.kind === "offered")}
+			<Fact label="Last check" value={updates.check?.time ? when(updates.check.time) : "Never"}>
+				{#snippet end()}{@render check("sm")}{/snippet}
+			</Fact>
+		{/if}
 		<Fact label="Running" value={release} />
-		<Fact label="The one before" value={previousRelease(updates) ?? "None"} />
+		<!-- A new release takes the other copy, so from its install on there's no earlier one to go back to. -->
+		{#if now.kind !== "installing" && now.kind !== "waiting"}
+			<Fact label="The one before" value={previousRelease(updates) ?? "None"} />
+		{/if}
 	</div>
 </div>
 <Confirm

@@ -1,4 +1,5 @@
-<!-- Power mode: the modes, lowest power first, with the one in use ticked. Choosing one changes it at once, for good.
+<!-- Power mode: the modes, lowest power first, with the one in use ticked. Choosing one changes it at once, for good, even the
+     one in use where another is kept for the next start.
      Maximum needs a stronger supply than the node can check for itself, so it asks. -->
 <script lang="ts">
 	import Check from "@lucide/svelte/icons/check"
@@ -32,7 +33,7 @@
 		r.set(await api<PowerStatus>("/api/v1/power-mode", { method: "PUT", body: { mode: mode.id, supply_checked } }))
 
 	function choose(mode: PowerModeInfo) {
-		if (mode.id === status?.current || change.busy) return
+		if ((mode.id === status?.current && !kept) || change.busy) return
 		if (mode.name === MAXIMUM) {
 			asking = true
 			return
@@ -46,13 +47,12 @@
 <ErrorNote error={r.error ?? change.error} />
 {#if status}
 	<List>
-		<div role="radiogroup" aria-label="Power mode">
+		<div role="group" aria-label="Power mode">
 			{#each modes as mode (mode.id)}
 				{@const on = mode.id === status.current}
 				<button
 					type="button"
-					role="radio"
-					aria-checked={on}
+					aria-pressed={on}
 					class={cn(rowOpens, "grid min-h-14 w-full grid-cols-[minmax(0,1fr)_1.25rem] items-center gap-3 border-t px-4 py-2 text-left first:border-t-0")}
 					onclick={() => choose(mode)}
 				>

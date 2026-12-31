@@ -63,7 +63,7 @@
 		{ id: "target", header: "On", value: (entry) => entry.target, class: "max-w-56 font-mono text-xs whitespace-normal wrap-break-word" },
 		{ id: "app", header: "App", value: (entry) => entry.app, facet: {}, hidden: true },
 		{ id: "device", header: "Device", value: (entry) => entry.device, facet: {}, hidden: true },
-		{ id: "result", header: "Result", value: result, facet: {}, folded: false, hidden: true },
+		{ id: "result", header: "Result", value: result, facet: {}, hidden: true },
 		{
 			id: "source",
 			header: "From",

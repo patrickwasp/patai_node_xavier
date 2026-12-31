@@ -89,7 +89,7 @@
 		{ id: "unit", header: "From", value: (b) => b.unit ?? "", facet: {}, cell: fromCell },
 		{ id: "size", header: "Size", value: (b) => b.size, numeric: true, cell: sizeCell },
 		{ id: "key", header: "Key", value: (b) => b.key_id ?? "", facet: {}, class: "font-mono text-xs", cell: keyCell, lead: "Key" },
-		{ id: "release", header: "Release", value: (b) => b.release ?? "", class: "text-muted-foreground", hidden: true },
+		{ id: "release", header: "Release", value: (b) => b.release ?? "", class: "text-muted-foreground" },
 		{ id: "actions", header: "Actions", cell: actionsCell, actions: true },
 	]
 </script>

@@ -45,7 +45,8 @@ Every console page is built from the same few, the Usage page's:
   own control at the end), `list/Fact`s (a name and what it is), `list/Figures` (up to four numbers), `list/Empty`, or a
   `table/DataTable`. No cards with title bars, and none inside another.
 - **A table.** Columns are data (`table/table.ts`): `value`, `cell`, `facet`, `title` (what names the row), `folded` and
-  `lead` for a phone's one line. Under nine rows it has no toolbar. `table/RowActions` is a row's menu.
+  `lead` for a phone's one line. Under nine rows it has no toolbar, only the choice of columns where one is hidden.
+  `table/RowActions` is a row's menu.
 - **What needs the owner.** Add it to `lib/needs.ts`, with the page that has the fix. Status, the side list's counts and the
   account menu's follow.
 - **Asking.** `FormDialog` for a form (`CurrentPassword` in it for a dangerous change), `Confirm` before something that
@@ -59,7 +60,8 @@ Every console page is built from the same few, the Usage page's:
   and more. A tested file only takes types from one that imports Svelte.
 - Icons: one file each, `@lucide/svelte/icons/<name>`. Some were renamed: `circle-exclamation-point` (CircleAlert),
   `circle-question-mark` (CircleHelp), `triangle-exclamation-point` (TriangleAlert), `ellipsis` (MoreHorizontal).
-- A tab's title: `<svelte:head><title>{title("Status")}</title></svelte:head>` at the top level of the page.
+- A tab's title comes from `PageHead`. A page without one sets `<svelte:head><title>{title("Claim")}</title></svelte:head>`
+  at its top level.
 
 ## Rules
 

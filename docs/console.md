@@ -447,8 +447,8 @@ from their own devices anywhere. Wasupu has no tailnet and is on none of the own
 out a Wasupu VPN to units.
 
 - **One wizard on the page.** Turn on, then Log in, which shows the login link and a QR code of it for a phone, or an
-  auth key from the owner's tailnet, used once and never kept. A control server of their own, such as Headscale's, is
-  under More. Then only what's missing:
+  auth key from the owner's tailnet, used once and never kept. A control server of their own, such as Headscale's, goes
+  in the same dialog. Then only what's missing:
   - **Approval.** A device waiting for the tailnet's approval says so, with a link to its machines page.
   - **HTTPS.** With MagicDNS or HTTPS off for the tailnet: "Turn on MagicDNS and HTTPS for your tailnet.", a link to
     its DNS settings, and that the name will be public in certificate logs. Tailscale turns HTTPS on only in its admin
@@ -462,7 +462,7 @@ out a Wasupu VPN to units.
   - It joins the certificate selector beside an owner's own, so the console and Chat answer to that name with no
     warning.
   - The name goes into public Certificate Transparency logs, which the wizard says first. **Don't use a certificate**,
-    under More, keeps it out: the tailnet address then works with the unit's own certificate, as any address does, and
+    in Settings, keeps it out: the tailnet address then works with the unit's own certificate, as any address does, and
     the tailnet name isn't answered.
   - tailscaled makes a new key for each certificate, so apps trust it through its CA, not by a pin.
 - **Logs** stay on the unit (`--no-logs-no-support`) unless Settings sends them to Tailscale, for its support or a
@@ -901,7 +901,7 @@ in backups, so the schedule, the series and the owner's key's public half come b
 
 Daily at 03:00 in the owner's time zone, which the page takes from the browser, so it stays at night across daylight
 saving. Kept: the newest of each of the last 7 days, 4 weeks and 6 months, so 17 at most and a fault noticed late can
-still be gone back on. Each is a job, "Scheduled backup" by `schedule`, in Recent jobs and the audit log. The slot is
+still be gone back on. Each is a job, "Scheduled backup" by `schedule`, in Logs' Jobs and Audit. The slot is
 marked done before its job is queued, and the job's idempotency key is the slot, so a restart can't make it twice. A
 unit that was off at its time makes it once when it's back; a slot from before the schedule was saved never runs.
 After a backup has been sent, this unit's older ones (its series, below) the keeping doesn't want are deleted, each

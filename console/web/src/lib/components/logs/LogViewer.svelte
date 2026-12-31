@@ -25,11 +25,11 @@
 
 	const index = resource<LogIndex>("/api/v1/logs")
 	const status = resource<unknown>("/api/v1/status")
-	// A link can open an app's output: /logs/?source=output&app=<app>. Read once, as the page comes.
+	// A link can open one log, or an app's output. Read once, as the page comes.
 	const from = untrack(() => asked(page.url.searchParams))
 	const linked = from.linked
 
-	let source = $state(from.output ? "output" : "all")
+	let source = $state(from.source)
 	let boot = $state("")
 	let important = $state(false)
 	let count = $state(COUNTS[0])

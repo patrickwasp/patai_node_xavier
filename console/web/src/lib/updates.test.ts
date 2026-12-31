@@ -9,7 +9,7 @@ const settled = {
 	channel: "http://files.example.lan/patai",
 	slots: [slot(RUNNING, true, true), slot("2026.12.05-1", false, false)],
 	check: { time: "", ok: true, detail: "up to date" },
-	tried: "", busy: false, installing: false, percent: 0, step: "", history: [],
+	tried: "", installing: false, percent: 0, step: "", history: [],
 }
 const state = (over: object) => releaseState({ ...settled, ...over }, RUNNING)
 const offered = { time: "", ok: true, detail: "", offered: "2026.12.08-1" }
@@ -19,20 +19,25 @@ test("nothing to do: up to date, not looked yet, or no channel", () => {
 	assert.deepEqual(state({ check: { ...offered, offered: RUNNING } }), { kind: "current" })
 	assert.deepEqual(state({ check: null }), { kind: "unchecked" })
 	assert.deepEqual(state({ channel: "", check: { time: "", ok: false, detail: "no update channel is set" } }), { kind: "no-channel" })
-	assert.deepEqual(state({ check: { time: "", ok: false, detail: "no route" } }), { kind: "failed", detail: "no route" })
+	assert.deepEqual(state({ check: { time: "", ok: false, detail: "no route" } }), { kind: "failed", detail: "no route", worked: null })
 })
 
 test("a release ready to install, and one the node went back from", () => {
-	assert.deepEqual(state({ check: offered }), { kind: "offered", version: "2026.12.08-1", tried: false })
-	assert.deepEqual(state({ check: offered, tried: "2026.12.08-1" }), { kind: "offered", version: "2026.12.08-1", tried: true })
+	assert.deepEqual(state({ check: offered }), { kind: "offered", version: "2026.12.08-1", tried: false, failed: null })
+	assert.deepEqual(state({ check: offered, tried: "2026.12.08-1" }), { kind: "offered", version: "2026.12.08-1", tried: true, failed: null })
+	const broke = { ...offered, ok: false, detail: "installing 2026.12.08-1 failed" }
+	assert.deepEqual(state({ check: broke }), { kind: "offered", version: "2026.12.08-1", tried: false, failed: "installing 2026.12.08-1 failed" })
 })
 
 test("an install under way, then waiting for a restart, whatever the channel says", () => {
-	const installing = { installing: true, busy: true, percent: 40, step: "Copying image...", history: [{ time: "", version: "2026.12.08-1", source: "", state: "running", detail: "" }] }
+	const installing = { installing: true, percent: 40, step: "Copying image...", history: [{ time: "", version: "2026.12.08-1", source: "", state: "running", detail: "" }] }
 	assert.deepEqual(state({ ...installing, check: offered }), { kind: "installing", version: "2026.12.08-1", percent: 40, step: "Copying image" })
 	const slots = [slot(RUNNING, true, false), slot("2026.12.08-1", false, true)]
-	assert.deepEqual(state({ slots, check: offered }), { kind: "waiting", version: "2026.12.08-1" })
-	assert.deepEqual(state({ slots, channel: "" }), { kind: "waiting", version: "2026.12.08-1" })
+	// The node notes a release as tried when it installs it, so one waiting isn't one it went back from.
+	const waiting = { kind: "waiting", version: "2026.12.08-1", newer: null }
+	assert.deepEqual(state({ slots, check: offered, tried: "2026.12.08-1" }), waiting)
+	assert.deepEqual(state({ slots, channel: "" }), waiting)
+	assert.deepEqual(state({ slots, check: { ...offered, offered: "2026.12.09-1" } }), { ...waiting, newer: "2026.12.09-1" })
 })
 
 test("the release before is the other copy's, unless it can't start or is next", () => {

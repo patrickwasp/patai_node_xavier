@@ -32,6 +32,8 @@ test("the node's own names, each once, and one still on its way", () => {
 	const domain = (state: string, name?: string) => ({ state, name }) as DomainStatus
 	const own = { owner: { names: ["node.example.ca", "home.example.ca"] } } as CertificateStatus
 	assert.equal(domainLine(domain("off"), { owner: null } as unknown as CertificateStatus), "Off")
+	const broken = { owner: null, problem: "the key doesn't match" } as CertificateStatus
+	assert.equal(domainLine(domain("off"), broken), "Your certificate isn't in use")
 	assert.equal(domainLine(domain("on", "node.example.ca"), own), "node.example.ca, home.example.ca")
 	assert.equal(domainLine(domain("getting", "node.example.ca"), undefined), "node.example.ca · Getting its certificate")
 })

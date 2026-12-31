@@ -1,6 +1,6 @@
 // What needs an owner now (lib/needs.ts), from the answers an owner's pages already have: the bar's first data brings
-// Status, Updates and Backups. The domain's and the memory's are taken in once a page has asked for them; the bar asks
-// for the domain itself, after it shows (watchDomain), as its answer waits on DNS.
+// Status, Updates and Backups, and the bar asks for the domain itself after it shows (watchDomain), as its answer waits
+// on DNS.
 import { needsOf, type Need, type NeedsInput } from "../needs.ts"
 import { readStatus } from "../report.ts"
 import { resource } from "./cache.svelte.ts"
@@ -18,7 +18,6 @@ export function needs(): Need[] {
 		updates: resource<NeedsInput["updates"]>("/api/v1/updates").data ?? null,
 		backups: resource<NeedsInput["backups"]>("/api/v1/backups").data ?? null,
 		domain: resource<NeedsInput["domain"]>(DOMAIN).data ?? null,
-		memory: resource<NeedsInput["memory"]>("/api/v1/resources").data ?? null,
 		now: Date.now(),
 	})
 }

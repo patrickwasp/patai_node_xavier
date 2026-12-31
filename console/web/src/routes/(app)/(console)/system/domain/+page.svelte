@@ -73,7 +73,9 @@
 					label="Certificate"
 					value={domain.state === "in_use" ? `Until ${when(domain.not_after)}` : (domain.waiting ?? "Getting one")}
 				/>
-				{#if domain.renew_at}<Fact label="Renews" value={when(domain.renew_at)} />{/if}
+				{#if domain.renew_at || (domain.state === "in_use" && domain.waiting)}
+					<Fact label="Renews" value={domain.waiting ?? when(domain.renew_at)} />
+				{/if}
 				<Fact label="Points to" value={domain.resolves.join(" ") || "Nothing"} mono={domain.resolves.length > 0} />
 			{:else}
 				<ListRow

@@ -31,7 +31,8 @@
 				<StateText level="warn" text={when(last?.updated_at) ?? "No date"} />{backups.last_good ? ` · Last good one ${when(backups.last_good)}` : " · None has worked yet"}
 			{:else if last}{when(last.updated_at)}
 			{:else if !ready}Choose where they go and add a key.
-			{:else}It runs by itself once a day{backups.next ? `, next ${when(backups.next)}` : ""}.{/if}
+			{:else if !backups.schedule.on}The schedule is off.
+			{:else}The first is {backups.next ? when(backups.next) : "tonight"}.{/if}
 		</p>
 	</div>
 	<Button

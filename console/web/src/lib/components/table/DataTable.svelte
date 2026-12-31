@@ -1,5 +1,5 @@
 <!-- Rows with a filter, menus of each faceted column's values, sorting, a choice of columns and pages. With only a few
-     rows it has none of that. Where the table is narrow, as on a phone, each row folds to its name and one quiet line of
+     rows it has none of that, but the choice of columns where one is hidden. Where the table is narrow, as on a phone, each row folds to its name and one quiet line of
      the rest, with its actions at the right: the same cells, laid out by the styles below. -->
 <script lang="ts" generics="T">
 	import ArrowDown from "@lucide/svelte/icons/arrow-down"
@@ -94,6 +94,9 @@
 	// A row's first column names it, and its actions are how it's changed: neither can be hidden.
 	const hideable = $derived(columns.filter((c, index) => index > 0 && !c.actions))
 
+	// A short table has no toolbar, but what it leaves out has to be reachable.
+	const someHidden = $derived(hideable.some((c) => visibility[c.id] === false))
+
 	function toggleSort(c: Column<T>) {
 		// A sorted column turns round on a click, rather than going back to the order rows came in.
 		sorting = sorting?.id === c.id ? { id: c.id, desc: !sorting.desc } : { id: c.id, desc: false }
@@ -105,6 +108,33 @@
 	}
 	const canSort = (c: Column<T>) => !c.actions && Boolean(c.sortBy ?? c.value) && c.sortable !== false
 </script>
+
+{#snippet columnsMenu()}
+	<DropdownMenu.Root>
+		<DropdownMenu.Trigger>
+			{#snippet child({ props })}
+				<Button {...props} size="sm" variant="outline">
+					<Columns3 aria-hidden="true" />
+					Columns
+				</Button>
+			{/snippet}
+		</DropdownMenu.Trigger>
+		<DropdownMenu.Content align="end" class="w-auto min-w-44">
+			<DropdownMenu.Group>
+				<DropdownMenu.Label>Show</DropdownMenu.Label>
+				{#each hideable as c (c.id)}
+					<DropdownMenu.CheckboxItem
+						checked={visibility[c.id] !== false}
+						onCheckedChange={(on) => setVisible(c.id, on)}
+						closeOnSelect={false}
+					>
+						{c.header}
+					</DropdownMenu.CheckboxItem>
+				{/each}
+			</DropdownMenu.Group>
+		</DropdownMenu.Content>
+	</DropdownMenu.Root>
+{/snippet}
 
 {#if data.length === 0}
 	<Empty title={empty} />
@@ -150,59 +180,36 @@
 						Reset
 					</Button>
 				{/if}
-				<!-- Folded, it has no headers to press. -->
-				<span class="sort ml-auto">
-					<DropdownMenu.Root>
-						<DropdownMenu.Trigger>
-							{#snippet child({ props })}
-								<Button {...props} size="sm" variant="outline">
-									<ArrowUpDown aria-hidden="true" />
-									Sort
-								</Button>
-							{/snippet}
-						</DropdownMenu.Trigger>
-						<DropdownMenu.Content align="end" class="w-auto min-w-44">
-							{#each shownColumns.filter(canSort) as c (c.id)}
-								<DropdownMenu.Item onSelect={() => toggleSort(c)}>
-									{c.header}
-									{#if sorting?.id === c.id}
-										<span class="sr-only">{sorting.desc ? "descending" : "ascending"}</span>
-										{#if sorting.desc}<ArrowDown aria-hidden="true" class="ml-auto" />{:else}<ArrowUp aria-hidden="true" class="ml-auto" />{/if}
-									{/if}
-								</DropdownMenu.Item>
-							{/each}
-						</DropdownMenu.Content>
-					</DropdownMenu.Root>
-				</span>
-				{#if hideable.length > 0}
-					<span class="columns ml-auto">
+				<span class="ml-auto flex gap-2">
+					<!-- Folded, it has no headers to press. -->
+					<span class="sort">
 						<DropdownMenu.Root>
 							<DropdownMenu.Trigger>
 								{#snippet child({ props })}
 									<Button {...props} size="sm" variant="outline">
-										<Columns3 aria-hidden="true" />
-										Columns
+										<ArrowUpDown aria-hidden="true" />
+										Sort
 									</Button>
 								{/snippet}
 							</DropdownMenu.Trigger>
 							<DropdownMenu.Content align="end" class="w-auto min-w-44">
-								<DropdownMenu.Group>
-									<DropdownMenu.Label>Show</DropdownMenu.Label>
-									{#each hideable as c (c.id)}
-										<DropdownMenu.CheckboxItem
-											checked={visibility[c.id] !== false}
-											onCheckedChange={(on) => setVisible(c.id, on)}
-											closeOnSelect={false}
-										>
-											{c.header}
-										</DropdownMenu.CheckboxItem>
-									{/each}
-								</DropdownMenu.Group>
+								{#each shownColumns.filter(canSort) as c (c.id)}
+									<DropdownMenu.Item onSelect={() => toggleSort(c)}>
+										{c.header}
+										{#if sorting?.id === c.id}
+											<span class="sr-only">{sorting.desc ? "descending" : "ascending"}</span>
+											{#if sorting.desc}<ArrowDown aria-hidden="true" class="ml-auto" />{:else}<ArrowUp aria-hidden="true" class="ml-auto" />{/if}
+										{/if}
+									</DropdownMenu.Item>
+								{/each}
 							</DropdownMenu.Content>
 						</DropdownMenu.Root>
 					</span>
-				{/if}
+					{#if hideable.length > 0}{@render columnsMenu()}{/if}
+				</span>
 			</div>
+		{:else if someHidden}
+			<div class="flex justify-end">{@render columnsMenu()}</div>
 		{/if}
 
 		<div class={cn(box, "table-box")}>
@@ -338,10 +345,6 @@
 		}
 		.sort {
 			display: inline-flex;
-		}
-		/* What a folded line says is the page's choice. */
-		.columns {
-			display: none;
 		}
 		tbody tr {
 			position: relative;

@@ -80,7 +80,6 @@
 <input
 	bind:this={file}
 	type="file"
-	accept=".raucb"
 	aria-label="Update file"
 	class="hidden"
 	onchange={(event) => {

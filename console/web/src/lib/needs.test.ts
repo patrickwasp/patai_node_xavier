@@ -15,18 +15,22 @@ const report = (over: Partial<Report> = {}): Report => ({
   dataState: "ready", workload: { stack: "chat", apps: ["chat"], state: "running", healthy: true }, rollbacks: [],
   addresses: [], ...over,
 })
-const slots = [{ version: "2026.12.06-1", booted: true, primary: true }, { version: "", booted: false, primary: false }]
-const updates = { check: { offered: "2026.12.06-1" }, installing: false, busy: false, slots }
+const slots = [
+  { name: "A", state: "normal", version: "2026.12.06-1", booted: true, primary: true },
+  { name: "B", state: "normal", version: "", booted: false, primary: false },
+]
+const check = (offered: string) => ({ time: "", ok: true, detail: "", offered })
+const updates = { channel: "stable", check: check("2026.12.06-1"), tried: "", installing: false, percent: 0, step: "", history: [], slots }
 const well: NeedsInput = {
   report: report(), release: "2026.12.06-1", updates, backups: { last: { state: "succeeded", updated_at: "" } },
-  domain: { warn: false }, memory: { memory_used: 10, memory_total: 32 }, now: NOW,
+  domain: { warn: false }, now: NOW,
 }
 const lines = (over: Partial<NeedsInput>) => needsOf({ ...well, ...over }).map((n) => `${n.level} ${n.what}: ${n.line} ${n.href}`)
 const reported = (over: Partial<Report>) => lines({ report: report(over) })
 
 test("nothing while all is well, or while nothing has answered", () => {
   assert.deepEqual(lines({}), [])
-  assert.deepEqual(lines({ report: null, updates: null, backups: null, domain: null, memory: null }), [])
+  assert.deepEqual(lines({ report: null, updates: null, backups: null, domain: null }), [])
 })
 
 test("a passing state isn't a need: starting, shutting down, an app on its way up", () => {
@@ -37,8 +41,8 @@ test("a passing state isn't a need: starting, shutting down, an app on its way u
 })
 
 test("a part that stopped, in the owner's words, once however many of its units did", () => {
-  assert.deepEqual(reported({ failed: ["patai-workload.service", "docker.service"] }), ["bad Apps: Stopped working /logs/"])
-  assert.deepEqual(reported({ failed: ["nvpmodel.service"] }), ["bad The node: A part stopped /logs/"])
+  assert.deepEqual(reported({ failed: ["patai-workload.service", "docker.service"] }), ["bad Apps: Stopped working /logs/?source=workloads"])
+  assert.deepEqual(reported({ failed: ["nvpmodel.service"] }), ["bad nvpmodel: Stopped working /logs/"])
   assert.deepEqual(reported({ state: "degraded" }), ["bad The node: A part stopped /logs/"])
 })
 
@@ -54,33 +58,37 @@ test("an app that isn't answering is named when only it is on", () => {
   const silent = (apps: string[]) => reported({ workload: { stack: apps[0], apps, state: "running", healthy: false } })
   assert.deepEqual(silent(["chat"]), ["warn Chat: Isn't answering /apps/chat/"])
   assert.deepEqual(silent(["chat", "ai-api"]), ["warn An app: Isn't answering /apps/"])
+  const partly = { stack: "chat", apps: ["chat"], state: "partly running", healthy: false }
+  assert.deepEqual(reported({ workload: partly }), ["warn Chat: Partly running /apps/chat/"])
+  assert.deepEqual(reported({ workload: partly, failed: ["patai-workload.service"] }), ["bad Apps: Stopped working /logs/?source=workloads"])
 })
 
-test("the clock, update checks, the domain, backups and memory", () => {
+test("the clock, update checks, the domain and backups", () => {
   assert.deepEqual(reported({ clockSynced: false }), ["warn Clock: The node doesn't know the date /system/clock/"])
   assert.deepEqual(reported({ clockSynced: false, clockSet: true }), [])
   const failing = { lastCheck: { time: null, ok: false, detail: "no route" } }
   assert.deepEqual(reported(failing), [])
   assert.deepEqual(reported({ ...failing, lastSuccess: "2026-11-27T12:00:00Z" }), ["warn Updates: Not checked for 9 days /updates/"])
+  assert.deepEqual(reported({ ...failing, lastSuccess: null }), ["warn Updates: The update channel has never worked /updates/"])
+  assert.deepEqual(reported({ ...failing, lastSuccess: null, uptime: 60 }), [])
   assert.deepEqual(reported({ ...failing, channel: null, lastSuccess: "2026-11-27T12:00:00Z" }), [])
   const domain = (not_after: string) => lines({ domain: { warn: true, name: "node.example.com", not_after } })
   assert.deepEqual(domain("2026-12-12T12:00:00Z"), ["warn node.example.com: Its certificate isn't renewing /system/domain/"])
   assert.equal(domain("2026-12-07T01:00:00Z")[0].split(" ")[0], "bad")
   assert.match(lines({ backups: { last: { state: "failed", updated_at: "2026-12-06T03:00:00Z" } } })[0], /^warn Backups: The last one failed, .* \/backups\/$/)
-  assert.deepEqual(lines({ memory: { memory_used: 31 * GB, memory_total: 32 * GB } }), ["warn Memory: Nearly full, 1.0 GB left /apps/"])
 })
 
 test("an update is one need, ready or waiting for a restart, and none on its way in", () => {
-  const offered = { ...updates, check: { offered: "2026.12.08-1" } }
+  const offered = { ...updates, check: check("2026.12.08-1") }
   assert.deepEqual(lines({ updates: offered }), ["unknown Update: 2026.12.08-1 is ready /updates/"])
   assert.deepEqual(lines({ updates: { ...offered, installing: true } }), [])
-  const waiting = [{ ...slots[0], primary: false }, { version: "2026.12.08-1", booted: false, primary: true }]
+  const waiting = [{ ...slots[0], primary: false }, { ...slots[1], version: "2026.12.08-1", primary: true }]
   assert.deepEqual(lines({ updates: { ...offered, slots: waiting } }), ["unknown Update: Restart to finish 2026.12.08-1 /updates/"])
 })
 
 test("worst first", () => {
   const all = needsOf({
-    ...well, updates: { ...updates, check: { offered: "2026.12.08-1" } }, report: report({ nvmePresent: false, failed: ["x.service"] }),
+    ...well, updates: { ...updates, check: check("2026.12.08-1") }, report: report({ nvmePresent: false, failed: ["x.service"] }),
   })
   assert.deepEqual(all.map((need) => need.id), ["part", "disk", "update"])
 })

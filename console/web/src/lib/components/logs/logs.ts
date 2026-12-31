@@ -1,4 +1,5 @@
 // The Logs page's pieces that aren't markup: what a look asks the node for, and how a start is named.
+import { isLogSource } from "#lib/labels.ts"
 import { readStatus } from "#lib/report.ts"
 import { resource } from "#lib/state/cache.svelte.ts"
 import type { LogBoot } from "#lib/types.ts"
@@ -39,9 +40,10 @@ export function linesPath(source: string, count: number, look: Look): string {
 	return `/api/v1/logs/${source}?${lookQuery({ count: String(count) }, look)}`
 }
 
-/** What the address asks for. A link can open an app's output: /logs/?source=output&app=<app>. */
-export function asked(query: Pick<URLSearchParams, "get">): { output: boolean; linked: string | null } {
-	return { output: query.get("source") === "output", linked: query.get("app") || null }
+/** What the address asks for: a log, /logs/?source=updates, or an app's output, /logs/?source=output&app=<app>. */
+export function asked(query: Pick<URLSearchParams, "get">): { source: string; linked: string | null } {
+	const source = query.get("source") ?? ""
+	return { source: isLogSource(source) ? source : "all", linked: query.get("app") || null }
 }
 
 /** The app whose output is shown: the one a link named, or else the first that's on. */
@@ -52,8 +54,9 @@ export function stackOf(linked: string | null, status: unknown): string | null {
 /** The first look's GET, from the address and the status; null when there's nothing to ask, an app's output with no
  * app on. */
 export function firstLines(query: Pick<URLSearchParams, "get">, status: unknown): string | null {
-	const { output, linked } = asked(query)
+	const { source, linked } = asked(query)
+	const output = source === "output"
 	const stack = stackOf(linked, status)
 	if (output && !stack) return null
-	return linesPath(output ? "output" : "all", COUNTS[0], { important: false, output, stack, boot: "" })
+	return linesPath(source, COUNTS[0], { important: false, output, stack, boot: "" })
 }

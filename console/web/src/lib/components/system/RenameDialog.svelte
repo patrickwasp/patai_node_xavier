@@ -1,5 +1,6 @@
 <!-- A new name for the node, which restarts it to take it. -->
 <script lang="ts">
+	import { untrack } from "svelte"
 	import Field from "#lib/components/Field.svelte"
 	import FormDialog from "#lib/components/FormDialog.svelte"
 	import { startJob } from "#lib/state/api.ts"
@@ -11,7 +12,8 @@
 	let typed = $state("")
 	const node = $derived(identity().data)
 	$effect.pre(() => {
-		if (open) typed = identity().data?.name ?? ""
+		// Only as it opens: the name coming again mustn't undo what's typed.
+		if (open) typed = untrack(() => identity().data?.name ?? "")
 	})
 </script>
 

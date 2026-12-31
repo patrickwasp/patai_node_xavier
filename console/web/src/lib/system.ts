@@ -126,7 +126,7 @@ export function domainLine(domain: DomainStatus | undefined, certificate: Certif
 	if (!domain && !certificate) return null
 	const names = [domain?.state !== "off" ? domain?.name : undefined, ...(certificate?.owner?.names ?? [])]
 	const own = [...new Set(names.filter((name) => name !== undefined))]
-	if (own.length === 0) return "Off"
+	if (own.length === 0) return certificate?.problem ? "Your certificate isn't in use" : "Off"
 	return domain?.state === "getting" ? `${own.join(", ")} · Getting its certificate` : own.join(", ")
 }
 

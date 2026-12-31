@@ -279,6 +279,9 @@ const LOG_SOURCES: Record<string, { label: string; hint: string }> = {
   },
 }
 
+/** Whether there's such a log, for a link that names one. */
+export const isLogSource = (id: string) => Object.hasOwn(LOG_SOURCES, id)
+
 export function logSource(id: string): { label: string; hint: string } {
   return LOG_SOURCES[id] ?? { label: id, hint: "" }
 }

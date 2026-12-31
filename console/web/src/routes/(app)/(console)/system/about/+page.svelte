@@ -6,6 +6,7 @@
 	import ListRow from "#lib/components/list/ListRow.svelte"
 	import Section from "#lib/components/list/Section.svelte"
 	import PageHead from "#lib/components/PageHead.svelte"
+	import Fingerprint from "#lib/components/system/Fingerprint.svelte"
 	import { identity } from "#lib/state/node.svelte.ts"
 
 	const node = $derived(identity().data)
@@ -23,8 +24,7 @@
 			<List>
 				<ListRow>
 					{#snippet name()}
-						<!-- It wraps between its pairs. -->
-						<code class="font-mono text-sm">{#each node.fingerprint?.split(":") ?? [] as pair, i (i)}{#if i > 0}:<wbr />{/if}{pair}{/each}</code>
+						<Fingerprint value={node.fingerprint ?? ""} />
 					{/snippet}
 					{#snippet end()}<CopyButton text={node.fingerprint ?? ""} label="Copy the fingerprint" compact />{/snippet}
 				</ListRow>

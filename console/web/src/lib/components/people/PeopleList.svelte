@@ -145,7 +145,7 @@
 	const lastHere = (p: Person) => (p.must_change_password ? "Not yet" : (when(p.last_seen) ?? "Not yet"))
 	const columns: Column<Person>[] = [
 		{ id: "name", header: "Name", value: (p) => p.name, cell: nameCell, class: "font-medium" },
-		{ id: "username", header: "Username", value: (p) => p.username, class: "font-mono text-xs", folded: false },
+		{ id: "username", header: "Username", value: (p) => p.username, class: "font-mono text-xs" },
 		{ id: "role", header: "Role", value: (p) => roleLabel(p.role), facet: {} },
 		{ id: "apps", header: "Apps", value: (p) => (p.role === "owner" ? "All" : p.apps.map(titleOf).join(", ") || "None"), lead: "Apps:" },
 		{ id: "two_step", header: "Two-step", value: (p) => twoStepWords(twoStep[p.id]), facet: {}, lead: "Two-step:" },

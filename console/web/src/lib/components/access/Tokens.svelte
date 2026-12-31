@@ -37,14 +37,14 @@
 		{ id: "name", header: "Name", value: (token) => token.name, cell: nameCell, class: "font-medium" },
 		{ id: "scope", header: "Can", value: (token) => roleLabel(token.scope), facet: {} },
 		{ id: "expires", header: "Expires", value: (token) => token.expires_at ?? "Never", sortBy: (token) => token.expires_at, cell: expiresCell, searchable: false, lead: "Expires:" },
-		{ id: "created_by", header: "Added by", value: (token) => token.created_by, facet: {}, hidden: true },
+		{ id: "created_by", header: "Added by", value: (token) => token.created_by, facet: {}, lead: "Added by" },
 		{
 			id: "created_at",
 			header: "Added",
 			value: (token) => token.created_at,
 			cell: addedCell,
 			searchable: false,
-			hidden: true,
+			lead: "Added",
 		},
 		{ id: "actions", header: "Actions", cell: actionsCell, actions: true },
 	]
