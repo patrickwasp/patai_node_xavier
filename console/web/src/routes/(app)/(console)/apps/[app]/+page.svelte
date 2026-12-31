@@ -8,6 +8,7 @@
 	import OwnerAccount from "#lib/components/apps/OwnerAccount.svelte"
 	import { appJobs } from "#lib/components/apps/run.ts"
 	import BackLink from "#lib/components/BackLink.svelte"
+	import Confirm from "#lib/components/Confirm.svelte"
 	import CopyButton from "#lib/components/CopyButton.svelte"
 	import ErrorNote from "#lib/components/ErrorNote.svelte"
 	import Figures from "#lib/components/list/Figures.svelte"
@@ -17,7 +18,6 @@
 	import Notice from "#lib/components/Notice.svelte"
 	import ProgressBar from "#lib/components/ProgressBar.svelte"
 	import Spinner from "#lib/components/Spinner.svelte"
-	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.ts"
 	import { Button, buttonVariants } from "#lib/components/ui/button/index.ts"
 	import Switch from "#lib/components/ui/Switch.svelte"
 	import {
@@ -38,7 +38,7 @@
 		servicesOf,
 		TODAY,
 	} from "#lib/apps.ts"
-	import { bytes } from "#lib/format.ts"
+	import { bytes, capitalise } from "#lib/format.ts"
 	import { jobFinished } from "#lib/state/api.ts"
 	import { resource } from "#lib/state/cache.svelte.ts"
 	import { title as tabTitle } from "#lib/state/node.svelte.ts"
@@ -106,12 +106,11 @@
 		const stack = info?.stacks.find((item) => item.name === api.service)
 		const model = stack?.models.find((item) => item.in_use)
 		const others = app && info ? sharedWith(app, api.service, info) : []
-		return [api.always ? "Always on" : null, model ? model.title || model.name : null, others.length ? `shared with ${others.join(", ")}` : null]
-			.filter(Boolean)
-			.join(" · ")
+		const parts = [api.always ? "Always on" : null, model ? model.title || model.name : null, others.length ? `shared with ${others.join(", ")}` : null]
+		return capitalise(parts.filter(Boolean).join(" · "))
 	}
 	function settingsLine(stack: WorkloadStack): string {
-		const settings = stack.settings.slice(0, 2).map((setting) => shown(setting, stack.values?.values[setting.name] ?? null))
+		const settings = stack.settings.slice(0, 2).map((setting) => `${setting.title}: ${shown(setting, stack.values?.values[setting.name] ?? null)}`)
 		const unset = stack.secrets.filter((secret) => !secret.once && !secret.set).length
 		return [...settings, unset ? `${unset} ${unset === 1 ? "key" : "keys"} not set` : null].filter(Boolean).join(" · ")
 	}
@@ -298,21 +297,7 @@
 		>
 	{/if}
 
-	<AlertDialog.Root bind:open={asking}>
-		<AlertDialog.Content>
-			<AlertDialog.Header>
-				<AlertDialog.Title>Turn off {app.title}?</AlertDialog.Title>
-				<AlertDialog.Description>{offWords}</AlertDialog.Description>
-			</AlertDialog.Header>
-			<AlertDialog.Footer>
-				<AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
-				<AlertDialog.Action
-					onclick={() => {
-						asking = false
-						void run.start(`${base}/stop`)
-					}}>Turn off</AlertDialog.Action
-				>
-			</AlertDialog.Footer>
-		</AlertDialog.Content>
-	</AlertDialog.Root>
+	<Confirm bind:open={asking} title="Turn off {app.title}?" action="Turn off" onconfirm={() => void run.start(`${base}/stop`)}>
+		{offWords}
+	</Confirm>
 {/if}

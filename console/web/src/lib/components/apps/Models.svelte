@@ -1,92 +1,91 @@
 <!-- A service's models, each to use, download or remove. Adding one is AddModel, beside it. Use asks first: the one model a
      service runs is every app's that uses it, and its answers pause while it loads. -->
 <script lang="ts">
-	import Muted from "#lib/components/Muted.svelte"
-	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.ts"
+	import Confirm from "#lib/components/Confirm.svelte"
+	import Empty from "#lib/components/list/Empty.svelte"
+	import List from "#lib/components/list/List.svelte"
+	import ListRow from "#lib/components/list/ListRow.svelte"
+	import RowActions from "#lib/components/table/RowActions.svelte"
 	import { Button } from "#lib/components/ui/button/index.ts"
+	import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.ts"
 	import { modelState } from "#lib/apps.ts"
 	import { bytes } from "#lib/format.ts"
 	import type { JobRun } from "#lib/state/work.svelte.ts"
-	import { tones } from "#lib/tones.ts"
 	import type { WorkloadModel, WorkloadStack } from "#lib/types.ts"
-	import { cn } from "#lib/utils.ts"
-	import RemoveModel from "./RemoveModel.svelte"
 
 	let { stack, run }: { stack: WorkloadStack; run: JobRun } = $props()
 
 	let using = $state<WorkloadModel | null>(null)
+	let asking = $state(false)
+	let removing = $state<WorkloadModel | null>(null)
+	let askingRemove = $state(false)
 
 	const base = $derived(`/api/v1/workloads/${encodeURIComponent(stack.name)}/models`)
 	const path = (model: WorkloadModel) => `${base}/${encodeURIComponent(model.name)}`
+	const fetch = (model: WorkloadModel) => void run.start(`${path(model)}/fetch`)
 	const words = (model: WorkloadModel) =>
-		[
-			model.title ? model.name : null,
-			model.own ? (model.source ? `yours, from ${model.source}` : "yours, uploaded") : null,
-			modelState(model),
-		]
+		[model.own ? (model.source ? `Yours, from ${model.source}` : "Yours, uploaded") : null, modelState(model)]
 			.filter(Boolean)
 			.join(" · ")
 </script>
 
 {#if stack.models.length === 0}
-	<Muted>None yet.</Muted>
+	<Empty title="No models yet" />
 {:else}
-	<ul class="grid divide-y">
+	<List>
 		{#each stack.models as model (model.name)}
-			<li class="grid gap-2 py-2 first:pt-0 last:pb-0 sm:flex sm:items-start sm:justify-between">
-				<div class="grid min-w-0 gap-0.5">
-					<span class="font-medium wrap-anywhere"
-						>{model.title || model.name}{#if model.in_use}<span class={cn("ml-2 text-xs font-normal", tones.good.text)}
-								>In use</span
-							>{/if}</span
-					>
-					<span class="text-xs wrap-anywhere text-muted-foreground">{words(model)}</span>
-				</div>
-				<!-- The one model a service runs goes only once another is chosen; one of many can go at any time. -->
-				{#if !(model.in_use && stack.one_model)}
-					<div class="flex shrink-0 gap-1.5">
-						{#if stack.one_model}
-							<Button size="sm" variant="outline" disabled={run.busy} onclick={() => (using = model)}>
+			{@const title = model.title || model.name}
+			<!-- The one model a service runs goes only once another is chosen; one of many can go at any time. -->
+			{@const fixed = model.in_use && stack.one_model}
+			{@const missing = !model.here && !model.partial}
+			{@const removable = model.here || model.kept || model.own}
+			<ListRow name={title} sub={words(model)}>
+				{#snippet end()}
+					<span class="flex items-center gap-1">
+						{#if fixed}
+							<span class="text-sm font-medium">In use</span>
+						{:else if stack.one_model}
+							<Button size="sm" variant="outline" disabled={run.busy} onclick={() => ((using = model), (asking = true))}>
 								Use
 							</Button>
+						{:else if missing}
+							<Button size="sm" variant="outline" disabled={run.busy} onclick={() => fetch(model)}>Download</Button>
 						{/if}
-						{#if !model.here && !model.partial}
-							<Button size="sm" variant="outline" disabled={run.busy} onclick={() => void run.start(`${path(model)}/fetch`)}>
-								Download
-							</Button>
+						{#if !fixed && (removable || (missing && stack.one_model))}
+							<RowActions label="More for {title}">
+								{#if missing && stack.one_model}
+									<DropdownMenu.Item disabled={run.busy} onSelect={() => fetch(model)}>Download</DropdownMenu.Item>
+								{/if}
+								{#if removable}
+									<DropdownMenu.Item
+										variant="destructive"
+										disabled={run.busy}
+										onSelect={() => ((removing = model), (askingRemove = true))}>Remove</DropdownMenu.Item
+									>
+								{/if}
+							</RowActions>
 						{/if}
-						{#if model.here || model.kept || model.own}
-							<RemoveModel
-								name={model.title || model.name}
-								disabled={run.busy}
-								onconfirm={() => void run.start(`${path(model)}/remove`)}
-							/>
-						{/if}
-					</div>
-				{/if}
-			</li>
+					</span>
+				{/snippet}
+			</ListRow>
 		{/each}
-	</ul>
+	</List>
 {/if}
 
-<AlertDialog.Root bind:open={() => using !== null, (open) => !open && (using = null)}>
-	<AlertDialog.Content>
-		<AlertDialog.Header>
-			<AlertDialog.Title>Use {using?.title || using?.name}?</AlertDialog.Title>
-			<AlertDialog.Description>
-				For every app that uses {stack.title}.{using && !using.here ? ` It downloads ${bytes(using.size - (using.partial ?? 0))} first.` : ""} Answers
-				pause while it loads.
-			</AlertDialog.Description>
-		</AlertDialog.Header>
-		<AlertDialog.Footer>
-			<AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
-			<AlertDialog.Action
-				onclick={() => {
-					const model = using
-					using = null
-					if (model) void run.start(`${path(model)}/use`)
-				}}>Use</AlertDialog.Action
-			>
-		</AlertDialog.Footer>
-	</AlertDialog.Content>
-</AlertDialog.Root>
+<Confirm bind:open={asking} title="Use {using?.title || using?.name}?" action="Use" onconfirm={() => {
+	if (using) void run.start(`${path(using)}/use`)
+}}>
+	For every app that uses {stack.title}.{using && !using.here ? ` It downloads ${bytes(using.size - (using.partial ?? 0))} first.` : ""} Answers
+	pause while it loads.
+</Confirm>
+<Confirm
+	bind:open={askingRemove}
+	title="Remove {removing?.title || removing?.name}?"
+	action="Remove"
+	destructive
+	onconfirm={() => {
+		if (removing) void run.start(`${path(removing)}/remove`)
+	}}
+>
+	It's removed from this node.
+</Confirm>

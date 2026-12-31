@@ -5,14 +5,16 @@
 	import ErrorNote from "#lib/components/ErrorNote.svelte"
 	import Field from "#lib/components/Field.svelte"
 	import FormDialog from "#lib/components/FormDialog.svelte"
+	import Empty from "#lib/components/list/Empty.svelte"
 	import List from "#lib/components/list/List.svelte"
 	import ListRow from "#lib/components/list/ListRow.svelte"
 	import Section from "#lib/components/list/Section.svelte"
+	import RowActions from "#lib/components/table/RowActions.svelte"
 	import Switch from "#lib/components/ui/Switch.svelte"
-	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.ts"
+	import Confirm from "#lib/components/Confirm.svelte"
 	import { Button } from "#lib/components/ui/button/index.ts"
+	import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.ts"
 	import { OUTSIDE } from "#lib/apps.ts"
-	import { ask, closed, dismiss, failed, type Confirm } from "#lib/confirm.ts"
 	import { api, plainError } from "#lib/state/api.ts"
 	import { resource } from "#lib/state/cache.svelte.ts"
 	import type { App } from "#lib/types.ts"
@@ -20,30 +22,23 @@
 	import { dataWords, KINDS, removeWords, slug, type Outside, type Service } from "./outside.ts"
 	import WhatItCanHave from "./WhatItCanHave.svelte"
 
-	let { apps }: { apps: App[] } = $props()
+	/** `adding`: the page's head asks for another service. */
+	let { apps, adding = $bindable(false) }: { apps: App[]; adding?: boolean } = $props()
 
 	const res = resource<Outside>(OUTSIDE)
 	const outside = $derived(res.data)
 	let error = $state<string | null>(null)
-	let adding = $state(false)
 	let kind = $state("openrouter")
 	let choosing = $state<Service | null>(null)
 	let keying = $state<Service | null>(null)
 	let sharing = $state<Service | null>(null)
 	// Removing one asks first, in one plain dialog: its key goes with it.
-	let removing = $state<Confirm<Service>>(closed)
-	const removal = $derived(removing.about ? removeWords(removing.about) : null)
+	let removing = $state<Service | null>(null)
+	let asking = $state(false)
+	const removal = $derived(removing ? removeWords(removing) : null)
 
 	async function remove() {
-		const service = removing.about
-		if (!service) return
-		removing = { ...removing, error: null }
-		try {
-			res.set(await api<Outside>(`/api/v1/outside/services/${service.id}`, { method: "DELETE" }))
-			removing = dismiss(removing)
-		} catch (failure) {
-			removing = failed(removing, plainError(failure))
-		}
+		if (removing) res.set(await api<Outside>(`/api/v1/outside/services/${removing.id}`, { method: "DELETE" }))
 	}
 
 	async function change(path: string, method: "PUT" | "DELETE", body?: unknown) {
@@ -85,26 +80,7 @@
 	])
 </script>
 
-<AlertDialog.Root
-	bind:open={
-		() => removing.open,
-		(o) => {
-			if (!o) removing = dismiss(removing)
-		}
-	}
->
-	<AlertDialog.Content>
-		<AlertDialog.Header>
-			<AlertDialog.Title>{removal?.title}</AlertDialog.Title>
-			{#if removal?.text}<AlertDialog.Description>{removal.text}</AlertDialog.Description>{/if}
-		</AlertDialog.Header>
-		<ErrorNote error={removing.error} />
-		<AlertDialog.Footer>
-			<AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
-			<AlertDialog.Action variant="destructive" onclick={remove}>Remove</AlertDialog.Action>
-		</AlertDialog.Footer>
-	</AlertDialog.Content>
-</AlertDialog.Root>
+<Confirm bind:open={asking} title={removal?.title ?? ""} action="Remove" destructive onconfirm={remove}>{removal?.text ?? ""}</Confirm>
 
 <div class="grid gap-4">
 	<ErrorNote error={error ?? res.error} />
@@ -112,30 +88,38 @@
 		<Section title="Services">
 			<List>
 				{#each outside?.providers ?? [] as service (service.id)}
-					<div class="grid gap-3 border-t px-4 py-3 first:border-t-0">
-						<div class="grid min-w-0">
-							<span class="truncate">{service.title}</span>
-							<span class="text-xs text-muted-foreground"
-								>{service.models.length === 1 ? "1 model" : `${service.models.length} models`}{service.has_key ? "" : " · No key"} · Can
-								have: {dataWords(service.data)}</span
-							>
-							{#if service.kind === "custom"}<code class="font-mono text-xs break-all text-muted-foreground">{service.base}</code>{/if}
-						</div>
-						<div class="flex flex-wrap gap-2">
-							<Button size="sm" variant="outline" onclick={() => (choosing = service)}>Choose models</Button>
-							<Button size="sm" variant="outline" onclick={() => (sharing = service)}>What it can have</Button>
-							<Button size="sm" variant="outline" onclick={() => (keying = service)}>{service.has_key ? "Change key" : "Add a key"}</Button>
-							<Button size="sm" variant="ghost" onclick={() => (removing = ask(service))}>Remove</Button>
-						</div>
-					</div>
+					<ListRow name={service.title}>
+						{#snippet sub()}
+							{service.models.length === 1 ? "1 model" : `${service.models.length} models`}{service.has_key ? "" : " · No key"} · Can
+							have: {dataWords(service.data)}
+							{#if service.kind === "custom"}<code class="block font-mono break-all">{service.base}</code>{/if}
+						{/snippet}
+						{#snippet end()}
+							<span class="flex items-center gap-1">
+								<Button variant="outline" size="sm" onclick={() => (choosing = service)}>Models</Button>
+								<RowActions label="More for {service.title}">
+									<DropdownMenu.Item onSelect={() => (sharing = service)}>What it can have</DropdownMenu.Item>
+									<DropdownMenu.Item onSelect={() => (keying = service)}>{service.has_key ? "Change key" : "Add a key"}</DropdownMenu.Item>
+									<DropdownMenu.Item
+											variant="destructive"
+											onSelect={() => {
+												removing = service
+												asking = true
+											}}>Remove</DropdownMenu.Item
+										>
+									</RowActions>
+							</span>
+						{/snippet}
+					</ListRow>
 				{/each}
 			</List>
 		</Section>
+	{:else if outside}
+		<Empty title="No services yet">What an app sends them leaves the node.</Empty>
 	{/if}
-	<div><Button variant="outline" onclick={() => (adding = true)}>Add a service</Button></div>
 	{#if outside && outside.providers.length > 0}
 		{@const chosen = outside.apps}
-		<Section title="Who can use them">
+		<Section title="Who can use them" note="What an app sends them leaves the node.">
 			<List>
 				{#each users as user (user.name)}
 					<ListRow name={user.title}>
@@ -154,7 +138,6 @@
 			</List>
 		</Section>
 	{/if}
-	<p class="px-1 text-sm text-muted-foreground">What an app sends them leaves the node.</p>
 	<FormDialog bind:open={adding} title="Add a service" description="Its key stays on the node." submit="Add" action={add}>
 		<Choice name="kind" label="Service" options={KINDS} bind:value={kind} />
 		{#if kind === "custom"}

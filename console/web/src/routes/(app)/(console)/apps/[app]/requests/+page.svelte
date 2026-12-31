@@ -2,22 +2,25 @@
 <script lang="ts">
 	import { page } from "$app/state"
 	import SubHead from "#lib/components/apps/SubHead.svelte"
-	import { box } from "#lib/components/list/box.ts"
+	import Note from "#lib/components/list/Note.svelte"
+	import { Button } from "#lib/components/ui/button/index.ts"
 	import RequestLog from "#lib/components/usage/RequestLog.svelte"
 	import { STATUS } from "#lib/apps.ts"
 	import { resource } from "#lib/state/cache.svelte.ts"
 	import type { WorkloadStatus } from "#lib/types.ts"
-	import { cn } from "#lib/utils.ts"
 
 	const status = resource<WorkloadStatus>(STATUS)
 	const name = $derived(page.params.app ?? "")
 	const app = $derived(status.data?.apps.find((item) => item.name === name))
+	let log = $state<RequestLog>()
 </script>
 
 {#if app}
-	<SubHead {name} app={app.title} title="Requests" />
-	<div class={cn(box, "grid gap-3 p-4")}><RequestLog {app} /></div>
-	<p class="px-1 text-sm text-muted-foreground">
+	<SubHead {name} app={app.title} title="Requests">
+		{#snippet action()}<Button variant="outline" onclick={() => void log?.refresh()}>Refresh</Button>{/snippet}
+	</SubHead>
+	<RequestLog {app} bind:this={log} />
+	<Note>
 		By day, person and model: <a href="/usage/view/?app={encodeURIComponent(name)}" class="underline underline-offset-4">Usage</a>.
-	</p>
+	</Note>
 {/if}
