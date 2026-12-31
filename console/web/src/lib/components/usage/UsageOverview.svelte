@@ -16,9 +16,9 @@
 		type Item,
 	} from "#lib/usage.ts"
 	import Controls from "./Controls.svelte"
-	import Empty from "./Empty.svelte"
+	import Empty from "#lib/components/list/Empty.svelte"
 	import { overviewPaths } from "./paths.ts"
-	import Segmented from "./Segmented.svelte"
+	import Segmented from "#lib/components/list/Segmented.svelte"
 	import TokenChart from "./TokenChart.svelte"
 	import Totals from "./Totals.svelte"
 	import UsageList from "./UsageList.svelte"

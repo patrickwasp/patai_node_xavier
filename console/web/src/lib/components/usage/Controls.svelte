@@ -1,7 +1,7 @@
 <!-- A usage page's period, and which models when there are outside ones. -->
 <script lang="ts">
 	import { PERIODS, type View } from "#lib/usage.ts"
-	import Segmented from "./Segmented.svelte"
+	import Segmented from "#lib/components/list/Segmented.svelte"
 
 	let { view, change, outside }: { view: View; change: (next: Partial<View>) => void; outside: boolean } = $props()
 </script>

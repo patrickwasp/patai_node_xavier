@@ -10,13 +10,12 @@
 	import Section from "#lib/components/list/Section.svelte"
 	import StateText from "#lib/components/list/StateText.svelte"
 	import Notice from "#lib/components/Notice.svelte"
-	import PageTitle from "#lib/components/PageTitle.svelte"
+	import PageHead from "#lib/components/PageHead.svelte"
 	import Search from "@lucide/svelte/icons/search"
 	import type { Outside } from "#lib/components/apps/outside/outside.ts"
 	import { appPath, appStatus, jobWords, OUTSIDE, STATUS } from "#lib/apps.ts"
 	import { jobFinished } from "#lib/state/api.ts"
 	import { resource } from "#lib/state/cache.svelte.ts"
-	import { title as tabTitle } from "#lib/state/node.svelte.ts"
 	import type { Me, WorkloadStatus } from "#lib/types.ts"
 
 	/** More than this many apps, and the list has a field to find one. */
@@ -46,14 +45,12 @@
 	const services = $derived(outside.data?.providers.map((service) => service.title).join(", ") || "None")
 </script>
 
-<svelte:head><title>{tabTitle("Apps")}</title></svelte:head>
-
-<PageTitle>Apps</PageTitle>
+<PageHead title="Apps" />
 <ErrorNote error={status.error} />
 {#if info && info.disk !== "ready"}
 	<Notice level="warn" title="The data disk isn't ready">
-		Apps can't download or run until it is.{" "}<a href="/system/#disk" class="underline underline-offset-4"
-			>See the System page</a
+		Apps can't download or run. <a href="/system/disk/" class="underline underline-offset-4"
+			>Data disk</a
 		>.
 	</Notice>
 {/if}

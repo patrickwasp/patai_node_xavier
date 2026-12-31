@@ -4,7 +4,7 @@ import CircleQuestionMark from "@lucide/svelte/icons/circle-question-mark"
 import OctagonX from "@lucide/svelte/icons/octagon-x"
 import TriangleAlert from "@lucide/svelte/icons/triangle-exclamation-point"
 
-import type { Level } from "./health.ts"
+import type { Level } from "./needs.ts"
 
 export const tones: Record<Level, { icon: typeof CircleCheck; box: string; solid: string; text: string }> = {
 	good: { icon: CircleCheck, box: "border-good/40 bg-good/10", solid: "bg-good text-background", text: "text-good-text" },

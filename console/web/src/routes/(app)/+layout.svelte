@@ -4,13 +4,14 @@
      and the console's each lay themselves out under it ((own) and (console)). -->
 <script lang="ts">
 	import { navigating } from "$app/state"
-	import type { Snippet } from "svelte"
+	import { untrack, type Snippet } from "svelte"
 	import ErrorNote from "#lib/components/ErrorNote.svelte"
 	import AccountMenu from "#lib/components/shell/AccountMenu.svelte"
 	import { Button } from "#lib/components/ui/button/index.ts"
 	import { leaveForSignIn, signInPage } from "#lib/state/api.ts"
 	import { events } from "#lib/state/events.svelte.ts"
-	import { identity, session } from "#lib/state/node.svelte.ts"
+	import { watchDomain } from "#lib/state/needs.svelte.ts"
+	import { identity, isOwner, session } from "#lib/state/node.svelte.ts"
 
 	let { children }: { children: Snippet } = $props()
 	const me = session()
@@ -21,6 +22,10 @@
 		else if (me.data?.must_change_password || me.data?.two_step_setup) window.location.assign(signInPage())
 	})
 	$effect(() => events.start())
+	const owner = $derived(isOwner(me.data))
+	$effect(() => {
+		if (owner) return untrack(watchDomain)
+	})
 
 	// A page change that takes over a second says so in the bar's free space, taking none of it, as does losing the
 	// node's events for more than a few seconds: what's shown may be out of date until they're back.

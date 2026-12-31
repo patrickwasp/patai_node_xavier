@@ -2,7 +2,7 @@
      place and size when its result takes over. -->
 <script lang="ts">
 	import type { Snippet } from "svelte"
-	import type { Level } from "#lib/health.ts"
+	import type { Level } from "#lib/needs.ts"
 	import { tones } from "#lib/tones.ts"
 	import { cn } from "#lib/utils.ts"
 	import Spinner from "./Spinner.svelte"

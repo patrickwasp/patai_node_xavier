@@ -4,7 +4,7 @@
 	import Bars from "./Bars.svelte"
 	import { box } from "#lib/components/list/box.ts"
 	import Patterns from "./Patterns.svelte"
-	import Segmented from "./Segmented.svelte"
+	import Segmented from "#lib/components/list/Segmented.svelte"
 	import Swatch from "./Swatch.svelte"
 
 	let {

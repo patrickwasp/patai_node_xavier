@@ -1,7 +1,7 @@
 <!-- A state in words. Only one that needs someone has a colour, and then always its icon too (patai_docs
      design/README.md, Colour). -->
 <script lang="ts">
-	import type { Level } from "#lib/health.ts"
+	import type { Level } from "#lib/needs.ts"
 	import { tones } from "#lib/tones.ts"
 	import { cn } from "#lib/utils.ts"
 

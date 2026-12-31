@@ -12,6 +12,11 @@ export function fullTime(ms: number): string {
 	return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium" }).format(new Date(ms))
 }
 
+/** A time to the minute, from an ISO time or ms. */
+export function shortTime(at: string | number): string {
+	return new Intl.DateTimeFormat(undefined, { timeStyle: "short" }).format(new Date(at))
+}
+
 export function clockTime(ms: number): string {
 	return new Intl.DateTimeFormat(undefined, { timeStyle: "medium" }).format(new Date(ms))
 }
