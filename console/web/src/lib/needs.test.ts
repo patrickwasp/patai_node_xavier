@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
+import { isLogSource } from "./labels.ts"
 import { needsOf, reportedLine, type NeedsInput } from "./needs.ts"
 import type { Report } from "./report.ts"
 
@@ -46,6 +47,14 @@ test("a part that stopped, in the owner's words, once however many of its units 
   assert.deepEqual(reported({ state: "degraded" }), ["bad The node: A part stopped /logs/"])
 })
 
+test("a part's log is one there is", () => {
+  const units = ["docker", "patai-data-disk", "patai-update", "patai-restore", "patai-network", "tailscaled", "patai-power-mode", "patai-screen"]
+  for (const { href } of needsOf({ ...well, report: report({ failed: units.map((unit) => `${unit}.service`) }) })) {
+    const source = new URLSearchParams(href.split("?")[1] ?? "").get("source")
+    assert.ok(source === null || isLogSource(source), href)
+  }
+})
+
 test("the data disk: waiting for an answer, missing, or nearly full", () => {
   assert.deepEqual(reported({ dataState: "foreign" }), ["warn Data disk: Isn't set up /system/disk/"])
   assert.deepEqual(reported({ nvmePresent: false }), ["warn Data disk: Not found: apps can't run /system/disk/"])
@@ -69,8 +78,9 @@ test("the clock, update checks, the domain and backups", () => {
   const failing = { lastCheck: { time: null, ok: false, detail: "no route" } }
   assert.deepEqual(reported(failing), [])
   assert.deepEqual(reported({ ...failing, lastSuccess: "2026-11-27T12:00:00Z" }), ["warn Updates: Not checked for 9 days /updates/"])
-  assert.deepEqual(reported({ ...failing, lastSuccess: null }), ["warn Updates: The update channel has never worked /updates/"])
-  assert.deepEqual(reported({ ...failing, lastSuccess: null, uptime: 60 }), [])
+  const never = { ...failing, lastSuccess: null }
+  assert.deepEqual(reported({ ...never, uptime: 2 * 86_400 }), ["warn Updates: The update channel has never worked /updates/"])
+  assert.deepEqual(reported(never), [])
   assert.deepEqual(reported({ ...failing, channel: null, lastSuccess: "2026-11-27T12:00:00Z" }), [])
   const domain = (not_after: string) => lines({ domain: { warn: true, name: "node.example.com", not_after } })
   assert.deepEqual(domain("2026-12-12T12:00:00Z"), ["warn node.example.com: Its certificate isn't renewing /system/domain/"])

@@ -87,15 +87,20 @@
 		{/if}
 	</div>
 	<div class="border-t">
-		{#if now.kind === "waiting" && now.newer}
-			{@const newer = now.newer}
-			<Fact label="Newer" value={newer}>
-				{#snippet end()}<Button size="sm" variant="outline" disabled={working} onclick={() => install(newer)}>Install</Button>{/snippet}
+		<!-- Often a later one, but going back is a channel naming an earlier release. -->
+		{#if now.kind === "waiting" && now.other}
+			{@const other = now.other}
+			<Fact label="On the channel" value={other}>
+				{#snippet end()}<Button size="sm" variant="outline" disabled={working} onclick={() => install(other)}>Install</Button>{/snippet}
 			</Fact>
 		{/if}
 		<!-- Beside the big button where there's one, so a look is never out of reach. -->
 		{#if updates.channel && (now.kind === "waiting" || now.kind === "offered")}
-			<Fact label="Last check" value={updates.check?.time ? when(updates.check.time) : "Never"}>
+			<Fact label="Last check">
+				{#if now.kind === "waiting" && now.failed !== null}
+					<StateText level="warn" text={sentence(now.failed || "It didn't work")} />
+				{/if}
+				{updates.check?.time ? when(updates.check.time) : "Never"}
 				{#snippet end()}{@render check("sm")}{/snippet}
 			</Fact>
 		{/if}

@@ -5,10 +5,10 @@ import type { Updates } from "./types.ts"
 export type ReleaseState =
 	/** On its way in. */
 	| { kind: "installing"; version: string | null; percent: number; step: string }
-	/** Installed, and starts at the next restart. `newer`: the channel has a later one, which would take its place. */
-	| { kind: "waiting"; version: string; newer: string | null }
-	/** Ready to install. `tried`: the node installed it before and went back from it. `failed`: what went wrong the last
-	 * time, an install or a look at the channel. */
+	/** Installed, and starts at the next restart. `other`: the channel has a different one, which would take its place.
+	 * `failed`: what went wrong the last time, an install or a look at the channel. */
+	| { kind: "waiting"; version: string; other: string | null; failed: string | null }
+	/** Ready to install. `tried`: the node installed it before and went back from it. */
 	| { kind: "offered"; version: string; tried: boolean; failed: string | null }
 	/** The channel couldn't be read. `worked`: when it last could. */
 	| { kind: "failed"; detail: string; worked: string | null }
@@ -26,11 +26,14 @@ export function releaseState(updates: ReleaseInput, release: string): ReleaseSta
 		return { kind: "installing", version: updates.history[0]?.version || null, percent: updates.percent, step }
 	}
 	const offered = updates.channel && check?.offered && check.offered !== release ? check.offered : null
+	const wrong = updates.channel && check?.ok === false ? (check.detail ?? "") : null
 	const waiting = updates.slots.find((slot) => slot.primary && !slot.booted)
-	if (waiting) return { kind: "waiting", version: waiting.version, newer: offered === waiting.version ? null : offered }
+	if (waiting) {
+		const other = offered === waiting.version ? null : offered
+		return { kind: "waiting", version: waiting.version, other, failed: wrong }
+	}
 	if (!updates.channel) return { kind: "no-channel" }
 	if (!check) return { kind: "unchecked" }
-	const wrong = check.ok === false ? (check.detail ?? "") : null
 	if (offered) return { kind: "offered", version: offered, tried: offered === updates.tried, failed: wrong }
 	if (wrong !== null) return { kind: "failed", detail: wrong, worked: check.last_success ?? null }
 	return { kind: "current" }

@@ -5,7 +5,7 @@
 	import { untrack } from "svelte"
 	import ErrorNote from "#lib/components/ErrorNote.svelte"
 	import Empty from "#lib/components/list/Empty.svelte"
-	import Figures from "#lib/components/list/Figures.svelte"
+	import Figures, { type Figure } from "#lib/components/list/Figures.svelte"
 	import List from "#lib/components/list/List.svelte"
 	import ListRow from "#lib/components/list/ListRow.svelte"
 	import NeedRow from "#lib/components/list/NeedRow.svelte"
@@ -39,12 +39,18 @@
 		void today.refresh()
 	})
 
-	const cells = $derived.by((): [string, string, string?][] => {
+	/** Memory this full means an app may be refused a start. */
+	const MEMORY_FULL = 0.92
+	const memoryFigure = (m: Resources): Figure =>
+		m.memory_used / m.memory_total >= MEMORY_FULL
+			? ["Memory", bytes(m.memory_used), `${bytes(Math.max(0, m.memory_total - m.memory_used))} left`, "warn"]
+			: ["Memory", bytes(m.memory_used), `of ${bytes(m.memory_total)}`]
+	const cells = $derived.by((): Figure[] => {
 		const memory = load.data
 		const disk = report?.disks.find(({ key }) => key === "data")?.disk
 		const total = today.data?.total
 		return [
-			["Memory", memory ? bytes(memory.memory_used) : "–", memory ? `of ${bytes(memory.memory_total)}` : "Not reported"],
+			memory ? memoryFigure(memory) : ["Memory", "–", "Not reported"],
 			["Disk", disk ? bytes(disk.used) : "–", disk ? `of ${bytes(disk.size)}` : "Not reported"],
 			["Requests today", total ? number(total.requests) : "–", total ? `${compact(tokensOf(total))} tokens` : "Not reported"],
 			["Up for", report?.uptime == null ? "–" : duration(report.uptime), report?.release ?? undefined],

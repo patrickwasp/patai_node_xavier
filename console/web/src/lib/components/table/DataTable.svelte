@@ -95,7 +95,8 @@
 	const hideable = $derived(columns.filter((c, index) => index > 0 && !c.actions))
 
 	// A short table has no toolbar, but what it leaves out has to be reachable.
-	const someHidden = $derived(hideable.some((c) => visibility[c.id] === false))
+	// One hidden to begin with keeps the menu, or showing it would take the menu away.
+	const someHidden = $derived(hideable.some((c) => c.hidden || visibility[c.id] === false))
 
 	function toggleSort(c: Column<T>) {
 		// A sorted column turns round on a click, rather than going back to the order rows came in.

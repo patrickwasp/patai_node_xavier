@@ -36,9 +36,11 @@ export type NeedsInput = {
 
 /** Used over size at which the data disk is nearly full. */
 export const DISK_FULL = 0.95
-/** A node takes a little while to reach a time server, or its channel, after a start, and that isn't worth a word. */
-const START_GRACE_S = 300
+/** A node takes a little while to reach a time server after a start, and that isn't worth a word. */
+const CLOCK_GRACE_S = 300
 const CHECKS_FAILING_MS = 7 * 86_400_000
+/** A channel that has never worked has no date to count from. Up this long, the node has tried it about four times. */
+const NEVER_CHECKED_S = 86_400
 const DAY_MS = 86_400_000
 
 /** Parts of the node by their systemd names, for those an owner knows by a name, and the log each writes to. */
@@ -117,14 +119,14 @@ export function needsOf(input: NeedsInput): Need[] {
     const parts = partsOf(report)
     // With what runs them stopped, an app that doesn't answer is the same thing twice.
     needs.push(...parts, diskOf(report), parts.some((part) => part.what === "Apps") ? null : appOf(report))
-    const settled = (report.uptime ?? 0) > START_GRACE_S
-    if (report.clockSynced === false && !report.clockSet && settled) {
+    const uptime = report.uptime ?? 0
+    if (report.clockSynced === false && !report.clockSet && uptime > CLOCK_GRACE_S) {
       needs.push({ id: "clock", level: "warn", what: "Clock", line: "The node doesn't know the date", href: "/system/clock/" })
     }
     if (report.channel && report.lastCheck?.ok === false) {
       const worked = Date.parse(report.lastSuccess ?? "")
       const never = Number.isNaN(worked)
-      if (never ? settled : now - worked > CHECKS_FAILING_MS) {
+      if (never ? uptime > NEVER_CHECKED_S : now - worked > CHECKS_FAILING_MS) {
         const line = never ? "The update channel has never worked" : `Not checked for ${duration((now - worked) / 1000)}`
         needs.push({ id: "checks", level: "warn", what: "Updates", line, href: "/updates/" })
       }

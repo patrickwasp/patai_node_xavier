@@ -34,10 +34,11 @@ test("an install under way, then waiting for a restart, whatever the channel say
 	assert.deepEqual(state({ ...installing, check: offered }), { kind: "installing", version: "2026.12.08-1", percent: 40, step: "Copying image" })
 	const slots = [slot(RUNNING, true, false), slot("2026.12.08-1", false, true)]
 	// The node notes a release as tried when it installs it, so one waiting isn't one it went back from.
-	const waiting = { kind: "waiting", version: "2026.12.08-1", newer: null }
+	const waiting = { kind: "waiting", version: "2026.12.08-1", other: null, failed: null }
 	assert.deepEqual(state({ slots, check: offered, tried: "2026.12.08-1" }), waiting)
 	assert.deepEqual(state({ slots, channel: "" }), waiting)
-	assert.deepEqual(state({ slots, check: { ...offered, offered: "2026.12.09-1" } }), { ...waiting, newer: "2026.12.09-1" })
+	assert.deepEqual(state({ slots, check: { ...offered, offered: "2026.12.09-1" } }), { ...waiting, other: "2026.12.09-1" })
+	assert.deepEqual(state({ slots, check: { time: "", ok: false, detail: "no route" } }), { ...waiting, failed: "no route" })
 })
 
 test("the release before is the other copy's, unless it can't start or is next", () => {
