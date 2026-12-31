@@ -71,9 +71,9 @@
 	<Controls view={view.chosen} change={view.change} {outside} />
 	{#if answer.total.requests === 0}
 		{#if view.shown.period === "12m" && view.shown.where === "all"}
-			<Empty title="No AI use yet.">It shows here once someone uses an app.</Empty>
+			<Empty title="No AI use yet">It shows here once someone uses an app.</Empty>
 		{:else}
-			<Empty title="No AI use {PERIOD_WORDS[view.shown.period]}.">Try a longer period.</Empty>
+			<Empty title="No AI use {PERIOD_WORDS[view.shown.period]}">Try a longer period.</Empty>
 		{/if}
 		<ZoneNote zone={answer.zone} change />
 	{:else}

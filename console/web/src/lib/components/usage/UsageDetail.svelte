@@ -24,6 +24,7 @@
 	import Controls from "./Controls.svelte"
 	import Empty from "#lib/components/list/Empty.svelte"
 	import { detailPaths } from "./paths.ts"
+	import Note from "#lib/components/list/Note.svelte"
 	import Section from "#lib/components/list/Section.svelte"
 	import TokenChart from "./TokenChart.svelte"
 	import Totals from "./Totals.svelte"
@@ -85,7 +86,7 @@
 	<PageHead title={heading.title} tab="Usage" lede={heading.lede} />
 	<Controls view={view.chosen} change={view.change} outside={kind !== "model" && heading.outside} />
 	{#if list.data.total.requests === 0}
-		<Empty title="No AI use {PERIOD_WORDS[view.shown.period]}.">Try a longer period.</Empty>
+		<Empty title="No AI use {PERIOD_WORDS[view.shown.period]}">Try a longer period.</Empty>
 	{:else}
 		<Totals total={list.data.total} cost={heading.outside && view.shown.where !== "node"} />
 		{#if chart?.data && view.shown.period !== "1"}
@@ -113,12 +114,12 @@
 		{#if kind === "model"}{@render apps()}{/if}
 		{#if kind === "model"}{@render who()}{/if}
 		{#if kind === "app" && !subject.who}
-			<p class="px-1 text-xs text-muted-foreground">
+			<Note>
 				<a
 					href="/apps/{encodeURIComponent(subject.app ?? '')}/requests/"
 					class="underline underline-offset-4 hover:text-foreground">Requests</a
 				>, a line each, are on {heading.title}'s page.
-			</p>
+			</Note>
 		{/if}
 	{/if}
 {/if}

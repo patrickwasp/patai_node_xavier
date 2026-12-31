@@ -12,7 +12,7 @@
 	<DropdownMenu.Root>
 		<DropdownMenu.Trigger>
 			{#snippet child({ props })}
-				<Button {...props} size="icon-sm" variant="ghost" aria-label={label}><Ellipsis aria-hidden="true" /></Button>
+				<Button {...props} size="icon-sm" variant="ghost" class="size-11 md:size-9" aria-label={label}><Ellipsis aria-hidden="true" /></Button>
 			{/snippet}
 		</DropdownMenu.Trigger>
 		<DropdownMenu.Content align="end" class="w-auto min-w-40">{@render children()}</DropdownMenu.Content>

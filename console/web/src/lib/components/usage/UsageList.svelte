@@ -11,8 +11,8 @@
 
 {#snippet inner(item: Item)}
 	<span class="grid min-w-0">
-		<span class="truncate">{item.name}</span>
-		{#if item.sub}<span class="truncate text-xs text-muted-foreground">{item.sub}</span>{/if}
+		<span class="wrap-anywhere">{item.name}</span>
+		{#if item.sub}<span class="text-xs text-muted-foreground">{item.sub}</span>{/if}
 		{#if share && item.row}
 			<span class="mt-1.5 h-[3px] overflow-hidden rounded-sm bg-muted">
 				<span

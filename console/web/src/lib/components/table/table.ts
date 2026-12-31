@@ -24,12 +24,26 @@ export type Column<T> = {
 	numeric?: boolean
 	/** Filtered from a menu of its values. label puts a value in words. */
 	facet?: { label?: (value: string) => string }
+	/** On a narrow table a row folds: its name, then the rest in one quiet line. This one is the name, where that isn't the
+	 * first column; or `lead` says in a word or two what its value is there, such as "Expires", its header being gone. */
+	title?: boolean
+	lead?: string
+	/** Whether it's in the folded line: true by default, where it has a value. By row, for one only worth saying at times. */
+	folded?: boolean | ((row: T) => boolean)
 	/** Classes for its cells, such as letting long text wrap. */
 	class?: string
 	/** Hidden until a viewer shows it. */
 	hidden?: boolean
 	/** Row actions: never hidden, never sorted, a sr-only header. */
 	actions?: boolean
+}
+
+/** Where a cell goes when its row folds: its name, the quiet line, its actions, or nowhere. */
+export function foldedAs<T>(column: Column<T>, titleId: string | undefined, row: T): "title" | "more" | "actions" | "none" {
+	if (column.actions) return "actions"
+	if (column.id === titleId) return "title"
+	if (typeof column.folded === "function" ? !column.folded(row) : column.folded === false) return "none"
+	return column.value && compare(column.value(row), null) === 0 ? "none" : "more"
 }
 
 export type Sort = { id: string; desc: boolean }
@@ -60,3 +74,6 @@ export function storeColumns(key: string, visibility: Record<string, boolean>) {
 		// A private window, or storage off: the choice lasts this page.
 	}
 }
+
+/** Fewer rows than this are looked through faster than filtered. */
+export const FEW_ROWS = 9

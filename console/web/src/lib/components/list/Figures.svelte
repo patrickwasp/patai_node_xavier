@@ -1,5 +1,5 @@
 <!-- Figures in one box, as Usage's totals are: a small label, a large figure and a quiet line under it, each cell. One
-     row of them on a desktop, two to a row on a phone when there are four. -->
+     row of them on a desktop, two to a row on a phone. -->
 <script lang="ts">
 	import { box } from "#lib/components/list/box.ts"
 	import { totalsGrid } from "#lib/usage.ts"

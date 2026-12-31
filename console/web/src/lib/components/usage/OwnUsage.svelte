@@ -58,7 +58,7 @@
 			/>
 		</div>
 		{#if total.requests === 0}
-			<Empty title={shown === "1" ? "No AI use today." : "No AI use in the last 30 days."}>
+			<Empty title={shown === "1" ? "No AI use today" : "No AI use in the last 30 days"}>
 				Answers from the phone's own model aren't counted.
 			</Empty>
 		{:else}

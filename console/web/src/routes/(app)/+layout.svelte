@@ -52,7 +52,9 @@
 {#if me.data}
 	<header class="sticky top-0 z-30 h-(--bar) border-b bg-background pt-[env(safe-area-inset-top)]">
 		<div class="mx-auto flex h-full max-w-6xl items-center gap-6 px-4">
-			<a href="/" class="min-w-0 truncate font-mono text-sm font-medium">{identity().data?.name}</a>
+			<a href="/" class="flex h-full min-w-0 items-center font-mono text-sm font-medium">
+				<span class="truncate">{identity().data?.name}</span>
+			</a>
 			<span class="relative ml-auto h-full w-0">
 				<span
 					aria-live="polite"

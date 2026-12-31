@@ -2,6 +2,7 @@
      that adds to it sits at the label's right; a quiet line about it goes under it. -->
 <script lang="ts">
 	import type { Snippet } from "svelte"
+	import Note from "#lib/components/list/Note.svelte"
 	import { cn } from "#lib/utils.ts"
 	import { sectionLabel } from "./box.ts"
 
@@ -25,6 +26,6 @@
 	{/if}
 	{@render children()}
 	{#if note}
-		<p class="px-1 text-xs text-muted-foreground">{#if typeof note === "string"}{note}{:else}{@render note()}{/if}</p>
+		<Note>{#if typeof note === "string"}{note}{:else}{@render note()}{/if}</Note>
 	{/if}
 </section>

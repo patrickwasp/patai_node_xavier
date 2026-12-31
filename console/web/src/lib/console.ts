@@ -60,9 +60,9 @@ export const CONSOLE_GROUPS: ConsoleGroup[] = [
       {
         href: "/system/",
         label: "System",
-        words: "restart shut down power off",
+        words: "name rename restart shut down power off",
         pages: [
-          { href: "/system/about/", label: "About", words: "name rename release certificate fingerprint" },
+          { href: "/system/about/", label: "About", words: "release version certificate fingerprint" },
           { href: "/system/network/", label: "Network", words: "ethernet address dhcp static gateway dns port mac" },
           { href: "/system/remote/", label: "Remote access", words: "tailscale away from home vpn" },
           { href: "/system/domain/", label: "Your own name", words: "domain certificate https lets encrypt dns provider" },

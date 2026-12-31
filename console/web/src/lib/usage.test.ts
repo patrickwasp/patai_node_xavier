@@ -101,11 +101,11 @@ test("a chart has every day, the three biggest on their own and the rest as Othe
 
 test("the totals fill their row, whatever their number: no empty columns on a desktop", () => {
 	assert.equal(totalsGrid(2).grid, "grid-cols-2")
-	assert.equal(totalsGrid(3).grid, "grid-cols-3")
-	assert.equal(totalsGrid(4).grid, "grid-cols-2 md:grid-cols-4")
+	assert.equal(totalsGrid(3).grid, "grid-cols-2 md:grid-cols-3")
+	assert.equal(totalsGrid(4).grid, "grid-cols-2 lg:grid-cols-4")
 	assert.deepEqual([0, 1].map(totalsGrid(2).cell), ["", "border-l"])
-	assert.deepEqual([0, 1, 2].map(totalsGrid(3).cell), ["", "border-l", "border-l"])
-	assert.equal(totalsGrid(4).cell(2), "border-t md:border-t-0 md:border-l")
+	assert.match(totalsGrid(3).cell(2), /^col-span-2 .*md:col-span-1 /)
+	assert.equal(totalsGrid(4).cell(2), "border-t lg:border-t-0 lg:border-l")
 })
 
 test("each app's people are counted from its own rows, those with no app among them", () => {

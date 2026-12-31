@@ -171,6 +171,21 @@ const AUDIT_ACTIONS: Record<string, string> = {
   "certificate-set": "Put a certificate in use",
   "certificate-remove": "Removed the certificate",
   "support-bundle": "Made a support bundle",
+  "backup-key": "Changed the backup key",
+  "backup-destination": "Changed where backups go",
+  "backup-schedule": "Changed the backup schedule",
+  "backup-disk-format": "Erased a disk for backups",
+  "domain-set": "Set the node's own name",
+  "domain-remove": "Removed the node's own name",
+  "night-model": "Changed the model at night",
+  "service-settings": "Changed an app's settings",
+  "service-secret": "Changed an app's key",
+  "tailscale-login": "Signed in to Tailscale",
+  "tailscale-logout": "Signed out of Tailscale",
+  "tailscale-on": "Turned Tailscale on",
+  "tailscale-off": "Turned Tailscale off",
+  "tailscale-settings": "Changed Tailscale's settings",
+  zone: "Changed the time zone",
 }
 
 const AUDIT_REFUSED: Record<string, string> = {
@@ -183,13 +198,13 @@ const AUDIT_REFUSED: Record<string, string> = {
 const ACCOUNT_ACTIONS: Record<string, string> = {
   "sign-in": "Signed in",
   "sign-out": "Signed out",
-  code: "Code",
-  "person-add": "Added",
-  "person-remove": "Removed",
-  "person-rename": "Renamed",
-  "person-role": "Changed the role of",
-  "person-apps": "Changed the apps of",
-  "password-reset": "Reset the password of",
+  code: "Showed a sign-in code",
+  "person-add": "Added a person",
+  "person-remove": "Removed a person",
+  "person-rename": "Renamed a person",
+  "person-role": "Changed a person's role",
+  "person-apps": "Changed a person's apps",
+  "password-reset": "Reset a person's password",
   "password-change": "Changed their password",
   "key-use": "Used a key",
   "two-step": "Two-step sign-in",
@@ -217,7 +232,7 @@ export function auditAction(action: string, refused: boolean): string {
   return (refused ? AUDIT_REFUSED[action] : undefined) ?? ACCOUNT_ACTIONS[action] ?? AUDIT_ACTIONS[action] ?? action
 }
 
-const WAYS: Record<string, string> = { lan: "LAN", tailnet: "Tailnet", domain: "Own domain", relay: "patai.ca", unit: "Node" }
+const WAYS: Record<string, string> = { lan: "LAN", tailnet: "Tailscale", domain: "Own name", relay: "patai.ca", unit: "Node" }
 
 export function wayLabel(way: string): string {
   return WAYS[way] ?? way
@@ -238,9 +253,9 @@ export function powerLabel(name: string): string {
   return POWER_MODES[name] ?? name
 }
 
-/** A port's setting in a line: "DHCP", or "Static 192.168.1.20/24 via 192.168.1.1". */
+/** A port's setting in a line: "Automatic", or "Fixed: 192.168.1.20/24 via 192.168.1.1". */
 export function networkSummary(setting: NetworkSetting): string {
-  let words = setting.mode === "static" ? `Static ${setting.address}` : "DHCP"
+  let words = setting.mode === "static" ? `Fixed: ${setting.address}` : "Automatic"
   if (setting.mode === "static" && setting.gateway) words += ` via ${setting.gateway}`
   if (setting.dns.length > 0) words += `, DNS ${setting.dns.join(" ")}`
   return words
