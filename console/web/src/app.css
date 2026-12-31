@@ -214,6 +214,9 @@
 :root {
 	color-scheme: light dark;
 
+	/* The bar's whole height, its hairline included: what sticks under it, and what scrolls beside it, start here. */
+	--bar: calc(3.5rem + 1px + env(safe-area-inset-top));
+
 	--canvas: #f7f7f7;
 	--surface: #ffffff;
 	--surface-secondary: #efefef;
@@ -303,10 +306,15 @@
 	}
 	html {
 		@apply bg-background font-sans text-foreground;
+		scroll-padding-top: calc(var(--bar) + 1rem);
+		/* The scrollbar's space is there on a short page too, so the bar and the side list stay put from page to page. */
+		scrollbar-gutter: stable;
 		-webkit-text-size-adjust: 100%;
 	}
 	body {
 		@apply bg-background text-sm text-foreground antialiased;
 		overflow-wrap: anywhere;
+		/* bits-ui pads the body for the scrollbar a dialog hides, which its kept space already does. */
+		padding-right: 0 !important;
 	}
 }

@@ -1,20 +1,19 @@
 <!-- The bar (patai_docs design/node-ui/plan.md, step 4, layout 2): the node's name, which goes to the grid, and the
      person menu. Nothing else while all is well; when something needs an owner, a count on the person button and on
-     Console. The bar and everything around the page stay put on a page change: only the page changes. -->
+     Console. The bar and everything around the page stay put on a page change: only the page changes. Everyone's pages
+     and the console's each lay themselves out under it ((own) and (console)). -->
 <script lang="ts">
 	import { navigating } from "$app/state"
 	import type { Snippet } from "svelte"
 	import ErrorNote from "#lib/components/ErrorNote.svelte"
 	import AccountMenu from "#lib/components/shell/AccountMenu.svelte"
-	import NetworkTrialBanner from "#lib/components/system/NetworkTrialBanner.svelte"
 	import { Button } from "#lib/components/ui/button/index.ts"
 	import { leaveForSignIn, signInPage } from "#lib/state/api.ts"
 	import { events } from "#lib/state/events.svelte.ts"
-	import { identity, isOwner, session } from "#lib/state/node.svelte.ts"
+	import { identity, session } from "#lib/state/node.svelte.ts"
 
 	let { children }: { children: Snippet } = $props()
 	const me = session()
-	const owner = $derived(isOwner(me.data))
 
 	$effect(() => {
 		if (me.failure?.code === "login") void leaveForSignIn()
@@ -46,26 +45,21 @@
 </script>
 
 {#if me.data}
-	<div class="min-h-svh pb-[calc(2rem+env(safe-area-inset-bottom))]">
-		<header class="sticky top-0 z-30 border-b bg-background pt-[env(safe-area-inset-top)]">
-			<div class="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4">
-				<a href="/" class="min-w-0 truncate font-mono text-sm font-medium">{identity().data?.name}</a>
-				<span class="relative ml-auto h-full w-0">
-					<span
-						aria-live="polite"
-						class="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-sm whitespace-nowrap text-muted-foreground"
-					>
-						{slow ? "Loading" : lost ? "Reconnecting" : ""}
-					</span>
+	<header class="sticky top-0 z-30 h-(--bar) border-b bg-background pt-[env(safe-area-inset-top)]">
+		<div class="mx-auto flex h-full max-w-6xl items-center gap-6 px-4">
+			<a href="/" class="min-w-0 truncate font-mono text-sm font-medium">{identity().data?.name}</a>
+			<span class="relative ml-auto h-full w-0">
+				<span
+					aria-live="polite"
+					class="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-sm whitespace-nowrap text-muted-foreground"
+				>
+					{slow ? "Loading" : lost ? "Reconnecting" : ""}
 				</span>
-				<AccountMenu session={me.data} />
-			</div>
-		</header>
-		<main class="mx-auto grid max-w-6xl gap-4 px-4 py-4 md:py-6">
-			{#if owner}<NetworkTrialBanner />{/if}
-			{@render children()}
-		</main>
-	</div>
+			</span>
+			<AccountMenu session={me.data} />
+		</div>
+	</header>
+	{@render children()}
 {:else if me.error && me.failure?.code !== "login"}
 	<main class="mx-auto grid min-h-svh max-w-sm content-center gap-3 px-4">
 		<ErrorNote error={me.error} />

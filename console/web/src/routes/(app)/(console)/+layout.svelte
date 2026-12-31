@@ -5,6 +5,7 @@
 	import { page } from "$app/state"
 	import type { Snippet } from "svelte"
 	import BackLink from "#lib/components/BackLink.svelte"
+	import Main from "#lib/components/shell/Main.svelte"
 	import SideList from "#lib/components/shell/SideList.svelte"
 	import { buttonVariants } from "#lib/components/ui/button/index.ts"
 	import { CONSOLE_HOME } from "#lib/console.ts"
@@ -23,22 +24,26 @@
 <svelte:head>{#if !owner}<title>{title()}</title>{/if}</svelte:head>
 
 {#if !owner}
-	<div class="grid justify-items-start gap-4 py-6">
-		<h1 class="text-xl font-semibold">Only owners can open this page.</h1>
-		<a href="/" class={buttonVariants()}>Your apps</a>
-	</div>
-{:else if path === CONSOLE_HOME.slice(0, -1)}
-	{@render children()}
-{:else}
-	<div class="grid gap-x-10 md:grid-cols-[14rem_minmax(0,1fr)]">
-		<SideList />
-		<div class="grid max-w-3xl min-w-0 content-start gap-4" style="view-transition-name: page">
-			{#if !ownBack}
-				<BackLink href={fromUsage ? "/usage/" : CONSOLE_HOME} class={cn("-mb-3", !fromUsage && "md:hidden")}>
-					{fromUsage ? "Usage" : "Console"}
-				</BackLink>
-			{/if}
-			{@render children()}
+	<Main class="mx-auto max-w-6xl px-4">
+		<div class="grid justify-items-start gap-4 py-6">
+			<h1 class="text-xl font-semibold">Only owners can open this page.</h1>
+			<a href="/" class={buttonVariants()}>Your apps</a>
 		</div>
+	</Main>
+{:else if path === CONSOLE_HOME.slice(0, -1)}
+	<Main class="mx-auto max-w-6xl px-4">{@render children()}</Main>
+{:else}
+	<div class="mx-auto grid max-w-6xl gap-x-8 px-4 md:grid-cols-[15rem_minmax(0,1fr)]">
+		<SideList />
+		<Main class="max-w-3xl">
+			<div class="grid min-w-0 content-start gap-4" style="view-transition-name: page">
+				{#if !ownBack}
+					<BackLink href={fromUsage ? "/usage/" : CONSOLE_HOME} class={cn("-mb-3", !fromUsage && "md:hidden")}>
+						{fromUsage ? "Usage" : "Console"}
+					</BackLink>
+				{/if}
+				{@render children()}
+			</div>
+		</Main>
 	</div>
 {/if}
