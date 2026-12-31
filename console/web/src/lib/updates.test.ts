@@ -1,22 +1,43 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
-import { checkShown } from "./updates.ts"
+import { previousRelease, releaseState } from "./updates.ts"
 
-test("a node with no channel says so, not that its check failed", () => {
-	const failed = { ok: false, detail: "no update channel is set" }
-	assert.deepEqual(checkShown("", failed), { kind: "no-channel" })
-	assert.deepEqual(checkShown(null, failed), { kind: "no-channel" })
-	assert.deepEqual(checkShown(undefined, null), { kind: "no-channel" })
+const RUNNING = "2026.12.06-1"
+const slot = (version: string, booted: boolean, primary: boolean, state = "normal") => ({ name: "", state, version, booted, primary })
+const settled = {
+	channel: "http://files.example.lan/patai",
+	slots: [slot(RUNNING, true, true), slot("2026.12.05-1", false, false)],
+	check: { time: "", ok: true, detail: "up to date" },
+	tried: "", busy: false, installing: false, percent: 0, step: "", history: [],
+}
+const state = (over: object) => releaseState({ ...settled, ...over }, RUNNING)
+const offered = { time: "", ok: true, detail: "", offered: "2026.12.08-1" }
+
+test("nothing to do: up to date, not looked yet, or no channel", () => {
+	assert.deepEqual(state({}), { kind: "current" })
+	assert.deepEqual(state({ check: { ...offered, offered: RUNNING } }), { kind: "current" })
+	assert.deepEqual(state({ check: null }), { kind: "unchecked" })
+	assert.deepEqual(state({ channel: "", check: { time: "", ok: false, detail: "no update channel is set" } }), { kind: "no-channel" })
+	assert.deepEqual(state({ check: { time: "", ok: false, detail: "no route" } }), { kind: "failed", detail: "no route" })
 })
 
-test("with a channel, a check that failed still says so", () => {
-	const channel = "http://files.example.lan/patai"
-	assert.deepEqual(checkShown(channel, { ok: false, detail: "the channel didn't answer" }), {
-		kind: "failed",
-		detail: "the channel didn't answer",
-	})
-	assert.deepEqual(checkShown(channel, { ok: false, detail: null }), { kind: "failed", detail: "" })
-	assert.deepEqual(checkShown(channel, { ok: true, detail: "up to date" }), { kind: "ok", detail: "up to date" })
-	assert.deepEqual(checkShown(channel, null), { kind: "unchecked" })
+test("a release ready to install, and one the node went back from", () => {
+	assert.deepEqual(state({ check: offered }), { kind: "offered", version: "2026.12.08-1", tried: false })
+	assert.deepEqual(state({ check: offered, tried: "2026.12.08-1" }), { kind: "offered", version: "2026.12.08-1", tried: true })
+})
+
+test("an install under way, then waiting for a restart, whatever the channel says", () => {
+	const installing = { installing: true, busy: true, percent: 40, step: "Copying image...", history: [{ time: "", version: "2026.12.08-1", source: "", state: "running", detail: "" }] }
+	assert.deepEqual(state({ ...installing, check: offered }), { kind: "installing", version: "2026.12.08-1", percent: 40, step: "Copying image" })
+	const slots = [slot(RUNNING, true, false), slot("2026.12.08-1", false, true)]
+	assert.deepEqual(state({ slots, check: offered }), { kind: "waiting", version: "2026.12.08-1" })
+	assert.deepEqual(state({ slots, channel: "" }), { kind: "waiting", version: "2026.12.08-1" })
+})
+
+test("the release before is the other copy's, unless it can't start or is next", () => {
+	assert.equal(previousRelease(settled), "2026.12.05-1")
+	assert.equal(previousRelease({ slots: [slot(RUNNING, true, true), slot("", false, false)] }), "The one it was set up with")
+	assert.equal(previousRelease({ slots: [slot(RUNNING, true, true), slot("2026.12.05-1", false, false, "bad")] }), null)
+	assert.equal(previousRelease({ slots: [slot(RUNNING, true, false), slot("2026.12.08-1", false, true)] }), null)
 })

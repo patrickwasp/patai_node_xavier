@@ -2,6 +2,7 @@
 <script lang="ts">
 	import { Button } from "#lib/components/ui/button/index.ts"
 	import { Label } from "#lib/components/ui/label/index.ts"
+	import { Textarea } from "#lib/components/ui/textarea/index.ts"
 
 	let { label = "Backup key", value = $bindable("") }: { label?: string; value?: string } = $props()
 	let file = $state<HTMLInputElement>()
@@ -16,7 +17,7 @@
 
 <div class="grid gap-1.5">
 	<Label for="backup-key">{label}</Label>
-	<textarea
+	<Textarea
 		id="backup-key"
 		name="secret"
 		bind:value
@@ -24,9 +25,9 @@
 		autocomplete="off"
 		spellcheck={false}
 		placeholder="AGE-SECRET-KEY-PQ-1…"
-		class="w-full rounded-md border border-input bg-transparent px-3 py-2 font-mono text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+		class="font-mono"
 		required
-	></textarea>
+	/>
 	<input bind:this={file} type="file" accept=".txt,text/plain" class="hidden" onchange={read} />
 	<Button type="button" size="sm" variant="ghost" class="justify-self-start" onclick={() => file?.click()}>
 		Choose its file

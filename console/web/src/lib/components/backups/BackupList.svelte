@@ -8,8 +8,8 @@
 	import CurrentPassword from "#lib/components/CurrentPassword.svelte"
 	import ErrorNote from "#lib/components/ErrorNote.svelte"
 	import FormDialog from "#lib/components/FormDialog.svelte"
-	import Panel from "#lib/components/Panel.svelte"
-	import Spinner from "#lib/components/Spinner.svelte"
+	import Empty from "#lib/components/list/Empty.svelte"
+	import Section from "#lib/components/list/Section.svelte"
 	import DataTable from "#lib/components/table/DataTable.svelte"
 	import RowActions from "#lib/components/table/RowActions.svelte"
 	import type { Column } from "#lib/components/table/table.ts"
@@ -88,7 +88,7 @@
 		{ id: "created", header: "Made", value: (b) => b.created, cell: madeCell, searchable: false, class: "font-medium" },
 		{ id: "unit", header: "From", value: (b) => b.unit ?? "", facet: {}, cell: fromCell },
 		{ id: "size", header: "Size", value: (b) => b.size, numeric: true, cell: sizeCell },
-		{ id: "key", header: "Key", value: (b) => b.key_id ?? "", facet: {}, class: "font-mono text-xs", cell: keyCell },
+		{ id: "key", header: "Key", value: (b) => b.key_id ?? "", facet: {}, class: "font-mono text-xs", cell: keyCell, lead: "Key" },
 		{ id: "release", header: "Release", value: (b) => b.release ?? "", class: "text-muted-foreground", hidden: true },
 		{ id: "actions", header: "Actions", cell: actionsCell, actions: true },
 	]
@@ -127,18 +127,18 @@
 {/snippet}
 
 {#snippet refresh()}
-	<Button size="sm" variant="ghost" disabled={loading} onclick={() => void load()}>
+	<Button size="sm" variant="ghost" class="-mr-2 -mb-1.5" disabled={loading} onclick={() => void load()}>
 		<RefreshCw aria-hidden="true" />
 		Refresh
 	</Button>
 {/snippet}
 
-<Panel id="restore" title="Backups" action={refresh}>
+<Section id="restore" title="Backups" action={refresh}>
 	<ErrorNote {error} />
 	{#if checked}
 		<CheckNote of={checked} job={check.job} busy={check.busy} error={check.error} running={backups.running} />
 	{/if}
-	{#if list === null && loading}<Spinner />{/if}
+	{#if list === null && loading}<Empty title="Reading them from where they go" />{/if}
 	{#if list}
 		<DataTable
 			id="backups"
@@ -146,7 +146,7 @@
 			data={list}
 			{columns}
 			rowId={(b) => b.name}
-			empty="None there yet."
+			empty="No backups yet"
 			sort={{ id: "created", desc: true }}
 		/>
 	{/if}
@@ -177,4 +177,4 @@
 		</Label>
 		<CurrentPassword />
 	</FormDialog>
-</Panel>
+</Section>

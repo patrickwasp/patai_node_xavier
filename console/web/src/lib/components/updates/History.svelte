@@ -1,6 +1,6 @@
 <!-- Every install this node has tried, newest first. -->
 <script lang="ts">
-	import Panel from "#lib/components/Panel.svelte"
+	import Section from "#lib/components/list/Section.svelte"
 	import DataTable from "#lib/components/table/DataTable.svelte"
 	import type { Column } from "#lib/components/table/table.ts"
 	import { when } from "#lib/format.ts"
@@ -45,15 +45,15 @@
 {#snippet whenCell(install: Install)}{when(install.time)}{/snippet}
 
 {#if history.length > 0}
-	<Panel title="History">
+	<Section title="History">
 		<DataTable
 			id="installs"
 			label="History"
 			data={history}
 			{columns}
 			rowId={(install) => String(install.order)}
-			empty="Nothing yet."
+			empty="Nothing yet"
 			sort={{ id: "time", desc: true }}
 		/>
-	</Panel>
+	</Section>
 {/if}
