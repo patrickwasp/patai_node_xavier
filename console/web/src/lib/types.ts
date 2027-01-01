@@ -108,6 +108,7 @@ export type Token = {
 export type DiskStatus = {
   state: "ready" | "undecided" | "foreign" | "absent" | "unmounted"
   size: number
+  /** Of a disk waiting for an answer only. How full the one in use is comes in the report (report.ts, dataDisk). */
   used: number
 }
 

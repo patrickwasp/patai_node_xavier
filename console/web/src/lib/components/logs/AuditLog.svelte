@@ -7,7 +7,7 @@
 	import { Badge } from "#lib/components/ui/badge/index.ts"
 	import { Button } from "#lib/components/ui/button/index.ts"
 	import { capitalise, when } from "#lib/format.ts"
-	import { actorLabel, auditAction, wayLabel } from "#lib/labels.ts"
+	import { actorLabel, appTitle, auditAction, auditRefused, auditTarget, wayLabel } from "#lib/labels.ts"
 	import { api, plainError } from "#lib/state/api.ts"
 	import { resource } from "#lib/state/cache.svelte.ts"
 	import type { AuditEntry } from "#lib/types.ts"
@@ -36,7 +36,6 @@
 	}
 
 	const actor = (entry: AuditEntry) => actorLabel(entry.actor, entry.actor_name)
-	const refused = (entry: AuditEntry) => entry.result !== "ok" && entry.result !== "queued"
 	const result = (entry: AuditEntry) => capitalise(entry.result) + (entry.count > 1 ? ` ×${entry.count}` : "")
 
 	const columns: Column<AuditEntry>[] = [
@@ -58,10 +57,10 @@
 			class: "text-xs text-muted-foreground",
 		},
 		{ id: "actor", header: "Who", value: actor, facet: {}, class: "font-medium" },
-		{ id: "action", header: "What", value: (entry) => auditAction(entry.action, refused(entry)), facet: {}, cell: actionCell, title: true, class: "whitespace-normal" },
+		{ id: "action", header: "What", value: (entry) => auditAction(entry.action, auditRefused(entry)), facet: {}, cell: actionCell, title: true, class: "whitespace-normal" },
 		{ id: "person", header: "Whom", value: (entry) => entry.person_name ?? "", facet: {}, folded: (entry) => entry.person_name !== actor(entry) },
-		{ id: "target", header: "On", value: (entry) => entry.target, class: "max-w-56 font-mono text-xs whitespace-normal wrap-break-word" },
-		{ id: "app", header: "App", value: (entry) => entry.app, facet: {}, hidden: true },
+		{ id: "target", header: "On", value: auditTarget, cell: targetCell, class: "max-w-56 min-w-28 whitespace-normal wrap-anywhere" },
+		{ id: "app", header: "App", value: (entry) => appTitle(entry.app), facet: {}, hidden: true },
 		{ id: "device", header: "Device", value: (entry) => entry.device, facet: {}, hidden: true },
 		{ id: "result", header: "Result", value: result, facet: {}, hidden: true },
 		{
@@ -90,8 +89,13 @@
 </script>
 
 {#snippet actionCell(entry: AuditEntry)}
-	{auditAction(entry.action, refused(entry))}{#if entry.count > 1}{" "}×{entry.count}{/if}
-	{#if refused(entry)}<Badge variant="destructive" class="ml-1">{capitalise(entry.result)}</Badge>{/if}
+	{auditAction(entry.action, auditRefused(entry))}{#if entry.count > 1}{" "}×{entry.count}{/if}
+	{#if auditRefused(entry)}<Badge variant="destructive" class="ml-1">{capitalise(entry.result)}</Badge>{/if}
+{/snippet}
+
+<!-- A name as the node has it, or words. -->
+{#snippet targetCell(entry: AuditEntry)}
+	<span class={entry.kind === "account" ? undefined : "font-mono text-xs"}>{auditTarget(entry)}</span>
 {/snippet}
 
 {#snippet loadMore()}

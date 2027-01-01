@@ -1,4 +1,4 @@
-<!-- Every install this node has tried, newest first. -->
+<!-- Every install this node has tried, newest first, and those it went back from. -->
 <script lang="ts">
 	import Section from "#lib/components/list/Section.svelte"
 	import DataTable from "#lib/components/table/DataTable.svelte"
@@ -6,17 +6,18 @@
 	import { when } from "#lib/format.ts"
 	import { installSource, installState } from "#lib/labels.ts"
 	import { tones } from "#lib/tones.ts"
-	import type { UpdateInstall, Updates } from "#lib/types.ts"
+	import type { Rollback } from "#lib/report.ts"
+	import type { Updates } from "#lib/types.ts"
+	import { installs, type Installed } from "#lib/updates.ts"
 
-	type Install = UpdateInstall & { order: number }
-
-	let { updates }: { updates: Updates } = $props()
+	let { updates, rollbacks }: { updates: Updates; rollbacks: Rollback[] } = $props()
 	// A node may not know the date, so the order it lists installs in is the true one.
-	const history = $derived(updates.history.map((install, order) => ({ ...install, order })))
+	const history = $derived(installs(updates.history, rollbacks))
+	const stateOf = (install: Installed) => (install.back === null ? installState(install.state) : "Went back")
 
-	const columns: Column<Install>[] = [
+	const columns: Column<Installed>[] = [
 		{ id: "version", header: "Release", value: (install) => install.version, class: "font-medium" },
-		{ id: "state", header: "State", value: (install) => installState(install.state), cell: stateCell, facet: {} },
+		{ id: "state", header: "State", value: stateOf, cell: stateCell, facet: {} },
 		{ id: "source", header: "How", value: (install) => installSource(install.source), facet: {} },
 		// Newest first in the list, so a later one has a smaller place in it.
 		{
@@ -30,19 +31,19 @@
 		{
 			id: "detail",
 			header: "Why it failed",
-			value: (install) => (install.state === "failed" ? install.detail : ""),
+			value: (install) => (install.state === "failed" ? install.detail : (install.back ?? "")),
 			class: "font-mono text-xs whitespace-normal wrap-anywhere",
 		},
 	]
 </script>
 
-{#snippet stateCell(install: Install)}
-	<span class={install.state === "failed" ? tones.bad.text : install.state === "ok" ? "" : tones.warn.text}
-		>{installState(install.state)}</span
+{#snippet stateCell(install: Installed)}
+	<span class={install.state === "failed" ? tones.bad.text : install.state === "ok" && install.back === null ? "" : tones.warn.text}
+		>{stateOf(install)}</span
 	>
 {/snippet}
 
-{#snippet whenCell(install: Install)}{when(install.time)}{/snippet}
+{#snippet whenCell(install: Installed)}{when(install.time)}{/snippet}
 
 {#if history.length > 0}
 	<Section title="History">

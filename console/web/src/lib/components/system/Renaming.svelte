@@ -8,7 +8,8 @@
 	import { identity } from "#lib/state/node.svelte.ts"
 	import { byName } from "#lib/system.ts"
 
-	const ABOUT_A_RESTART_MS = 60_000
+	// When the node's pages answer again: 80 s on the Xavier.
+	const ABOUT_A_RESTART_MS = 90_000
 
 	let { name }: { name: string } = $props()
 	// The node as this page reached it, before the new name: the page may hear of the new one before it reloads.
@@ -23,7 +24,7 @@
 
 {#if lost}
 	<span class="grid justify-items-center gap-3">
-		<span>It's {name}.local in about a minute.</span>
+		<span>It's {name}.local in about two minutes.</span>
 		{#if up}<Button href="https://{name}.local/">Open {name}.local</Button>{:else}<Button disabled>Open {name}.local</Button>{/if}
 		{#if node?.fingerprint}
 			<span>Your browser may warn about the name. It's the node if the fingerprint is</span>

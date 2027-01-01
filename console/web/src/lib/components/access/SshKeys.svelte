@@ -24,7 +24,7 @@
 	const columns: Column<SshKey>[] = [
 		{ id: "name", header: "Name", value: (key) => key.comment || key.type, class: "font-medium" },
 		{ id: "type", header: "Type", value: (key) => key.type, facet: {}, class: "font-mono text-xs" },
-		{ id: "fingerprint", header: "Fingerprint", value: (key) => key.fingerprint, class: "font-mono text-xs text-muted-foreground" },
+		{ id: "fingerprint", header: "Fingerprint", value: (key) => key.fingerprint, class: "min-w-40 font-mono text-xs whitespace-normal wrap-anywhere text-muted-foreground" },
 		{ id: "actions", header: "Actions", cell: actionsCell, actions: true },
 	]
 </script>

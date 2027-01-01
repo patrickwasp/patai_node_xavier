@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
-import { previousRelease, releaseState } from "./updates.ts"
+import { installs, previousRelease, releaseState, wentBackFrom } from "./updates.ts"
 
 const RUNNING = "2026.12.06-1"
 const slot = (version: string, booted: boolean, primary: boolean, state = "normal") => ({ name: "", state, version, booted, primary })
@@ -46,4 +46,27 @@ test("the release before is the other copy's, unless it can't start or is next",
 	assert.equal(previousRelease({ slots: [slot(RUNNING, true, true), slot("", false, false)] }), "The one it was set up with")
 	assert.equal(previousRelease({ slots: [slot(RUNNING, true, true), slot("2026.12.05-1", false, false, "bad")] }), null)
 	assert.equal(previousRelease({ slots: [slot(RUNNING, true, false), slot("2026.12.08-1", false, true)] }), null)
+})
+
+test("a release it went back from is news until another is installed", () => {
+	const back = { version: "2026.12.08-1", time: "2026-12-08T10:00:00Z", reason: "failed units: a.service" }
+	const at = (tried: string, installed?: string, rollbacks = [back]) => {
+		const history = installed ? [{ version: tried, time: installed, state: "ok", source: "file", detail: "" }] : []
+		return wentBackFrom({ tried, history }, RUNNING, rollbacks)
+	}
+	assert.equal(at("2026.12.08-1"), back)
+	assert.equal(at("2026.12.08-1", "2026-12-08T09:00:00Z"), back)
+	// Installed again since, and waiting for a restart.
+	assert.equal(at("2026.12.08-1", "2026-12-09T09:00:00Z"), null)
+	assert.equal(at("2026.12.08-1", undefined, []), null)
+	assert.equal(at(RUNNING), null)
+	assert.equal(at(""), null)
+})
+
+test("history says which install it went back from, and why", () => {
+	const install = (version: string, time: string, state = "ok") => ({ version, time, state, source: "file", detail: "" })
+	const history = [install("2", "2026-12-09"), install("2", "2026-12-07"), install("1", "2026-12-06"), install("2", "2026-12-05", "failed")]
+	const rows = installs(history, [{ version: "2", time: "2026-12-08", reason: "failed units: a.service" }, { version: "0", time: "2026-12-01", reason: null }])
+	assert.deepEqual(rows.map((row) => row.back), [null, "failed units: a.service", null, null])
+	assert.deepEqual(rows.map((row) => row.order), [0, 1, 2, 3])
 })

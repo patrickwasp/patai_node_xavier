@@ -9,21 +9,26 @@
 	import PageHead from "#lib/components/PageHead.svelte"
 	import { bytes } from "#lib/format.ts"
 	import { diskTitle, needsAnswer } from "#lib/disk.ts"
+	import { dataDisk } from "#lib/report.ts"
 	import { resource } from "#lib/state/cache.svelte.ts"
 	import type { DiskStatus } from "#lib/types.ts"
 	import { cn } from "#lib/utils.ts"
 
 	const r = resource<DiskStatus>("/api/v1/disk")
 	const disk = $derived(r.data)
+	const status = resource<unknown>("/api/v1/status")
+	const filled = $derived(dataDisk(status.data))
 </script>
 
 <PageHead title="Data disk" />
 <ErrorNote error={r.error} />
 {#if disk?.state === "ready"}
 	<List>
-		<Fact label="Size" value={bytes(disk.size)} />
-		<Fact label="Used" value={bytes(disk.used)} />
-		<Fact label="Left" value={bytes(Math.max(0, disk.size - disk.used))} />
+		<Fact label="Size" value={bytes(filled?.size ?? disk.size)} />
+		{#if filled}
+			<Fact label="Used" value={bytes(filled.used)} />
+			<Fact label="Left" value={bytes(Math.max(0, filled.size - filled.used))} />
+		{/if}
 	</List>
 {:else if disk && needsAnswer(disk)}
 	<div class={cn(box, "grid gap-3 p-4")}>

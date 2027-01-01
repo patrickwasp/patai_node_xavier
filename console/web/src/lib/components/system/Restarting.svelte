@@ -17,7 +17,7 @@
 		<div class="grid max-w-sm justify-items-center gap-3 text-center">
 			<Spinner class="size-8" />
 			<p class="text-lg font-semibold">The node is restarting</p>
-			<Muted>{#if children}{@render children()}{:else}About a minute. This page carries on by itself.{/if}</Muted>
+			<Muted>{#if children}{@render children()}{:else}About two minutes. This page carries on by itself.{/if}</Muted>
 			{#if restart.slow}
 				<Notice level="warn" title="This is taking longer than it should" class="text-left">
 					Check its power and network cable. If its address changed, its screen shows the new one.
