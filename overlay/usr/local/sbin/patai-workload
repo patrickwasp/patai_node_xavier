@@ -306,6 +306,23 @@ def settings_of(app, found, state, use=None):
     return {"model": use, "values": values, "defaults": defaults, "changed": changed, "limits": limits}
 
 
+def container_env(found, profile, use, values):
+    """What a service's container is given: its profile's settings, its model's over them, and the owner's over those."""
+    env = profile_env(found, profile)
+    if use:
+        env.update(model_env(found, use))
+    env.update(settings_env(found, values))
+    return env
+
+
+def beside_model(found, use, values):
+    """What the service keeps in memory beside whichever model it runs, in MiB: the cap its manifest's memory names as
+    "also", as its container is given it. llama-server's cache of past prompts fills to its cap and stays there, so it
+    counts whole, for an owner's own model too."""
+    also = (found.get("memory") or {}).get("also")
+    return int(container_env(found, found.get("profile", ""), use, values).get(also) or 0) if also else 0
+
+
 def memory_of(app, found, state, models=None):
     """The service's measured peak, in MiB, for the model it would run and its settings."""
     use = library(app, found, models)["use"]
@@ -330,7 +347,7 @@ def memory_of(app, found, state, models=None):
         # with sliding-window layers needs them to take up a prompt it shares only the start of.
         requests = int(values.get("parallel") or 1) * memory.get("request_mib", 0)
         context = passed(declared(found).get("context") or {"name": "context"}, values)
-        return int(base + rate * int(context or 0) / 1024 + requests)
+        return int(base + rate * int(context or 0) / 1024 + requests) + beside_model(found, use, values)
     profiles = found.get("profiles") or {}
     return int((profiles.get(found.get("profile")) or {}).get("memory_mib") or 0)
 
@@ -1138,14 +1155,12 @@ def serve_one(app):
             say(f"{app}: its model changed while it was checked, so it starts again")
             return True
         try:
-            env = profile_env(found, profile)
             setting, use = (found.get("model") or {}).get("env"), checked
+            env = container_env(found, profile, use if setting else "", settings_of(app, found, state, use)["values"])
             if setting:
                 if not ENV_KEY.fullmatch(setting) or not ENV_VALUE.fullmatch(use) or not use:
                     raise Failed(f"its model, {use or 'none'}, can't be passed on")
-                env.update(model_env(found, use))
                 env[setting] = use
-            env.update(settings_env(found, settings_of(app, found, state, use)["values"]))
             env.update(app_env(app, state))
             env.update(secrets_env(app, found))
             once = once_given(app, found)

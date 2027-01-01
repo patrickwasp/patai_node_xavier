@@ -28,10 +28,10 @@ behind them. Two apps can share a service, which runs once. The recipes and mani
 | `name`, `title`, `version`, `licences` | The service, and the licences of what it runs |
 | `gpu`, `ready`, `networks` | Whether it uses the GPU, the loopback address of its ready check, or `healthcheck` for one with no HTTP, whose recipe has a health check Docker runs, and Docker networks it joins |
 | `image` | The image on GHCR: `ref`, manifest `digest`, Docker `id`, its `layers` (digest and size) with their total `size`, and its `unpacked` size |
-| `models` | Pinned models: `name`, `title`, whether `default` (kept unless the owner says otherwise), `dir`, `sha256`, `size`, `url`, the `mirror` that has a whole copy, and the `notices`, its licence and any notices in the recipe's `notices/`, that go beside the copy. `files` are more a model needs beside it, such as a vision projector or an MTP draft, kept and removed with it. `env` is what it needs over the profile, `settings` its defaults, `limits` its bounds, and `memory` its measured peak: `base_mib`, `kv_mib_per_1k` and `request_mib`, what each request at once keeps of its checkpoints |
+| `models` | Pinned models: `name`, `title`, whether `default` (kept unless the owner says otherwise), `dir`, `sha256`, `size`, `url`, the `mirror` that has a whole copy, and the `notices`, its licence and any notices in the recipe's `notices/`, that go beside the copy. `files` are more a model needs beside it, such as a vision projector or an MTP draft, kept and removed with it. `env` is what it needs over the profile, `settings` its defaults, `limits` its bounds, and `memory` its measured peak: `base_mib`, `kv_mib_per_1k` and `request_mib`, what each request at once keeps of its checkpoints, without what the service's own `memory` adds |
 | `model` | How it takes models: `env` names the setting a one-at-a-time service reads its model from, `dir` where owners' own go, and `formats` what they can be (`gguf`, `safetensors`) |
 | `profiles`, `profile` | Settings sets with what each takes in memory, and the default one |
-| `memory` | For a service whose peak goes by a setting rather than a model, such as the image engine by largest size |
+| `memory` | For a service whose peak goes by a setting rather than a model, such as the image engine by largest size, `by` and its `values`. `also` names a cap in MiB its container is given, such as llama-server's `LLAMA_ARG_CACHE_RAM`, which counts on top of whichever model it runs |
 | `settings` | What an owner can change: a name, title, type (`int`, `number`, `choice`, `bool`), range or choices, default, and the variable it sets, or `for: gateway` |
 | `secrets` | Variables the owner gives, such as a search provider's key, `made` ones the service makes for itself, or ones given `once`, such as the password of an account it makes at its first start |
 | `data` | A folder of its own, `/data/<service>`, made for `uid`, which every backup holds whole (`console.md`, Backups) but for the folders in it `cache` names, which hold only what the service makes again, such as agentic-api's unpacked runtime. `backup: link` says the service writes each file once and never changes it, so a backup takes links to them while it's paused, at once, rather than copies. `backup: postgres`, with `database` and `user` as its compose file makes them, says it's a Postgres server's folder, which a backup holds as a dump that any node's Postgres loads; its image loads one left in its empty folder at its first start. A Postgres one says its `cluster`, the folder its image runs, and the older majors it `upgrades` from. One whose data has a format of its own, such as Chat's schema, says it as `format`, its `version` and `floor`, from its image's label, and the Postgres service its database is in as `postgres` (`updates.md`, Data across slots) |
@@ -193,8 +193,9 @@ container reached the internet, the LAN and any name.
 
 **Chat's default model** is Qwen3.6 35B-A3B, unsloth's file with Qwen's MTP head, which drafts 2 tokens ahead for it,
 and its vision projector, with thinking off: 99.5% on the benchmark, all 12 of its agent tasks and all 9 of its Codex
-tasks in 19 minutes, at about 24 tokens/s for one conversation, from 19.3 GiB for two of 64k (patai_docs
-`notes/models.md`). The other pinned models are an owner's choice, as are their own GGUF files. Gemma 4 26B-A4B QAT,
+tasks in 19 minutes, at about 24 tokens/s for one conversation, from 21.6 GiB for two of 64k, its prompt cache full
+(patai_docs `notes/models.md`). The other pinned models are an owner's choice, as are their own GGUF files. Gemma 4
+26B-A4B QAT,
 the default before it, passed 11 and 6, writes faster for one conversation, 31 tokens/s, and points at small targets
 in a screenshot more often, 7 of 7 against 6; its MTP draft guesses 2 tokens ahead, as do the smaller Gemma 4s', 12B,
 E4B and E2B, with which one conversation writes 1.8, 1.5 and 1.24 times as fast. Each pin has its own defaults, such
@@ -274,13 +275,13 @@ bounded, and images come back as `b64_json` only: the node keeps none. A model p
 settings don't allow is made as near as they do, its shape first, and the answer's `size` says which. Each largest
 size makes a portrait and a landscape of no more pixels than its square, such as 448×576 at 512.
 
-**Beside a large chat model** Images doesn't fit: with Gemma 4 26B and the other apps on, 1.0 GiB of the 26 is left.
-Measured on patai-dev 2026-11-17, one model at a time with the GPU's pool already filled by earlier work, so lower
-than the figures above: FLUX.2 klein Q8_0 peaked at 7.0, 9.6 and 12.7 GiB at 512, 768 and 1024, and unsloth's Q3_K_M
-at 6.3, 7.7 and 10.5, at the same speed (15, 30 and 58 s) and much the same pictures. Measured again from an empty pool,
-with the apps that use the chat model stopped: Q8_0 with its Qwen3 4B text encoder at Q8_0 peaked at 8.3, 10.7 and 14.1
-GiB; Qwen's own Q4_K_M of the encoder saves 1.3 GiB at each size, and with Q3_K_M 3.3, at 5.0, 7.4 and 10.9, as fast,
-some pictures laid out a little differently.
+**Beside a large chat model** Images doesn't fit: with Qwen3.6 and Chat's other services on, 0.6 GiB of the 26 is
+left, and Images needs 10.7 at 512. Measured on patai-dev 2026-11-17, one model at a time with the GPU's pool already
+filled by earlier work, so lower than the figures above: FLUX.2 klein Q8_0 peaked at 7.0, 9.6 and 12.7 GiB at 512, 768
+and 1024, and unsloth's Q3_K_M at 6.3, 7.7 and 10.5, at the same speed (15, 30 and 58 s) and much the same pictures.
+Measured again from an empty pool, with the apps that use the chat model stopped: Q8_0 with its Qwen3 4B text encoder
+at Q8_0 peaked at 8.3, 10.7 and 14.1 GiB; Qwen's own Q4_K_M of the encoder saves 1.3 GiB at each size, and with Q3_K_M
+3.3, at 5.0, 7.4 and 10.9, as fast, some pictures laid out a little differently.
 
 ### Voice
 
@@ -295,10 +296,10 @@ some pictures laid out a little differently.
   against their release's manifest. It makes no connection: of the network it has only a server's, which isn't
   started here, and it reads no environment and names no address. The anonymous usage counts Cactus's README speaks of
   are its Python package's, which isn't in the image; `CACTUS_TELEMETRY=0` is set anyway. Its source for 4.1.0, commit
-  89a1c50, isn't public, so that's read from the binary (checked 2026-11-20). Whisper small at 8 bits and large-v3 turbo at 5 bits are choices, in 99 languages
-  and better with names and numbers. With CUDA each takes more than its file, 1.26 and 1.58 GiB: beside the 26B and Chat,
-  small fits with 62 MiB to spare, and turbo doesn't. On the CPU alone small took 15 to 25 s for an 11 s recording, so it
-  stays on the GPU.
+  89a1c50, isn't public, so that's read from the binary (checked 2026-11-20). Whisper small at 8 bits and large-v3 turbo
+  at 5 bits are choices, in 99 languages and better with names and numbers. With CUDA each takes more than its file,
+  1.26 and 1.58 GiB: with Chat on Qwen3.6 small is 423 MiB over and turbo 743, while beside Gemma 4 12B, gpt-oss or a
+  smaller model both fit. On the CPU alone small took 15 to 25 s for an 11 s recording, so it stays on the GPU.
 - **Text to speech** is `patai-speech`, the recipe's own, on 4 of the CPU's 8 cores, with two engines, each with one
   voice for each of English, German, Spanish, French, Italian, Polish and Portuguese: Piper's voices, and sanoTTS's
   (Ampixa), 15 to 100 times smaller, rougher, in NumPy. In OpenAI's shape and more: `input` of up to 4,096 characters,
@@ -644,8 +645,9 @@ Each setting has a default, and Reset puts them all back. A change restarts only
 | Waiting | 2 | Images queued before the next is refused |
 
 llama-server's cache of past prompts is capped at 2 GiB, not a setting: without the cap a node ran out of memory and
-hung. With Gemma 4 26B a chat of 6,000 tokens takes 1.3 GiB there, and llama-server saves every idle slot to it at each
-new request, so a conversation that loses its slot is there at its next message only if nothing else was saved in
+hung. It fills within a few conversations and stays full, so all 2 GiB count in what each model needs (Memory). With
+Gemma 4 26B a chat of 6,000 tokens takes 1.3 GiB there, and llama-server saves every idle slot to it at each new
+request, so a conversation that loses its slot is there at its next message only if nothing else was saved in
 between: its slot is what keeps it. Each request keeps up to 6 context checkpoints, 32k apart: a model with
 sliding-window layers, such as Gemma 4, needs one to take up a prompt it shares only the start of, as a new conversation
 does its system prompt, and at llama-server's own 32 a long conversation held 6.7 GiB. llama-server v1.0.0 makes one
@@ -1010,15 +1012,41 @@ and pip. A shell, files and Python, with no sudo, no browser and no desktop. Onl
 
 What the apps that are on need has to fit the **26 GiB kept for apps**, and the 512 MiB reserved for a computer while
 Chat's Computer is on, which adds to the budget and only a computer can use (The computer). A change that would take it past that, and
-further than it was, is refused, naming what takes what. Each service's peak is measured alone: a pinned language
-model's at a size plus a rate for each 1k of context, and what each request at once keeps of its checkpoints, the image
-engine's for each largest size, anything else's by its profile. Context counts for each request at once. With Chat and
-the AI API on, two conversations of 64k fit with every pinned model but three, whose pins keep 32k: Gemma 4 26B, which
-would take 23.3 GiB, Inkling-2-Mini, 23.9, and Qwen3 30B, whose cache takes 100 MiB for each 1k, for one at a time.
-An owner's own model is estimated from its file until it's measured. Peaks are measured with nvmap's pool
-counted, so added up they run high, and 26 GiB leaves at least 3.4 of the 30.3 the OS doesn't use. Within the OS's
-share the console's services, Docker's daemons, SSH and mDNS keep their memory under pressure (`console.md`, Memory). With
-the computer's reservation at least 2.9 stays. No other app has a reservation, and CUDA memory can't have one.
+further than it was, is refused, naming what takes what. Each service's peak is measured alone: a language model's as
+below, the image engine's for each largest size, anything else's by its profile.
+
+**A chat model's figure** is its size, a rate for each 1k of context, what each request at once keeps of its
+checkpoints, and llama-server's cache of past prompts, whole at its cap of 2 GiB (`memory.also`), since it fills within
+a few conversations and stays full. Context counts for each request at once. An owner's own model is estimated from its
+file until it's measured, and gets the cache added too. The pins' sizes are set so each figure is 100 MiB over the most
+the model took, 200 for Muse Glimmer, on patai-dev on 2027-01-01 (llama.cpp v1.3.0, its pin's defaults, `MemAvailable`
+every 0.1 s): with the cache full, a conversation in every slot, then one slot writing a long answer while the other took new prompts, which
+pushes the first one's checkpoints out of the cache it shared them with. Repeats came within 10 MiB. `Pins` in
+`tests/patai-workload.py` holds the measurements, so a new pin needs one.
+
+| Model | Requests at once | Most it took, MiB | Set aside | Left beside Chat's other services, and the AI API |
+| --- | --- | --- | --- | --- |
+| Qwen3.6 35B-A3B, the default | 2 of 64k | 21,988 | 22,088 | 601 |
+| Gemma 4 26B | 2 of 32k | 22,971 | 23,071 | 382 over |
+| Muse Glimmer 1.5 30B | 2 of 64k | 23,287, in a run a reset cut short | 23,487 | 798 over |
+| Inkling-2-Mini | 2 of 32k | 23,300 | 23,400 | 711 over |
+| Qwen3 30B | 1 of 32k | 24,125 | 24,225 | 1,536 over |
+| LFM2.5 24B | 2 of 64k | 19,233 | 19,333 | 3,356 |
+| gpt-oss 20B | 2 of 64k | 18,113 | 18,213 | 4,476 |
+| Gemma 4 12B | 2 of 64k | 17,954 | 18,054 | 4,635 |
+| Qwen2.5 7B | 2 of 64k | 11,885 | 11,985 | 10,704 |
+| Gemma 4 E4B | 2 of 64k | 10,574 | 10,674 | 12,015 |
+| Gemma 4 E2B | 2 of 64k | 7,354 | 7,454 | 15,235 |
+| LFM3 1.7B | 2 of 64k | 6,827 | 6,927 | 15,762 |
+
+The four that are over are refused beside Chat with its defaults, until something gives way: one request at once, Text
+to speech off or Embeddings off is enough for each but Qwen3 30B, which needs 16k of context. A node already on one
+keeps it, as only a change that takes more is refused. Images at 512 fits beside E4B, E2B and LFM3.
+
+Peaks are measured with nvmap's pool counted, so added up they run high, and 26 GiB leaves at least 3.4 of the 30.3
+the OS doesn't use. Within the OS's share the console's services, Docker's daemons, SSH and mDNS keep their memory
+under pressure (`console.md`, Memory). With the computer's reservation at least 2.9 stays. No other app has a
+reservation, and CUDA memory can't have one.
 
 ## Measured
 

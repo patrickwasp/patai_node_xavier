@@ -1074,10 +1074,76 @@ class Admission(Base):
         self.assertIsNone(self.run_it("set", "llama", '{"parallel": 3}'))
         self.assertEqual(self.w.needs(self.w.desired())["llama"], 12000 + 3 * 800)
 
+    def test_what_the_service_keeps_beside_any_model_counts_once(self):
+        found = json.loads(open(f"{self.root}/recipes/llama/manifest.json").read())
+        found["memory"] = {"also": "CACHE_RAM"}
+        found["profiles"]["standard"]["env"] = {"CACHE_RAM": "2048"}
+        found["models"][1]["env"] = {"CACHE_RAM": "512"}
+        self.write("recipes/llama/manifest.json", json.dumps(found))
+        needs = lambda use, own=(): self.w.needs(self.w.desired(), {"llama": {"have": [use], "use": use, "own": list(own)}})["llama"]
+        # 12000, 800 for 8k of context, and the profile's cap, whole.
+        self.assertEqual(needs("a.gguf"), 12000 + 800 + 2048)
+        # A model with a cap of its own counts that one, as its container is given it.
+        self.assertEqual(needs("big.gguf"), 20000 + 800 + 512)
+        # An owner's own model fills the same cache.
+        self.assertEqual(needs("mine.gguf", [{"name": "mine.gguf", "sha256": "c" * 64, "size": 8 * 2**30, "url": ""}]),
+                         8192 + 1024 + 96 * 8 + 2048)
+
     def test_an_owners_model_is_estimated_from_its_file(self):
         self.write("provision/models.json", json.dumps({"llama": {"have": ["a.gguf", "mine.gguf"], "use": "mine.gguf", "own": [
             {"name": "mine.gguf", "sha256": "c" * 64, "size": 8 * 2**30, "url": ""}]}}))
         self.assertEqual(self.w.needs(self.w.desired())["llama"], 8192 + 1024 + 96 * 8)
+
+
+# What each of Chat's pinned models took on patai-dev, in MiB, at its pin's defaults: how far MemAvailable fell with
+# llama-server's prompt cache full and every request's checkpoints made (docs/apps.md, Memory).
+TOOK = {
+    "Qwen3.6-35B-A3B-MTP-UD-IQ3_XXS.gguf": 21988,
+    "gemma-4-26B-A4B-it-qat-UD-Q4_K_XL.gguf": 22971,
+    "gpt-oss-20b-MXFP4.gguf": 18113,
+    "gemma-4-12b-it-qat-q4_0.gguf": 17954,
+    "gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf": 10574,
+    "gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf": 7354,
+    "Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf": 24125,
+    "Muse-Glimmer-1.5-30B-UD-Q4_K_XL.gguf": 23287,
+    "Inkling-2-Mini-UD-IQ4_XS.gguf": 23300,
+    "LFM2.5-24B-A2B-QAD-Q4_0.gguf": 19233,
+    "LFM3-1.7B-Q8_0.gguf": 6827,
+    "Qwen2.5-7B-Instruct-Q4_K_M.gguf": 11885,
+}
+
+
+@unittest.skipUnless(os.path.isdir(os.path.join(HERE, "..", "workloads")), "the release's own manifests aren't here")
+class Pins(Base):
+    """The manifests this release ships, by the sum a node does."""
+
+    def setUp(self):
+        super().setUp()
+        self.w.RECIPES, self.w.APPS = (os.path.join(HERE, "..", folder) for folder in ("workloads", "apps"))
+        self.found = self.w.manifest("llama-cpp")
+
+    def figure(self, name, settings=None):
+        state = {"chosen": ["chat"], "apis": {}, "settings": {"llama-cpp": {name: settings or {}}}}
+        return self.w.memory_of("llama-cpp", self.found, state, {"llama-cpp": {"have": [name], "use": name}})
+
+    def test_each_chat_model_is_set_aside_what_it_took(self):
+        self.assertEqual(set(TOOK), {pin["name"] for pin in self.found["models"]})
+        for name, took in TOOK.items():
+            self.assertTrue(took <= self.figure(name) <= took + 300, f"{name} took {took} MiB, and {self.figure(name)} are set aside")
+
+    def test_chats_default_model_fits_with_both_apps_on(self):
+        use = next(pin["name"] for pin in self.found["models"] if pin.get("default"))
+        apps = ("chat", "ai-api")
+        on = {app: [api["name"] for api in self.w.app_manifest(app)["apis"] if api.get("default") or api.get("always")] for app in apps}
+        state, models = {"chosen": list(apps), "apis": on, "settings": {}}, {"llama-cpp": {"have": [use], "use": use}}
+        self.assertLessEqual(sum(self.w.needs(state, models).values()), self.w.budget(state, models))
+
+    def test_the_prompt_cache_counts_at_its_cap(self):
+        name = self.found["models"][0]["name"]
+        counted = self.figure(name)
+        cap = self.found["profiles"]["standard"]["env"]["LLAMA_ARG_CACHE_RAM"]
+        self.found["profiles"]["standard"]["env"]["LLAMA_ARG_CACHE_RAM"] = "0"
+        self.assertEqual(counted - self.figure(name), int(cap))
 
 
 class Secrets(Base):
