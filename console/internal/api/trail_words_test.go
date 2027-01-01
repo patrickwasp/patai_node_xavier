@@ -67,30 +67,41 @@ func trailActions(t *testing.T, root string) map[string]string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	found := map[string]string{}
+	found, exported := map[string]string{}, map[string]int{}
+	readers := []*trailPackage{}
 	for _, files := range packages {
-		p := trailPackage{t: t, fset: fset, found: found, constants: map[string]string{}, carries: map[string]int{}}
+		p := &trailPackage{t: t, fset: fset, files: files, found: found, unclear: map[string]bool{}, constants: map[string]string{},
+			carries: map[string]int{}, exported: exported}
 		for _, file := range files {
 			p.readConstants(file)
 		}
-		// A parameter that carries an action makes its function's callers ones to read, and theirs, until no more turn up.
-		for before := -1; before != len(p.carries); {
-			before = len(p.carries)
-			for _, file := range files {
+		readers = append(readers, p)
+	}
+	// A parameter that carries an action makes its function's callers ones to read, and theirs, until no more turn up.
+	for known := -1; ; {
+		now := len(exported)
+		for _, p := range readers {
+			for _, file := range p.files {
 				p.read(file)
 			}
+			now += len(p.carries)
 		}
+		if now == known {
+			return found
+		}
+		known = now
 	}
-	return found
 }
 
 type trailPackage struct {
 	t         *testing.T
 	fset      *token.FileSet
+	files     []*ast.File
 	found     map[string]string
+	unclear   map[string]bool
 	constants map[string]string
-	// carries is which argument of a function is an action, by the function's name.
-	carries map[string]int
+	// Which argument of a function is an action, by the function's name: this package's, and any package's exported ones.
+	carries, exported map[string]int
 }
 
 func (p *trailPackage) readConstants(file *ast.File) {
@@ -117,27 +128,53 @@ func (p *trailPackage) read(file *ast.File) {
 		ast.Inspect(decl, func(node ast.Node) bool {
 			switch node := node.(type) {
 			case *ast.CompositeLit:
-				if named(node.Type) != "Audit" {
-					return true
-				}
-				for _, element := range node.Elts {
-					if field, ok := element.(*ast.KeyValueExpr); ok && named(field.Key) == "Action" {
-						p.action(in, field.Value)
+				if list, ok := node.Type.(*ast.ArrayType); ok && named(list.Elt) == "Audit" {
+					for _, element := range node.Elts {
+						if entry, ok := element.(*ast.CompositeLit); ok && entry.Type == nil {
+							p.entry(in, entry)
+						}
 					}
+				} else if named(node.Type) == "Audit" {
+					p.entry(in, node)
 				}
 			case *ast.AssignStmt:
 				for i, left := range node.Lhs {
-					if field, ok := left.(*ast.SelectorExpr); ok && field.Sel.Name == "Action" && len(node.Rhs) == len(node.Lhs) {
+					if field, ok := left.(*ast.SelectorExpr); !ok || field.Sel.Name != "Action" {
+						continue
+					} else if len(node.Rhs) == len(node.Lhs) {
 						p.action(in, node.Rhs[i])
+					} else {
+						p.cannotTell(left)
 					}
 				}
 			case *ast.CallExpr:
-				if at, ok := p.carries[named(node.Fun)]; ok && at < len(node.Args) {
+				at, ok := p.carries[named(node.Fun)]
+				if !ok {
+					at, ok = p.exported[named(node.Fun)]
+				}
+				if ok && at < len(node.Args) {
 					p.action(in, node.Args[at])
 				}
 			}
 			return true
 		})
+	}
+}
+
+func (p *trailPackage) entry(in *ast.FuncDecl, entry *ast.CompositeLit) {
+	for _, element := range entry.Elts {
+		if field, ok := element.(*ast.KeyValueExpr); !ok {
+			p.cannotTell(element)
+		} else if named(field.Key) == "Action" {
+			p.action(in, field.Value)
+		}
+	}
+}
+
+func (p *trailPackage) cannotTell(node ast.Node) {
+	if where := p.fset.Position(node.Pos()).String(); !p.unclear[where] {
+		p.unclear[where] = true
+		p.t.Errorf("%s: can't tell which action this is", where)
 	}
 }
 
@@ -157,17 +194,18 @@ func (p *trailPackage) action(in *ast.FuncDecl, value ast.Expr) {
 		if in == nil {
 			break
 		}
-		at := 0
+		at, known := 0, false
 		for _, field := range in.Type.Params.List {
 			for _, name := range field.Names {
 				if name.Name == value.Name {
-					p.carries[in.Name.Name] = at
-					return
+					known = true
+					if p.carries[in.Name.Name] = at; in.Name.IsExported() {
+						p.exported[in.Name.Name] = at
+					}
 				}
 				at++
 			}
 		}
-		known := false
 		ast.Inspect(in, func(node ast.Node) bool {
 			if set, ok := node.(*ast.AssignStmt); ok && len(set.Lhs) == len(set.Rhs) {
 				for i, left := range set.Lhs {
@@ -182,13 +220,8 @@ func (p *trailPackage) action(in *ast.FuncDecl, value ast.Expr) {
 		if known {
 			return
 		}
-	case *ast.SelectorExpr:
-		// A store.AuditFilter's, which reads the trail, or a copy of one already written.
-		if value.Sel.Name == "Action" {
-			return
-		}
 	}
-	p.t.Errorf("%s: can't tell which action this is", where)
+	p.cannotTell(value)
 }
 
 // named is a name's last part: startJob of s.startJob, Audit of store.Audit.

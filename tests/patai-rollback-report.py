@@ -129,6 +129,13 @@ class DroppedSwitch(unittest.TestCase):
         self.report.main([])
         self.assertEqual([(r["version"], r["installed"]) for r in self.reports().values()], [("unknown", None)])
 
+    def test_an_install_that_did_not_finish_is_not_the_one_before_it(self):
+        self.b_status = "bad"
+        self.installed(("2026-11-30T12:00:00Z", "2026.11.30-2", "running"), ("2026-11-29T09:00:00Z", "2026.11.29-1", "ok"),
+                       ("2026-11-28T09:00:00Z", "2026.11.30-2", "ok"))
+        self.report.main([])
+        self.assertEqual([(r["version"], r["installed"]) for r in self.reports().values()], [("2026.11.30-2", None)])
+
     def test_nothing_queued_reports_nothing(self):
         self.report.main([])
         self.assertEqual(self.reports(), {})
