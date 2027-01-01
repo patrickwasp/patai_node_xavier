@@ -1,0 +1,34 @@
+mm-small-m.cu's BF16 weights, for a GPU before Ampere. cuda_bf16.h declares __bfloat1622float2 only from sm_80, so v1.3.0
+doesn't compile for sm_72 (ggml-org/llama.cpp#36219). __bfloat162float is there for every GPU and gives the same floats.
+This is ggml-org/llama.cpp#36222, not merged on 2027-01-01. Drop it with the release that has it: git apply fails then.
+
+diff --git a/ggml/src/ggml-cuda/mm-small-m.cu b/ggml/src/ggml-cuda/mm-small-m.cu
+index c571c100cc10..55dddad896ee 100644
+--- a/ggml/src/ggml-cuda/mm-small-m.cu
++++ b/ggml/src/ggml-cuda/mm-small-m.cu
+@@ -238,8 +238,9 @@ static __device__ __forceinline__ void gemv16_load_x(const TX * x, int64_t k8, f
+         const nv_bfloat162 * p = (const nv_bfloat162 *) &a;
+ #pragma unroll
+         for (int i = 0; i < 4; ++i) {
+-            const float2 f = __bfloat1622float2(p[i]);
+-            v[2*i + 0] = f.x; v[2*i + 1] = f.y;
++            const float f0 = __bfloat162float(p[i].x);
++            const float f1 = __bfloat162float(p[i].y);
++            v[2*i + 0] = f0; v[2*i + 1] = f1;
+         }
+     }
+ }
+@@ -267,9 +268,10 @@ static __global__ void __launch_bounds__(256) mul_mat_gemv16(
+             const nv_bfloat162 * p = (const nv_bfloat162 *) &a;
+ #pragma unroll
+             for (int i = 0; i < 4; ++i) {
+-                const float2 f = __bfloat1622float2(p[i]);
+-                sum = fmaf(f.x, xv[2*i + 0], sum);
+-                sum = fmaf(f.y, xv[2*i + 1], sum);
++                const float f0 = __bfloat162float(p[i].x);
++                const float f1 = __bfloat162float(p[i].y);
++                sum = fmaf(f0, xv[2*i + 0], sum);
++                sum = fmaf(f1, xv[2*i + 1], sum);
+             }
+         }
+     }

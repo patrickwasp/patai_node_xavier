@@ -4,7 +4,7 @@
 ARG BASE=ghcr.io/patrickwasp/patai-cuda-base@sha256:ce9e04549c72be4abf6fae65a8edf0b4e59130ed0e4f8fe6d447b031fee87e99
 FROM nvcr.io/nvidia/l4t-cuda:11.4.19-devel@sha256:cff51f4845ff298faa3e41e42f1f19d037bafdb354af5fcf04c93fe981317d02 AS build
 
-ARG LLAMA_VERSION=b13548
+ARG LLAMA_VERSION=v1.3.0
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends build-essential git python3-pip \
@@ -13,6 +13,9 @@ RUN apt-get update \
 
 RUN git clone --depth 1 -b "$LLAMA_VERSION" https://github.com/ggml-org/llama.cpp /opt/llama.cpp
 WORKDIR /opt/llama.cpp
+# v1.3.0 doesn't compile for a GPU before sm_80 without it. The patch says why, and when to drop it.
+COPY patai.patch /opt/patai.patch
+RUN git apply --verbose /opt/patai.patch
 
 # Carmel is ARMv8.2 with FP16 and no dotprod; say so rather than trust -mcpu=native under Docker.
 RUN cmake -B build -DCMAKE_BUILD_TYPE=Release \
