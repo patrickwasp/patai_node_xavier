@@ -132,14 +132,6 @@ export function installSource(source: string): string {
 
 const AUDIT_ACTIONS: Record<string, string> = {
   claim: "Claimed the node",
-  login: "Signed in",
-  recover: "Used a recovery code",
-  "change-password": "Changed their password",
-  "create-user": "Account added",
-  "delete-user": "Account removed",
-  "reset-password": "Reset a password",
-  "reset-owner": "Reset an owner's password on the node",
-  "new-claim": "Made a new claim code on the node",
   "create-token": "Added an API token",
   "delete-token": "Removed an API token or key",
   "create-key": "Added an API key",
@@ -185,8 +177,9 @@ const AUDIT_ACTIONS: Record<string, string> = {
   "support-bundle": "Made a support bundle",
   backup: "Started a backup",
   "backup-check": "Checked a backup",
-  restore: "Restored a backup",
-  restored: "Came back from a backup",
+  // Only one that failed is still here: a restore brings back the trail of its backup.
+  restore: "Started a restore",
+  restored: "Restored a backup",
   "backup-key": "Changed the backup key",
   "backup-destination": "Changed where backups go",
   "backup-schedule": "Changed the backup schedule",
@@ -254,21 +247,27 @@ export function auditRefused(entry: Pick<AuditEntry, "action" | "result">): bool
 
 // What an account entry is about, where its own words don't read as one.
 const ACCOUNT_TARGETS: Record<string, string> = {
-  // Whom it was, and the app, have columns of their own.
+  // Whom it was has a column of its own.
   self: "",
-  app: "",
   "new password": "After a new password",
   "from devices": "From their devices",
   "unused 30 days": "Unused for 30 days",
   "recovery code for a code": "Recovery code for a code",
   "connect shown": "Connect phone",
+  "connect run out": "Connect phone, which ran out",
   "set-up shown": "Set-up code",
+  "set-up run out": "Set-up code, which ran out",
+  "reset-owner": "By a command on the node",
+  "required of off": "No longer required",
+  "required of owners": "Required of owners",
+  "required of everyone": "Required of everyone",
 }
 
 /** What it was done to, or how: a name as the node has it, or for an account, in words. */
-export function auditTarget(entry: Pick<AuditEntry, "kind" | "action" | "target">): string {
-  const { kind, action, target } = entry
+export function auditTarget(entry: Pick<AuditEntry, "kind" | "action" | "target" | "app">): string {
+  const { kind, action, target, app } = entry
   if (kind !== "account") return target
+  if (target === "app") return appTitle(app)
   if (action === "person-apps") return target.split(",").map(appTitle).join(", ")
   return ACCOUNT_TARGETS[target] ?? HOWS[target] ?? capitalise(roleLabel(target))
 }

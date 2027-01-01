@@ -74,6 +74,8 @@ type troubleReport struct {
 	Disks     map[string]any `json:"disks"`
 	Rollbacks []struct {
 		Version string `json:"version"`
+		// The install it undid, by its time in the history.
+		Installed string `json:"installed"`
 	} `json:"rollbacks"`
 }
 
@@ -95,7 +97,7 @@ func (s *Server) updateTrouble() *trouble {
 	failed := last.State == "failed"
 	if report, ok := s.troubleReport(); ok && last.Version != s.Release {
 		for _, back := range report.Rollbacks {
-			failed = failed || back.Version == last.Version
+			failed = failed || back.Version == last.Version && back.Installed == last.Time
 		}
 	}
 	if !failed {

@@ -47,24 +47,24 @@ export function previousRelease(updates: Pick<Updates, "slots">): string | null 
 	return other.version || "The one it was set up with"
 }
 
-/** The release it last installed and went back from, with why: until it installs another, or that one again. */
-export function wentBackFrom(updates: Pick<Updates, "tried" | "history">, release: string, rollbacks: Rollback[]): Rollback | null {
-	const { tried, history } = updates
-	if (!tried || tried === release) return null
-	const back = rollbacks.find((rollback) => rollback.version === tried)
-	const installed = history.find((install) => install.version === tried && install.state === "ok")
-	return back && !(installed && back.time !== null && installed.time > back.time) ? back : null
+/** The rollback that undid an install, if the node went back from it. */
+function undoneBy(install: UpdateInstall, rollbacks: Rollback[]): Rollback | null {
+	return rollbacks.find((each) => each.version === install.version && each.installed === install.time) ?? null
+}
+
+/** The rollback to tell of: the last install's, until another's. */
+export function wentBackFrom(updates: Pick<Updates, "history">, release: string, rollbacks: Rollback[]): Rollback | null {
+	const last = updates.history.find((install) => install.state === "ok")
+	return last && last.version !== release ? undoneBy(last, rollbacks) : null
 }
 
 /** An install, and why the node went back from it, if it did. */
 export type Installed = UpdateInstall & { order: number; back: string | null }
 
-/** Every install, newest first, each rollback on the one it undid: the newest install of that release before it. */
+/** Every install, newest first. */
 export function installs(history: UpdateInstall[], rollbacks: Rollback[]): Installed[] {
-	const rows: Installed[] = history.map((install, order) => ({ ...install, order, back: null }))
-	for (const { version, time, reason } of rollbacks) {
-		const undone = rows.find((row) => row.version === version && row.state === "ok" && time !== null && row.time <= time)
-		if (undone) undone.back ??= reason ?? "No reason was recorded"
-	}
-	return rows
+	return history.map((install, order) => {
+		const undone = undoneBy(install, rollbacks)
+		return { ...install, order, back: undone && (undone.reason ?? "No reason was recorded") }
+	})
 }

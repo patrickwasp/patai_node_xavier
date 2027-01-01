@@ -6,8 +6,8 @@ import { powerLabel } from "./labels.ts"
 
 export type Disk = { size: number; used: number }
 
-/** A release the node went back from, and why. */
-export type Rollback = { version: string | null; time: string | null; reason: string | null }
+/** A release the node went back from, and why. `installed`: the install it undid, by its time in the updates' history. */
+export type Rollback = { version: string | null; installed: string | null; time: string | null; reason: string | null }
 
 export type Report = {
   generated: string | null
@@ -135,6 +135,7 @@ export function readReport(raw: unknown): Report {
       const rollback = record(item)
       return {
         version: text(rollback.version),
+        installed: text(rollback.installed),
         time: text(rollback.time),
         reason: text(rollback.reason),
       }

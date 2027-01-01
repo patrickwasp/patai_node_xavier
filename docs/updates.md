@@ -74,7 +74,8 @@ store needs repair), and the next compaction finishes it. It refuses a store it 
 - `tegra-slots set-primary` does the same before it queues a switch, and refuses the switch, so the install fails,
   if fewer than 4 KiB are free after that.
 - `tegra-slots` notes the slot it queued in `/persist/rauc/switch-queued`. At the next boot, `patai-rollback-report`
-  reports a switch that didn't happen to a slot that isn't bad, under the console's "Updates that didn't work".
+  reports a switch that didn't happen to a slot that isn't bad. Like a rollback, it's on the console's Updates page:
+  "Went back from" until another release is installed, and in History.
 - `patai-uefi-vars status` says how full the store is.
 
 The real fix is the firmware: CTI's UEFI with NVIDIA's change, shipped in each slot's `cpu-bootloader` with the
