@@ -1,6 +1,7 @@
 // System's words and sums: the clock, power modes, ports and certificates, framework-free.
 import { bytes, duration, zoneLabel } from "./format.ts"
 import { powerLabel } from "./labels.ts"
+import type { Disk } from "./report.ts"
 import type {
 	CertificateStatus,
 	ClockStatus,
@@ -147,7 +148,8 @@ const DISK_STATES: Record<Exclude<DiskStatus["state"], "ready">, string> = {
 	unmounted: "Didn't start",
 }
 
-export function diskLine(disk: DiskStatus | undefined): string | null {
+export function diskLine(disk: DiskStatus | undefined, filled: Disk | null): string | null {
 	if (!disk) return null
-	return disk.state === "ready" ? `${bytes(disk.used)} of ${bytes(disk.size)}` : DISK_STATES[disk.state]
+	if (disk.state !== "ready") return DISK_STATES[disk.state]
+	return filled ? `${bytes(filled.used)} of ${bytes(filled.size)}` : bytes(disk.size)
 }

@@ -1,4 +1,5 @@
-import type { Job, NetworkSetting } from "./types.ts"
+import { capitalise } from "./format.ts"
+import type { AuditEntry, Job, NetworkSetting } from "./types.ts"
 
 export const ROLES = [
   { value: "member", label: "Member", hint: "Uses their apps." },
@@ -16,6 +17,7 @@ export const SCOPES = [
 export function actorLabel(actor: string, name?: string): string {
   if (name) return name
   if (actor === "node" || actor === "schedule" || actor === "restore") return "The node"
+  if (actor.startsWith("app:")) return appTitle(actor.slice(4))
   if (actor.startsWith("token:")) return `Token ${actor.slice(6)}`
   if (actor === "root") return "root"
   return "Someone"
@@ -29,7 +31,10 @@ export function roleLabel(role: string): string {
 // Apps by their titles, for jobs and the report, which name them. The Apps page has them from the manifests.
 const APP_TITLES: Record<string, string> = {
   "ai-api": "AI API",
+  // The gateway's refusals, which can't say whose API it was.
+  api: "AI API",
   chat: "Chat",
+  console: "Console",
 }
 
 export function appTitle(app: string): string {
@@ -127,14 +132,6 @@ export function installSource(source: string): string {
 
 const AUDIT_ACTIONS: Record<string, string> = {
   claim: "Claimed the node",
-  login: "Signed in",
-  recover: "Used a recovery code",
-  "change-password": "Changed their password",
-  "create-user": "Account added",
-  "delete-user": "Account removed",
-  "reset-password": "Reset a password",
-  "reset-owner": "Reset an owner's password on the node",
-  "new-claim": "Made a new claim code on the node",
   "create-token": "Added an API token",
   "delete-token": "Removed an API token or key",
   "create-key": "Added an API key",
@@ -151,6 +148,13 @@ const AUDIT_ACTIONS: Record<string, string> = {
   "model-remove": "Removed a model",
   "model-add": "Added a model from an address",
   "model-upload": "Uploaded a model",
+  "model-ask": "Asked for another model",
+  "model-give-back": "Went back to the chosen model",
+  "outside-service": "Changed a service with models",
+  "outside-service-data": "Changed what a service can have",
+  "outside-service-remove": "Removed a service with models",
+  "outside-models": "Chose a service's models",
+  "outside-apps": "Changed who can use services' models",
   "disk-keep": "Kept the disk from before",
   "disk-erase": "Erased the disk",
   "factory-reset": "Started a factory reset",
@@ -171,6 +175,11 @@ const AUDIT_ACTIONS: Record<string, string> = {
   "certificate-set": "Put a certificate in use",
   "certificate-remove": "Removed the certificate",
   "support-bundle": "Made a support bundle",
+  backup: "Started a backup",
+  "backup-check": "Checked a backup",
+  // Only one that failed is still here: a restore brings back the trail of its backup.
+  restore: "Started a restore",
+  restored: "Restored a backup",
   "backup-key": "Changed the backup key",
   "backup-destination": "Changed where backups go",
   "backup-schedule": "Changed the backup schedule",
@@ -226,6 +235,41 @@ const HOWS: Record<string, string> = {
 /** How a session signed in, in a few words. */
 export function howLabel(how: string | undefined): string {
   return how ? (HOWS[how] ?? how) : ""
+}
+
+// Done, or under way. Anything else a result says is why it was refused.
+const DONE = new Set(["ok", "queued", "started", "restarting", "set", "removed"])
+
+/** Whether the node refused it, or it failed. A change of settings has the new ones as its result. */
+export function auditRefused(entry: Pick<AuditEntry, "action" | "result">): boolean {
+  return !DONE.has(entry.result) && entry.action !== "service-settings"
+}
+
+// What an account entry is about, where its own words don't read as one.
+const ACCOUNT_TARGETS: Record<string, string> = {
+  // Whom it was has a column of its own.
+  self: "",
+  "new password": "After a new password",
+  "from devices": "From their devices",
+  "unused 30 days": "Unused for 30 days",
+  "recovery code for a code": "Recovery code for a code",
+  "connect shown": "Connect phone",
+  "connect run out": "Connect phone, which ran out",
+  "set-up shown": "Set-up code",
+  "set-up run out": "Set-up code, which ran out",
+  "reset-owner": "By a command on the node",
+  "required of off": "No longer required",
+  "required of owners": "Required of owners",
+  "required of everyone": "Required of everyone",
+}
+
+/** What it was done to, or how: a name as the node has it, or for an account, in words. */
+export function auditTarget(entry: Pick<AuditEntry, "kind" | "action" | "target" | "app">): string {
+  const { kind, action, target, app } = entry
+  if (kind !== "account") return target
+  if (target === "app") return appTitle(app)
+  if (action === "person-apps") return target.split(",").map(appTitle).join(", ")
+  return ACCOUNT_TARGETS[target] ?? HOWS[target] ?? capitalise(roleLabel(target))
 }
 
 export function auditAction(action: string, refused: boolean): string {

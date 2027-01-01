@@ -6,6 +6,9 @@ import { powerLabel } from "./labels.ts"
 
 export type Disk = { size: number; used: number }
 
+/** A release the node went back from, and why. `installed`: the install it undid, by its time in the updates' history. */
+export type Rollback = { version: string | null; installed: string | null; time: string | null; reason: string | null }
+
 export type Report = {
   generated: string | null
   clockSynced: boolean | null
@@ -32,7 +35,7 @@ export type Report = {
   dataState: string | null
   /** The first app that's on as stack, every app that's on, and how all their services are doing. */
   workload: { stack: string | null; apps: string[]; state: string | null; healthy: boolean | null } | null
-  rollbacks: { version: string | null; time: string | null; reason: string | null }[]
+  rollbacks: Rollback[]
   addresses: { name: string | null; address: string }[]
 }
 
@@ -132,6 +135,7 @@ export function readReport(raw: unknown): Report {
       const rollback = record(item)
       return {
         version: text(rollback.version),
+        installed: text(rollback.installed),
         time: text(rollback.time),
         reason: text(rollback.reason),
       }
@@ -163,4 +167,9 @@ export function fanWords(pwm: number | null): string | null {
 export function powerWords(report: Pick<Report, "powerModeName" | "powerModeId">): string | null {
   if (report.powerModeName) return powerLabel(report.powerModeName)
   return report.powerModeId === null ? null : `Mode ${report.powerModeId}`
+}
+
+/** How full the data disk in use is, from GET /api/v1/status. null until the node has reported it. */
+export function dataDisk(raw: unknown): Disk | null {
+  return readStatus(raw).report?.disks.find((each) => each.key === "data")?.disk ?? null
 }

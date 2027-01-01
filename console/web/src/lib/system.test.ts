@@ -8,7 +8,8 @@ const network = (ports: object[]) => ({ ports }) as NetworkStatus
 const port = (label: string, over: object = {}) => ({ label, interface: "eth0", carrier: true, addresses: ["192.168.1.40/24"], ...over })
 
 test("nothing is said of what hasn't answered yet", () => {
-	for (const line of [networkLine, tailscaleLine, powerLine, diskLine]) assert.equal(line(undefined), null)
+	for (const line of [networkLine, tailscaleLine, powerLine]) assert.equal(line(undefined), null)
+	assert.equal(diskLine(undefined, null), null)
 	assert.equal(clockLine(undefined, "America/New_York"), null)
 	assert.equal(domainLine(undefined, undefined), null)
 })
@@ -43,7 +44,11 @@ test("the clock, the disk and the power mode", () => {
 	assert.equal(clock({ synced: true }), "Automatic · America/New York")
 	assert.equal(clock({ set: { ago_s: 60 } }), "Set by hand · America/New York")
 	assert.equal(clock({}), "Not set · America/New York")
-	assert.equal(diskLine({ state: "absent" } as DiskStatus), "Not found")
+	assert.equal(diskLine({ state: "absent", size: 0, used: 0 }, null), "Not found")
+	// The node answers 0 for a disk in use: its figures are the report's.
+	const ready: DiskStatus = { state: "ready", size: 256e9, used: 0 }
+	assert.equal(diskLine(ready, { size: 251e9, used: 179e9 }), "179 GB of 251 GB")
+	assert.equal(diskLine(ready, null), "256 GB")
 	assert.equal(powerLine({ current: 0, modes: [{ id: 0, name: "MAXN" }] } as PowerStatus), "Maximum")
 	const modes = ["MAXN", "MODE_30W_ALL", "MODE_10W"].map((name, id) => ({ id, name, cores: 8 }) as PowerModeInfo)
 	assert.deepEqual(modes.sort(byPower).map((mode) => mode.name), ["MODE_10W", "MODE_30W_ALL", "MAXN"])

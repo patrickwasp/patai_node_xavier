@@ -33,6 +33,7 @@ class DroppedSwitch(unittest.TestCase):
         self.dir = tempfile.TemporaryDirectory()
         self.report = load_script()
         self.report.RESULTS = os.path.join(self.dir.name, "report")
+        self.report.HISTORY = os.path.join(self.dir.name, "update-history.json")
         self.report.SWITCHED = os.path.join(self.dir.name, "switch-queued")
         self.report.UPDATE_LOCK = os.path.join(self.dir.name, "update.lock")
         self.booted, self.b_status, self.free = "A", "good", 4
@@ -96,6 +97,44 @@ class DroppedSwitch(unittest.TestCase):
         self.b_status = "bad"
         self.report.main([])
         self.assertEqual(self.reports()["rollback-2026.11.30-2.json"]["reason"], "failed units: patai-api.service")
+
+    def installed(self, *entries):
+        with open(self.report.HISTORY, "w") as f:
+            json.dump([{"time": time, "version": version, "state": state} for time, version, state in entries], f)
+
+    def test_each_install_of_a_release_has_its_own_report(self):
+        self.b_status = "bad"
+        first, second = "2026-11-30T09:00:00Z", "2026-11-30T12:00:00Z"
+        self.installed((first, "2026.11.30-2", "ok"), ("2026-11-29T09:00:00Z", "2026.11.29-1", "ok"))
+        self.report.main([])
+        self.report.main([])
+        self.assertEqual([(r["version"], r["installed"]) for r in self.reports().values()], [("2026.11.30-2", first)])
+        self.report.read_slot = lambda device: ("2026.11.30-2", "no unit reported a failure", "log")
+        self.installed((second, "2026.11.30-2", "ok"), (first, "2026.11.30-2", "ok"))
+        self.report.main([])
+        self.assertEqual({r["installed"]: r["reason"] for r in self.reports().values()},
+                         {first: "failed units: patai-api.service", second: "no unit reported a failure"})
+
+    def test_a_slot_that_cannot_be_read_has_the_last_installs_release(self):
+        self.b_status = "bad"
+        self.report.read_slot = lambda device: ("unknown", "the slot's filesystem can't be read", "")
+        self.installed(("2026-11-30T09:00:00Z", "2026.11.30-2", "ok"))
+        self.report.main([])
+        self.assertEqual([r["version"] for r in self.reports().values()], ["2026.11.30-2"])
+
+    def test_a_slot_an_install_left_half_written_is_not_the_release_before_it(self):
+        self.b_status = "bad"
+        self.report.read_slot = lambda device: ("unknown", "the slot's filesystem can't be read", "")
+        self.installed(("2026-11-30T09:00:00Z", "2026.11.30-2", "failed"), ("2026-11-29T09:00:00Z", "2026.11.29-1", "ok"))
+        self.report.main([])
+        self.assertEqual([(r["version"], r["installed"]) for r in self.reports().values()], [("unknown", None)])
+
+    def test_an_install_that_did_not_finish_is_not_the_one_before_it(self):
+        self.b_status = "bad"
+        self.installed(("2026-11-30T12:00:00Z", "2026.11.30-2", "running"), ("2026-11-29T09:00:00Z", "2026.11.29-1", "ok"),
+                       ("2026-11-28T09:00:00Z", "2026.11.30-2", "ok"))
+        self.report.main([])
+        self.assertEqual([(r["version"], r["installed"]) for r in self.reports().values()], [("2026.11.30-2", None)])
 
     def test_nothing_queued_reports_nothing(self):
         self.report.main([])

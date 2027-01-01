@@ -16,6 +16,7 @@
 	import { resource } from "#lib/state/cache.svelte.ts"
 	import { NETWORK } from "#lib/state/network.svelte.ts"
 	import { identity } from "#lib/state/node.svelte.ts"
+	import { dataDisk } from "#lib/report.ts"
 	import { clockLine, diskLine, domainLine, networkLine, powerLine, tailscaleLine } from "#lib/system.ts"
 	import type {
 		CertificateStatus,
@@ -36,6 +37,7 @@
 	const zone = resource<{ zone: string }>("/api/v1/zone")
 	const power = resource<PowerStatus>("/api/v1/power-mode")
 	const disk = resource<DiskStatus>("/api/v1/disk")
+	const status = resource<unknown>("/api/v1/status")
 
 	const restart = new Restart()
 	const shutdown = new Shutdown()
@@ -72,7 +74,7 @@
 	<List>
 		<SettingRow name="Clock" href="/system/clock/" line={clockLine(clock.data, zone.data?.zone)} error={clock.error} />
 		<SettingRow name="Power mode" href="/system/power/" line={powerLine(power.data)} error={power.error} />
-		<SettingRow name="Data disk" href="/system/disk/" line={diskLine(disk.data)} error={disk.error} />
+		<SettingRow name="Data disk" href="/system/disk/" line={diskLine(disk.data, dataDisk(status.data))} error={disk.error} />
 	</List>
 </Section>
 <Section title="Power">
@@ -102,7 +104,7 @@
 		void restart.restart()
 	}}
 >
-	Apps stop for about a minute.
+	Apps stop for about two minutes.
 </Confirm>
 <Confirm
 	bind:open={() => asking === "shutdown", only("shutdown")}

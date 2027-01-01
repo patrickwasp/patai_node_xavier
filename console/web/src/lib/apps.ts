@@ -290,3 +290,12 @@ export function limitWords(limits: KeyLimits): string {
 	]
 	return words.filter(Boolean).join(" · ") || "None"
 }
+
+/** A model's title, where the node has one for its file: a request and a job name the file. */
+export function modelTitle(file: string, info: Pick<WorkloadStatus, "stacks"> | undefined): string {
+	for (const stack of info?.stacks ?? []) {
+		const model = stack.models.find((each) => each.name === file)
+		if (model?.title) return model.title
+	}
+	return file
+}

@@ -3,15 +3,16 @@
      on asking. -->
 <script lang="ts">
 	import { untrack } from "svelte"
+	import { modelTitle, STATUS } from "#lib/apps.ts"
 	import ErrorNote from "#lib/components/ErrorNote.svelte"
 	import DataTable from "#lib/components/table/DataTable.svelte"
 	import type { Column } from "#lib/components/table/table.ts"
 	import { Button } from "#lib/components/ui/button/index.ts"
-	import { when } from "#lib/format.ts"
+	import { capitalise, when } from "#lib/format.ts"
 	import { queryEscape } from "#lib/routes.ts"
 	import { api, plainError } from "#lib/state/api.ts"
 	import { need, resource } from "#lib/state/cache.svelte.ts"
-	import type { APIRequest, App } from "#lib/types.ts"
+	import type { APIRequest, App, WorkloadStatus } from "#lib/types.ts"
 	import { number, PARTS, seconds } from "#lib/usage.ts"
 	import { cn } from "#lib/utils.ts"
 
@@ -60,7 +61,8 @@
 		}
 	}
 
-	const titleOf = (name: string) => app.apis.find((item) => item.name === name)?.title ?? name
+	const status = resource<WorkloadStatus>(STATUS)
+	const titleOf = (name: string) => app.apis.find((item) => item.name === name)?.title ?? capitalise(name)
 	const columns: Column<APIRequest>[] = [
 		{
 			id: "at",
@@ -70,11 +72,12 @@
 			searchable: false,
 			class: "text-xs text-muted-foreground tabular-nums",
 		},
-		{ id: "api", header: "API", value: (line) => titleOf(line.api), facet: {} },
-		{ id: "key", header: "From", value: (line) => (line.key === "" ? "A removed person" : line.key), facet: {} },
+		// The model says which it was.
+		{ id: "api", header: "API", value: (line) => titleOf(line.api), facet: {}, hidden: true },
+		{ id: "key", header: "From", value: (line) => (line.key === "" ? "A removed person" : line.key), facet: {}, class: "min-w-24 whitespace-normal wrap-anywhere" },
 		{ id: "part", header: "Part", value: (line) => PARTS[line.part]?.[0] ?? line.part, facet: {}, hidden: true },
 		{ id: "endpoint", header: "Endpoint", value: (line) => line.endpoint, class: "font-mono text-xs", hidden: true },
-		{ id: "model", header: "Model", value: (line) => line.model, facet: {} },
+		{ id: "model", header: "Model", value: (line) => modelTitle(line.model, status.data), facet: {}, class: "min-w-28 whitespace-normal wrap-anywhere" },
 		{ id: "status", header: "Status", value: (line) => line.status, cell: statusCell, facet: {}, numeric: true, lead: "Status" },
 		{ id: "input_tokens", header: "Tokens in", value: (line) => line.input_tokens, cell: inCell, numeric: true, lead: "In" },
 		{ id: "output_tokens", header: "Tokens out", value: (line) => line.output_tokens, cell: outCell, numeric: true, lead: "Out" },

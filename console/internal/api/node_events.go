@@ -74,6 +74,8 @@ type troubleReport struct {
 	Disks     map[string]any `json:"disks"`
 	Rollbacks []struct {
 		Version string `json:"version"`
+		// The install it undid, by its time in the history.
+		Installed string `json:"installed"`
 	} `json:"rollbacks"`
 }
 
@@ -92,16 +94,18 @@ func (s *Server) updateTrouble() *trouble {
 		return nil
 	}
 	last := history[0]
-	failed := last.State == "failed"
+	if last.State == "failed" {
+		return &trouble{which: last.Version, event: personEvent{Version: last.Version}}
+	}
 	if report, ok := s.troubleReport(); ok && last.Version != s.Release {
 		for _, back := range report.Rollbacks {
-			failed = failed || back.Version == last.Version
+			// Told of each install that went back; one that keeps failing, once.
+			if back.Version == last.Version && back.Installed == last.Time {
+				return &trouble{which: last.Version + " " + last.Time, event: personEvent{Version: last.Version}}
+			}
 		}
 	}
-	if !failed {
-		return &trouble{}
-	}
-	return &trouble{which: last.Version, event: personEvent{Version: last.Version}}
+	return &trouble{}
 }
 
 // backupTrouble is the last backup to end, if it failed. Nil if there's never been one.

@@ -12,7 +12,7 @@
 	const r = resource<Job[]>("/api/v1/jobs")
 
 	const columns: Column<Job>[] = [
-		{ id: "what", header: "What", value: (job) => jobTitle(job), class: "font-medium" },
+		{ id: "what", header: "What", value: (job) => jobTitle(job), class: "min-w-40 font-medium whitespace-normal wrap-anywhere" },
 		{ id: "state", header: "State", value: (job) => jobState(job.state), cell: stateCell, facet: {} },
 		{ id: "actor", header: "Who", value: (job) => actorLabel(job.actor, job.actor_name), facet: {} },
 		// Sorted by when it was asked for, which a node that doesn't know the date still has right.

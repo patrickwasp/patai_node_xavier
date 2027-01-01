@@ -206,8 +206,8 @@
 		<!-- Only Done or Escape closes it: a click beside it might lose the key. -->
 		<Dialog.Content showCloseButton={false} interactOutsideBehavior="ignore">
 			<Dialog.Header>
-				<Dialog.Title>Copy the key now</Dialog.Title>
-				<Dialog.Description>It isn't shown again: the node keeps only its hash.</Dialog.Description>
+				<Dialog.Title>New key</Dialog.Title>
+				<Dialog.Description>Shown once.</Dialog.Description>
 			</Dialog.Header>
 			<code class="rounded-lg border bg-muted/50 p-3 font-mono text-sm break-all select-all">{secret}</code>
 			<CopyButton text={secret} label="Copy key" />

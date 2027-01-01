@@ -1,6 +1,7 @@
 // The one thing to say of a node's releases (the Updates page's first row): what's happening, what waits for the owner,
 // or that there's nothing to do.
-import type { Updates } from "./types.ts"
+import type { Rollback } from "./report.ts"
+import type { UpdateInstall, Updates } from "./types.ts"
 
 export type ReleaseState =
 	/** On its way in. */
@@ -44,4 +45,26 @@ export function previousRelease(updates: Pick<Updates, "slots">): string | null 
 	const other = updates.slots.find((slot) => !slot.booted)
 	if (!other || other.primary || other.state === "bad") return null
 	return other.version || "The one it was set up with"
+}
+
+/** The rollback that undid an install, if the node went back from it. */
+function undoneBy(install: UpdateInstall, rollbacks: Rollback[]): Rollback | null {
+	return rollbacks.find((each) => each.version === install.version && each.installed === install.time) ?? null
+}
+
+/** The rollback to tell of: the last install's, until another's. */
+export function wentBackFrom(updates: Pick<Updates, "history">, release: string, rollbacks: Rollback[]): Rollback | null {
+	const last = updates.history.find((install) => install.state === "ok")
+	return last && last.version !== release ? undoneBy(last, rollbacks) : null
+}
+
+/** An install, and why the node went back from it, if it did. */
+export type Installed = UpdateInstall & { order: number; back: string | null }
+
+/** Every install, newest first. */
+export function installs(history: UpdateInstall[], rollbacks: Rollback[]): Installed[] {
+	return history.map((install, order) => {
+		const undone = undoneBy(install, rollbacks)
+		return { ...install, order, back: undone && (undone.reason ?? "No reason was recorded") }
+	})
 }

@@ -161,8 +161,8 @@
 		<Dialog.Root open onOpenChange={(open) => !open && (created = null)}>
 			<Dialog.Content showCloseButton={false} interactOutsideBehavior="ignore">
 				<Dialog.Header>
-					<Dialog.Title>Copy your token now</Dialog.Title>
-					<Dialog.Description>You won't see this token again: the node keeps no copy it can show you.</Dialog.Description>
+					<Dialog.Title>New token</Dialog.Title>
+					<Dialog.Description>Shown once.</Dialog.Description>
 				</Dialog.Header>
 				<code class="rounded-lg border bg-muted/50 p-3 font-mono text-sm break-all select-all">{secret}</code>
 				<CopyButton text={secret} label="Copy token" />

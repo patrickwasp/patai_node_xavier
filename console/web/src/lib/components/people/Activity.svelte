@@ -4,8 +4,8 @@
 	import Section from "#lib/components/list/Section.svelte"
 	import DataTable from "#lib/components/table/DataTable.svelte"
 	import type { Column } from "#lib/components/table/table.ts"
-	import { when } from "#lib/format.ts"
-	import { auditAction, wayLabel } from "#lib/labels.ts"
+	import { capitalise, when } from "#lib/format.ts"
+	import { auditAction, auditRefused, wayLabel } from "#lib/labels.ts"
 	import { resource } from "#lib/state/cache.svelte.ts"
 	import type { AuditEntry } from "#lib/types.ts"
 
@@ -20,7 +20,7 @@
 			searchable: false,
 			class: "text-xs text-muted-foreground",
 		},
-		{ id: "action", header: "What", value: (e) => auditAction(e.action, e.result !== "ok"), facet: {}, title: true },
+		{ id: "action", header: "What", value: (e) => auditAction(e.action, auditRefused(e)), facet: {}, title: true },
 		{ id: "by", header: "By", value: (e) => (e.actor_name && e.actor !== `person:${e.person}` ? e.actor_name : "") },
 		{ id: "device", header: "Device", value: (e) => e.device },
 		{
@@ -32,9 +32,9 @@
 		{
 			id: "result",
 			header: "Result",
-			value: (e) => (e.result === "ok" ? "Ok" : e.result) + (e.count > 1 ? ` ×${e.count}` : ""),
+			value: (e) => capitalise(e.result) + (e.count > 1 ? ` ×${e.count}` : ""),
 			facet: {},
-			folded: (e) => e.result !== "ok" || e.count > 1,
+			folded: (e) => auditRefused(e) || e.count > 1,
 		},
 	]
 </script>

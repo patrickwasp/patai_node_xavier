@@ -28,6 +28,8 @@ import tempfile
 import time
 
 RESULTS = "/persist/report"
+# patai-update's: every install, newest first.
+HISTORY = f"{RESULTS}/update-history.json"
 SWITCHED = "/persist/rauc/switch-queued"
 # patai-update's: an install writes the other slot, so nothing here mounts it meanwhile.
 UPDATE_LOCK = "/run/patai/update.lock"
@@ -98,16 +100,31 @@ def dropped_switch():
     return queued, slot_version(slot["device"])
 
 
+def undone(version):
+    """The install that put a release in the other slot, as (version, when). Its time names it, so a release installed
+    again after a rollback isn't taken for the one that went back, whatever the clock said. None for one whose last
+    install didn't finish: the slot isn't an earlier one's any more. A slot that can't be read has the last install's
+    release."""
+    try:
+        with open(HISTORY) as f:
+            history = json.load(f)
+    except (OSError, ValueError):
+        history = []
+    last = next((entry for entry in history if version in ("unknown", entry.get("version"))), {})
+    return (last["version"], last["time"]) if last.get("state") == "ok" else (version, None)
+
+
 def write_report(version, slot, reason, log=""):
-    """False if this release already has a report."""
+    """False if this install already has a report."""
     os.makedirs(RESULTS, exist_ok=True)
-    name = f"{RESULTS}/rollback-{re.sub(r'[^A-Za-z0-9._-]', '_', version)}"
+    version, installed = undone(version)
+    name = f"{RESULTS}/rollback-" + re.sub(r"[^A-Za-z0-9._-]", "_", f"{version}-{installed}" if installed else version)
     if os.path.exists(name + ".json"):
         return False
     with open(name + ".log", "w") as f:
         f.write(without_addresses(log)[-MAX_BYTES // KEEP:])
     with open(name + ".json", "w") as f:
-        json.dump({"version": version, "slot": slot, "reason": reason,
+        json.dump({"version": version, "installed": installed, "slot": slot, "reason": reason,
                    "time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}, f)
     return True
 

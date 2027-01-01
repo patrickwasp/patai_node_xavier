@@ -16,6 +16,7 @@
 	import { readStatus } from "#lib/report.ts"
 	import { resource } from "#lib/state/cache.svelte.ts"
 	import { identity } from "#lib/state/node.svelte.ts"
+	import { wentBackFrom } from "#lib/updates.ts"
 	import type { Updates } from "#lib/types.ts"
 
 	const r = resource<Updates>("/api/v1/updates")
@@ -23,25 +24,24 @@
 	const updates = $derived(r.data)
 	const release = $derived(identity().data?.release ?? "")
 	const rollbacks = $derived((raw.data === undefined ? null : readStatus(raw.data).report)?.rollbacks ?? [])
+	const back = $derived(updates ? wentBackFrom(updates, release, rollbacks) : null)
 	const reload = () => r.refresh()
 	const restart = new Restart()
 </script>
 
 <PageHead title="Updates" />
-<Restarting {restart}>About two minutes. This page carries on by itself.</Restarting>
+<Restarting {restart} />
 <ErrorNote error={r.error} />
 {#if updates}
 	<ReleaseBox {updates} {release} {restart} {reload} />
 	<Channel {updates} {reload} />
 	<FromFile {updates} {release} {reload} />
-	{#if rollbacks.length > 0}
+	{#if back}
 		<Section title="Went back from">
 			<List>
-				{#each rollbacks as rollback, index (index)}
-					<ListRow name={rollback.version ?? "An update"} sub={rollback.reason ?? "No reason was recorded"} value={when(rollback.time)} />
-				{/each}
+				<ListRow name={back.version ?? "An update"} sub={back.reason ?? "No reason was recorded"} value={when(back.time)} />
 			</List>
 		</Section>
 	{/if}
-	<History {updates} />
+	<History {updates} {rollbacks} />
 {/if}

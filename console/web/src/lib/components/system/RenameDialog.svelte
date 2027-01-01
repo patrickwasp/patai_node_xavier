@@ -20,7 +20,7 @@
 <FormDialog
 	bind:open
 	title="Rename {node?.name ?? 'this node'}?"
-	description="It restarts, which takes about a minute, and everyone signs in again."
+	description="It restarts, which takes about two minutes, and everyone signs in again."
 	submit="Rename and restart"
 	action={async (form) => {
 		const name = field(form, "name").trim().toLowerCase()

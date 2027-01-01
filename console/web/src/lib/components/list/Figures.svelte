@@ -22,7 +22,7 @@
 	{#each cells as [label, value, sub, level], i (label)}
 		<div class={cn("grid min-w-0 content-start gap-0.5 px-4 py-3", layout.cell(i))}>
 			<span class="text-xs text-muted-foreground">{label}</span>
-			<span class="truncate text-lg leading-snug font-semibold tracking-tight tabular-nums md:text-xl">{value}</span>
+			<span class="text-lg wrap-anywhere leading-snug font-semibold tracking-tight tabular-nums md:text-xl">{value}</span>
 			{#if sub}
 				<span class="text-[0.75rem] text-muted-foreground tabular-nums">
 					{#if level}<StateText {level} text={sub} />{:else}{sub}{/if}

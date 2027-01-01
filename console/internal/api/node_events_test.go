@@ -15,13 +15,14 @@ import (
 func TestAppsHearTheNodesTrouble(t *testing.T) {
 	r := newRig(t)
 	r.s.ResultsDir = t.TempDir()
+	installed, undone := "t1", "t1"
 	history := func(version, state string) {
 		os.WriteFile(filepath.Join(r.s.ResultsDir, "update-history.json"),
-			fmt.Appendf(nil, `[{"version": %q, "state": %q, "source": "automatic"}]`, version, state), 0o644)
+			fmt.Appendf(nil, `[{"version": %q, "state": %q, "time": %q, "source": "automatic"}]`, version, state, installed), 0o644)
 	}
 	report := func(used int, back string) {
 		os.WriteFile(r.s.ReportPath, fmt.Appendf(nil, `{"disks": {"root": {"size": 100, "used": 40}, "persist": null,
-			"data": {"size": 100, "used": %d}, "nvme_present": true}, "rollbacks": [{"version": %q}]}`, used, back), 0o644)
+			"data": {"size": 100, "used": %d}, "nvme_present": true}, "rollbacks": [{"version": %q, "installed": %q}]}`, used, back, undone), 0o644)
 	}
 	backup := func(state string) {
 		j, _, err := r.s.Store.CreateJob(store.Job{Kind: jobBackup, Actor: "schedule", BootID: "boot-1"}, store.NewUID(),
@@ -70,6 +71,17 @@ func TestAppsHearTheNodesTrouble(t *testing.T) {
 	expect("room")
 	report(95, "3")
 	expect("full anew", "node disk 95")
+	// The same release again: what it went back from before isn't this install.
+	installed = "t2"
+	history("3", "ok")
+	expect("installed again")
+	undone = "t2"
+	report(95, "3")
+	expect("and went back again", "node update 30")
+	installed, undone = "t3", "t3"
+	history("3", "ok")
+	report(95, "3")
+	expect("and once more before this looked", "node update 30")
 	backup(store.JobFailed)
 	expect("a backup failed", "node backup 0")
 	backup(store.JobFailed)

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
-import { previousRelease, releaseState } from "./updates.ts"
+import { installs, previousRelease, releaseState, wentBackFrom } from "./updates.ts"
 
 const RUNNING = "2026.12.06-1"
 const slot = (version: string, booted: boolean, primary: boolean, state = "normal") => ({ name: "", state, version, booted, primary })
@@ -46,4 +46,27 @@ test("the release before is the other copy's, unless it can't start or is next",
 	assert.equal(previousRelease({ slots: [slot(RUNNING, true, true), slot("", false, false)] }), "The one it was set up with")
 	assert.equal(previousRelease({ slots: [slot(RUNNING, true, true), slot("2026.12.05-1", false, false, "bad")] }), null)
 	assert.equal(previousRelease({ slots: [slot(RUNNING, true, false), slot("2026.12.08-1", false, true)] }), null)
+})
+
+const installed = (version: string, time: string, state = "ok") => ({ version, time, state, source: "file", detail: "" })
+const undid = (version: string, install: string, reason: string | null) => ({ version, installed: install, time: null, reason })
+
+test("a release it went back from is news until another is installed, or that one again", () => {
+	const back = undid("2026.12.08-1", "t2", "failed units: a.service")
+	const at = (...history: ReturnType<typeof installed>[]) => wentBackFrom({ history }, RUNNING, [back])
+	assert.equal(at(installed("2026.12.08-1", "t2"), installed(RUNNING, "t1")), back)
+	// One that didn't install leaves it as it was.
+	assert.equal(at(installed("2026.12.09-1", "t3", "failed"), installed("2026.12.08-1", "t2")), back)
+	assert.equal(at(installed("2026.12.08-1", "t3"), installed("2026.12.08-1", "t2")), null)
+	assert.equal(at(installed("2026.12.09-1", "t3"), installed("2026.12.08-1", "t2")), null)
+	assert.equal(at(), null)
+	// Started after all, by a restart into it.
+	assert.equal(wentBackFrom({ history: [installed(RUNNING, "t2")] }, RUNNING, [undid(RUNNING, "t2", null)]), null)
+})
+
+test("history says each install it went back from, and why", () => {
+	const history = [installed("2", "t4"), installed("2", "t3"), installed("2", "t2"), installed("1", "t1")]
+	const rows = installs(history, [undid("2", "t4", "failed units: b.service"), undid("2", "t2", null), undid("0", "t0", "")])
+	assert.deepEqual(rows.map((row) => row.back), ["failed units: b.service", null, "No reason was recorded", null])
+	assert.deepEqual(rows.map((row) => row.order), [0, 1, 2, 3])
 })
