@@ -184,7 +184,7 @@ container reached the internet, the LAN and any name.
 
 | API | Service | Routes | Default |
 | --- | --- | --- | --- |
-| Chat | `llama-cpp`: llama.cpp b13548 | `/v1/chat/completions`, `/v1/completions`, `/v1/responses` | Always on |
+| Chat | `llama-cpp`: llama.cpp v1.3.0 | `/v1/chat/completions`, `/v1/completions`, `/v1/responses` | Always on |
 | Embeddings | `llama-embed`: llama.cpp and nomic-embed-text v1.5 | `/v1/embeddings` | On |
 | Images | `sd-cpp`: stable-diffusion.cpp and FLUX.2 klein 4B | `/v1/images/generations` | Off |
 | Speech to text | `speech-to-text`: Cactus 4.1.0 and Whistle, or whisper.cpp v1.9.5 and Whisper | `/v1/audio/transcriptions` | Off |

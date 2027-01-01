@@ -5,7 +5,7 @@
 #   scripts/workload llama-cpp up -d server      OpenAI-style API, through the console at https://<unit>/v1
 #   scripts/workload llama-cpp run --rm bench
 x-llama: &llama
-  image: ghcr.io/patrickwasp/patai-llama-cpp:b13548
+  image: ghcr.io/patrickwasp/patai-llama-cpp:v1.3.0
   build: .
   runtime: nvidia
   volumes:
