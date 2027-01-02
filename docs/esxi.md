@@ -54,16 +54,16 @@ DirectPath: a list of cards, from which ESXi takes a free one when the machine s
    at once. VMware's own limit for a whole OVA in the browser is about 1 GB, and this one is bigger.
 3. Pick the datastore and network, and leave the disk on Thin. Use the host's own SSD if it has room: on a NAS over iSCSI,
    unpacking a big container image held everything else up for minutes.
-4. Under **Additional settings**, give the node a name, and an SSH key or a password for the user `ubuntu`. Without one of
-   them nobody can sign in: the image has no password of its own.
+4. Start it. The node's name, address and claim code are on the machine's screen: claim it in a browser like any other
+   (docs/console.md). It asks nothing at import, and an SSH key is added in the console.
 
-It gets 4 CPUs, 16 GB of memory and a disk of up to 200 GB. Change them before the first start if the host needs it. The
-system fills a bigger disk by itself at its next start.
+It gets 4 CPUs, 16 GB of memory and a disk of up to 200 GB. Change them before the first start if the host needs it: a
+node takes up a bigger disk only then.
 
 ## Measured
 
 On ESXi 8.0.1 with an RTX 3090, 2027-01-02. "Before" is the machine these settings came from, on Ubuntu 22.04 with NVIDIA's
-closed module, 580.159.03. The OVA has Ubuntu 26.04 with the open module, 580.196.11.
+closed module, 580.159.03. The OVA was `build-image`'s: Ubuntu 26.04 with the open module, 580.196.11.
 
 | | Before | The OVA |
 | --- | --- | --- |
@@ -73,22 +73,34 @@ closed module, 580.159.03. The OVA has Ubuntu 26.04 with the open module, 580.19
 | llama.cpp, Qwen3 4B at 4 bits | Not run | 212 tokens/s, at 337 W |
 
 Start to sign-in took 24 s. The card was still there after the machine was shut down and started again, with no Xid
-errors. The answers under Additional settings were given the way ESXi's page writes them (`guestinfo.ovfEnv`), not by
-clicking through the page, and the password one wasn't tried.
+errors.
+
+**A patai node, without a card.** Version 2027.01.02-x11 on the same host, 2027-01-02, with the card taken out of the import
+and 8 GB of memory, because the card was in use. ESXi took the OVA with no errors or warnings. It started by firmware from
+ESXi's own disk controller with Secure Boot on, and had its name, address and claim code on the screen 34 s after power on,
+with 181 GB for data. It was claimed, took an SSH key, shut down when ESXi asked, and came back in 33 s as the same node.
+NVIDIA's 620.70.10 module is signed by Canonical and found no card, as it should. It hasn't run with a card yet.
 
 ## Building it
 
-    targets/x86/esxi/build-image <work folder>             Ubuntu, the driver, Docker and the container toolkit
-    targets/x86/esxi/build-ova <work folder> <version>     the .ova, and the .ovf and .vmdk in it
+For a patai node, `targets/x86/build-disk <version>` makes `node.qcow2` (docs/x86.md, A virtual machine's disk), and
+
+    targets/x86/esxi/build-ova <folder with node.qcow2> <version>
+
+makes the `.ova`, and the `.ovf` and `.vmdk` in it.
+
+### Plain Ubuntu, to try a host or a card
+
+    targets/x86/esxi/build-image <work folder>                      Ubuntu, the driver, Docker and the container toolkit
+    targets/x86/esxi/build-ova <work folder> <version> --ubuntu
+
+It has no console, apps or A/B updates. With `--ubuntu`, **Additional settings** asks for a name, and an SSH key or a
+password for the user `ubuntu`: without one of them nobody can sign in. They were given the way ESXi's page writes them
+(`guestinfo.ovfEnv`), not by clicking through the page, and the password one wasn't tried.
 
 It needs QEMU with KVM, OVMF, and about 8 GB of disk. Ubuntu's image comes from Ubuntu, checked against its list. The
 system boots with Secure Boot on: Canonical signs the driver's module, so nothing has to be enrolled.
 
 The image is built in QEMU for a machine with another disk controller, so its start-up files have to be told to hold
-ESXi's (`vmw_pvscsi`). `build-image` starts the finished image on that controller and fails if it doesn't come up.
-
-This is the system an x86 node starts from, not a patai release: it has no console, apps or A/B updates yet.
-
-For a patai node, `targets/x86/build-disk <version>` makes the `node.qcow2` to pack in place of `build-image`'s
-(docs/x86.md, A virtual machine's disk). That node reads nothing from Additional settings: its name, address and claim code
-are on its screen, and an SSH key is added in the console. It hasn't been started on ESXi yet.
+ESXi's (`vmw_pvscsi`), and `install` fails if they don't. `check-image` then starts the finished image with Secure Boot on,
+from a SATA disk, because QEMU's firmware can't start from ESXi's controller.

@@ -1,12 +1,14 @@
 #!/bin/bash
 # Pack an image and the ESXi settings into patai-node-<version>.ova, and beside it the .ovf and .vmdk it's made of.
-#   build-ova <work folder with node.qcow2> <version>
+#   build-ova <work folder with node.qcow2> <version> [--ubuntu]
+# --ubuntu is for build-image's disk: the import then asks for its name, SSH key and password.
 set -euo pipefail
-here=$(cd "$(dirname "$0")" && pwd); cd "$1"; version=$2; name=patai-node; gib=200
+here=$(cd "$(dirname "$0")" && pwd); version=$2; work=$1; name=patai-node; gib=200
+cd "$work"
 # The disk reads as 200 GB and takes only what's written. The node's first start fills it.
 qemu-img create -q -f qcow2 -F qcow2 -b node.qcow2 big.qcow2 ${gib}G
 rm -f $name.vmdk; qemu-img convert -O vmdk -o subformat=streamOptimized,adapter_type=lsilogic,compat6=on big.qcow2 $name.vmdk; rm big.qcow2
-"$here/make-ovf" --devices "$here/gpus.txt" --out $name.ovf --version "$version" --vmdk $name.vmdk --disk-gib $gib
+"$here/make-ovf" --devices "$here/gpus.txt" --out $name.ovf --version "$version" --vmdk $name.vmdk --disk-gib $gib "${@:3}"
 for f in $name.ovf $name.vmdk; do echo "SHA256($f)= $(sha256sum $f | cut -d' ' -f1)"; done > $name.mf
 # The description comes first in the archive: importers read it before the disk.
 tar --format=ustar --owner=0 --group=0 -cf $name-$version.ova $name.ovf $name.mf $name.vmdk

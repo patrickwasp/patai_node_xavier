@@ -4,6 +4,7 @@
     make-ovf --devices gpus.txt --out patai-node.ovf [--vmdk patai-node.vmdk --disk-gib 200]
 
 docs/esxi.md says what each setting is for. Without --vmdk the machine has no disk, which is enough to test an import.
+--ubuntu adds the questions build-image's Ubuntu reads at its first start. A patai node reads none: it's claimed instead.
 """
 import argparse, os
 from xml.sax.saxutils import quoteattr
@@ -18,6 +19,7 @@ p.add_argument("--disk-gib", type=int, default=200)
 p.add_argument("--cpus", type=int, default=4)
 p.add_argument("--memory-mib", type=int, default=16384)
 p.add_argument("--mmio-gib", type=int, default=256)
+p.add_argument("--ubuntu", action="store_true", help="ask for a name, an SSH key and a password at import")
 a = p.parse_args()
 assert a.mmio_gib & (a.mmio_gib - 1) == 0, "the MMIO window is a power of two"
 
@@ -74,9 +76,13 @@ def prop(key, label, text, value=""):
             f"        <Label>{label}</Label>\n        <Description>{text}</Description>\n      </Property>\n")
 
 
-props = (prop("hostname", "Name", "The node's name on the network.", "patai-node")
-         + prop("public-keys", "SSH public key", "Signs in as the user ubuntu.")
-         + prop("password", "Password", "For the user ubuntu. It has to be changed at the first sign-in."))
+props = transport = ""
+if a.ubuntu:
+    # ESXi's page writes the answers down only for exactly this transport.
+    transport = ' ovf:transport="com.vmware.guestInfo"'
+    props = (prop("hostname", "Name", "The node's name on the network.", "patai-node")
+             + prop("public-keys", "SSH public key", "Signs in as the user ubuntu.")
+             + prop("password", "Password", "For the user ubuntu. It has to be changed at the first sign-in."))
 
 open(a.out, "w").write(f'''<?xml version="1.0" encoding="UTF-8"?>
 <Envelope xmlns="http://schemas.dmtf.org/ovf/envelope/1" xmlns:ovf="http://schemas.dmtf.org/ovf/envelope/1" xmlns:rasd="http://schemas.dmtf.org/wbem/wscim/1/cim-schema/2/CIM_ResourceAllocationSettingData" xmlns:vmw="http://www.vmware.com/schema/ovf" xmlns:vssd="http://schemas.dmtf.org/wbem/wscim/1/cim-schema/2/CIM_VirtualSystemSettingData" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
@@ -96,11 +102,11 @@ open(a.out, "w").write(f'''<?xml version="1.0" encoding="UTF-8"?>
       <Info>Ubuntu 64-bit</Info>
     </OperatingSystemSection>
     <ProductSection ovf:required="false">
-      <Info>First start</Info>
+      <Info>What this is</Info>
       <Product>patai node</Product>
       <Version>{a.version}</Version>
 {props}    </ProductSection>
-    <VirtualHardwareSection ovf:transport="com.vmware.guestInfo">
+    <VirtualHardwareSection{transport}>
       <Info>Virtual hardware</Info>
       <System>
         <vssd:ElementName>Virtual Hardware Family</vssd:ElementName>
