@@ -10,6 +10,7 @@ Type=oneshot
 RemainAfterExit=yes
 ExecStartPre=/usr/local/sbin/patai-grubenv
 ExecStart=/usr/sbin/user_rootfs_validation.sh
+ExecStartPost=-/usr/local/sbin/patai-grubenv
 
 [Install]
 WantedBy=multi-user.target

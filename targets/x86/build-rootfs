@@ -110,7 +110,7 @@ find "$rfs/boot" -name 'initrd.img-*' ! -name "initrd.img-$kernel" -delete
 in_rootfs update-initramfs -u -k "$kernel"
 [[ -e $rfs/boot/vmlinuz && -e $rfs/boot/initrd.img ]]
 in_rootfs apt-get clean
-{ in_rootfs dpkg-query -W -f '${Package} ${Version}\n'; } > "${output%.tar.zst}.packages"
+{ in_rootfs dpkg-query -W -f '${Package} ${Version}\n'; } > "${output%/*}/rootfs-x86.packages"
 unmount
 trap - EXIT
 

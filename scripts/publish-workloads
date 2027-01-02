@@ -55,6 +55,7 @@ on_node() {
 
 for name in "$@"; do
   if [[ $name == cuda-base ]]; then
+    [[ -z $suffix ]] || { echo "cuda-base: an x86 image is built on this PC's own, so there's nothing to pin" >&2; exit 2; }
     ref=$cuda_base
   else
     ref=$(image_ref "$name")

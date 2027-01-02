@@ -179,13 +179,15 @@ def choose(found):
             say(f"  {number}  {describe(disk)}")
         answer = ask("Which one, or 0 for the same disk?", ["0", *[str(n) for n in range(1, len(others) + 1)]])
         data = others[int(answer) - 1] if answer != "0" else None
+    no_rival(found, system, data)
     keep = False
     holder = data or system
     if holder["data"] and (data or same_start(table(system["name"]))):
-        say(f"\n{holder['name']} has a node's models, chats and apps. To keep them, type keep. Claiming the node asks again.")
+        say(f"\n{holder['name']} has a node's models. To keep them, type keep. Claiming the node asks again. Chats, files and "
+            "accounts are erased either way, and come back only from a backup.")
         keep = ask("keep or erase?", ["keep", "erase"]) == "keep"
     erased = [system["name"], *([data["name"]] if data and not keep else [])]
-    say(f"\nThis erases {' and '.join(erased)}{', but for the data' if keep and not data else ''}. It can't be undone.")
+    say(f"\nThis erases {' and '.join(erased)}{', but for the models' if keep and not data else ''}. It can't be undone.")
     ask("Type erase to go on:", ["erase"])
     return system, data, keep
 
@@ -194,7 +196,19 @@ def unattended(found):
     blank = [disk for disk in found if disk["blank"]]
     if len(blank) != 1:
         raise Stop(f"patai/install says empty, and {len(blank)} disks here have nothing on them. It needs just one.")
+    no_rival(found, blank[0], None)
     return blank[0], None, False
+
+
+def no_rival(found, system, data):
+    """Refuses to leave a disk in the PC that could be taken for this node's, by the firmware or by its names."""
+    for disk in found:
+        if disk is system or disk is data:
+            continue
+        if disk["patai"]:
+            raise Stop(f"{disk['name']} has another node on it. Take that disk out first, or install on it.")
+        if data and disk["data"]:
+            raise Stop(f"{disk['name']} has a partition called data, as this node's second disk will. Take it out first.")
 
 
 # --- the work
@@ -257,6 +271,7 @@ def start_files(stick, disk):
         shutil.copytree(BOOT, WORK, dirs_exist_ok=True)
         run("grub-editenv", f"{WORK}/grub/grubenv", "create")
         run("grub-editenv", f"{WORK}/grub/grubenv", "set", "ORDER=A B", "A_OK=1", "B_OK=1", "A_TRY=0", "B_TRY=0")
+        shutil.copyfile(f"{WORK}/grub/grubenv", f"{WORK}/grub/grubenv.kept")
     finally:
         run("umount", WORK)
     # Firmware that only starts what its own list names. Any other starts \EFI\BOOT\BOOTX64.EFI by itself.

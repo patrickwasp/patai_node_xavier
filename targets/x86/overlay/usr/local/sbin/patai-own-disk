@@ -1,0 +1,4 @@
+#!/bin/sh
+# Whether a partition, by its path in /sys, is on the disk this node started from (etc/udev/rules.d/90-patai-own-disk.rules).
+root=$(readlink -f "/sys/dev/block/$(mountpoint -d /)")
+[ "/sys${1%/*}" = "${root%/*}" ]

@@ -22,7 +22,9 @@ if [[ $mode == wipe ]]; then
 fi
 
 # /persist/rauc stays: it says which slot is which, and belongs to no one.
-rm -rf /persist/console /persist/provision /persist/identity /persist/report /persist/logs /persist/tailscale
+rm -rf /persist/console /persist/provision /persist/report /persist/logs /persist/tailscale
+# All of its identity but a name of its own, if it has one: that's its factory name (patai-identity).
+[[ ! -d /persist/identity ]] || find /persist/identity -mindepth 1 ! -path /persist/identity/name -delete
 # A restore waiting to be put in place goes too: it was the last owner's (patai-restore).
 rm -rf /persist/restore /persist/restore-data /persist/.restore
 

@@ -65,9 +65,9 @@ class Disks(unittest.TestCase):
 
 class Alone(unittest.TestCase):
     def test_only_on_the_one_empty_disk(self):
-        blank, node = found(disk("sda"), NODE)
-        self.assertEqual(install.unattended([blank, node]), (blank, None, False))
-        for disks in ([node], [blank, dict(blank, name="sdz")]):
+        blank, node, windows = found(disk("sda"), NODE, disk("sdc", pttype="gpt"))
+        self.assertEqual(install.unattended([blank, windows]), (blank, None, False))
+        for disks in ([node], [blank, dict(blank, name="sdz")], [blank, node]):
             with self.assertRaises(install.Stop):
                 install.unattended(disks)
 
@@ -119,6 +119,17 @@ class Asking(unittest.TestCase):
         sda, sdc = found(disk("sda"), disk("sdc"))
         self.assertEqual(self.choose([sda, sdc], "1", "1", "erase"), (sda, sdc, False))
         self.assertEqual(self.choose([sda, sdc], "2", "0", "erase"), (sdc, None, False))
+
+    def test_no_other_disk_it_could_take_for_its_own(self):
+        sda, sdc, node, other = found(disk("sda"), disk("sdc"), NODE, disk("sdd", pttype="gpt", children=[part("sdd1", "data")]))
+        with self.assertRaisesRegex(install.Stop, "nvme0n1 has another node on it"):
+            self.choose([sda, node], "1", "0", "erase")
+        # As the data's disk it's named and erased, so it's no longer another's.
+        self.assertEqual(self.choose([sda, node], "1", "1", "erase", "erase"), (sda, node, False))
+        # Its name matters only when this node's data is on a second disk too: its own disk's names go first.
+        self.assertEqual(self.choose([sda, other], "1", "0", "erase"), (sda, None, False))
+        with self.assertRaisesRegex(install.Stop, "sdd has a partition called data"):
+            self.choose([sda, sdc, other], "1", "1", "erase")
 
     def test_a_node_may_keep_its_data(self):
         node, = found(NODE)

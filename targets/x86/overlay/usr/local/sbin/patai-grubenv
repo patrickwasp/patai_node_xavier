@@ -1,12 +1,29 @@
 #!/usr/bin/env bash
-# Before the health check: make GRUB's environment again if it's damaged, as a power cut while RAUC wrote it can leave
-# it. GRUB starts a slot without one, but nothing could then mark it good (docs/x86.md, Starting a slot).
+# Keep a second copy of GRUB's environment, and put the first back if it's damaged, as a power cut while RAUC wrote it can
+# leave it. GRUB goes by the copy then (docs/x86.md, Starting a slot). It runs before and after the health check, and after
+# RAUC installs, which are all that write it.
 set -euo pipefail
 env=/efi/grub/grubenv
-if grub-editenv "$env" list 2>/dev/null | grep -q '^ORDER='; then exit 0; fi
-slot=$(sed -n 's/.*\brauc\.slot=\([AB]\)\b.*/\1/p' /proc/cmdline)
-[[ $slot == B ]] && order="B A" || order="A B"
-echo "$env was damaged: made again, with slot ${slot:-A} first" >&2
-rm -f "$env"
-grub-editenv "$env" create
-grub-editenv "$env" set "ORDER=$order" A_OK=1 B_OK=1 A_TRY=0 B_TRY=0
+kept=$env.kept
+
+whole() { grub-editenv "$1" list 2>/dev/null | grep -q '^ORDER='; }
+
+if whole "$env"; then
+  # On the disk before the copy is touched, so one of them is always whole.
+  sync "$env"
+  cmp -s "$env" "$kept" || { cp "$env" "$kept" && sync "$kept"; } || echo "couldn't copy $env" >&2
+  exit 0
+fi
+if whole "$kept"; then
+  echo "$env was damaged: put back from its copy" >&2
+else
+  slot=$(sed -n 's/.*\brauc\.slot=\([AB]\)\b.*/\1/p' /proc/cmdline)
+  [[ $slot == B ]] && order="B A" || order="A B"
+  echo "$env and its copy were damaged: made again, with slot ${slot:-A} first" >&2
+  rm -f "$kept"
+  grub-editenv "$kept" create
+  grub-editenv "$kept" set "ORDER=$order" A_OK=1 B_OK=1 A_TRY=0 B_TRY=0
+  sync "$kept"
+fi
+cp "$kept" "$env"
+sync "$env"

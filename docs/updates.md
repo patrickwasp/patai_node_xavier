@@ -285,7 +285,7 @@ factory flash and formatted by nothing else), and `patai-identity` puts it back 
 | --- | --- | --- |
 | `machine-id` | `/persist/identity/machine-id` | systemd at the first boot; `bundle/hook` copies it into a new slot |
 | SSH host keys | `/persist/identity/ssh_host_*` | `patai-identity` at the first boot |
-| Hostname | `/etc/hostname` | `patai-<module serial>`, or `provision/hostname` |
+| Hostname | `/etc/hostname` | `patai-<module serial>`, or on a PC `/persist/identity/name`, four letters from its installer. `provision/hostname` goes before either |
 | Owner's SSH keys | `/persist/provision/authorized_keys` | Provisioning or the console |
 | Update channel | `/persist/provision/update-channel`, `update-channel-name`, `update-hold`, `update-reboot` | Provisioning or the console |
 | Apps to run | `/persist/provision/apps.json` | Provisioning or the console (`apps.md`) |

@@ -1,0 +1,3 @@
+# Everything but GRUB finds a node's partitions by name, and another node's disk has the same names. With one in the PC too,
+# the names in /dev/disk are this node's own.
+SUBSYSTEM=="block", ENV{DEVTYPE}=="partition", ENV{ID_PART_ENTRY_NAME}=="?*", PROGRAM=="/usr/local/sbin/patai-own-disk %p", OPTIONS+="link_priority=100"

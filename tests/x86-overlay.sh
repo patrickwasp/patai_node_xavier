@@ -47,22 +47,33 @@ FROM ubuntu:26.04
 RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends grub-common grub-pc-bin >/dev/null
 DOCKER
 # A model of the pick in shell would only agree with itself, so this reads the file's own lines: GRUB's script language is
-# close enough to sh for everything between load_env and save_env.
+# close enough to sh from its first set to save_env. The environments are real ones. An empty first is what a power cut
+# while it was written leaves.
 pick() {
-  docker run --rm -v "$x86/boot:/boot-src:ro" "$image" sh -c '
-    grub-script-check /boot-src/grub.cfg && grub-script-check /boot-src/grub-install.cfg || exit 1
-    sed -n "/^function pick/,/^save_env/p" /boot-src/grub.cfg | sed "s/^function pick/pick()/; s/^\( *\)set /\1/; s/; then set /; then /g; s/; else set /; else /g; /^save_env/d" > /tmp/pick
-    set -u; '"$1"' . /tmp/pick; echo "$slot $A_TRY$B_TRY"'
+  docker run --rm -v "$x86/boot:/boot-src:ro" -v "$x86/overlay/usr/local/sbin/patai-grubenv:/patai-grubenv:ro" "$image" bash -euc '
+    grub-script-check /boot-src/grub.cfg && grub-script-check /boot-src/grub-install.cfg
+    prefix=/efi/grub; mkdir -p $prefix
+    load_env() { [[ ! -e $2 ]] || eval "$(grub-editenv "$2" list 2>/dev/null | sed "s/=\(.*\)/=\"\1\"/")"; }
+    save_env() { saved=nowhere; ! grep -qs "^# GRUB Env" "$2" || { grub-editenv "$2" set "A_TRY=$A_TRY" "B_TRY=$B_TRY"; saved=${2##*/}; }; }
+    sed -n "/^set A_OK/,/^save_env/p" /boot-src/grub.cfg | sed "s/^function pick/pick()/; s/^\( *\)set /\1/; s/; then set /; then /g; s/; else set /; else /g; /^regexp/d" > /tmp/pick
+    : > $prefix/grubenv
+    if [[ -n "$1" ]]; then grub-editenv $prefix/grubenv create; grub-editenv $prefix/grubenv set "$@"; /patai-grubenv; fi
+    '"$1"'
+    ORDER=; . /tmp/pick; echo "$slot $A_TRY$B_TRY $saved"' - "${@:2}"
 }
 check() {
-  local got
-  got=$(pick "$1")
-  [[ $got == "$2" ]] || fail "$1 gives $got, not $2"
-  echo "ok   $3"
+  local says=$1 want=$2 then=$3 got
+  got=$(pick "$then" "${@:4}")
+  [[ $got == "$want" ]] || fail "$says: $got, not $want"
+  echo "ok   $says"
 }
-check 'ORDER="A B" A_OK=1 B_OK=1 A_TRY=0 B_TRY=0;' "A 10" "the first slot, and one try taken"
-check 'ORDER="B A" A_OK=1 B_OK=1 A_TRY=0 B_TRY=2;' "B 03" "an update's last try"
-check 'ORDER="B A" A_OK=1 B_OK=1 A_TRY=0 B_TRY=3;' "A 13" "rolled back after three"
-check 'ORDER="B A" A_OK=1 B_OK=0 A_TRY=1 B_TRY=0;' "A 20" "a slot marked bad is passed over"
-check 'ORDER="B A" A_OK=1 B_OK=1 A_TRY=3 B_TRY=3;' "B 01" "with no tries left, it starts over"
+check "the first slot, and one try taken"     "A 10 grubenv" "" "ORDER=A B" A_OK=1 B_OK=1 A_TRY=0 B_TRY=0
+check "an update's last try"                  "B 03 grubenv" "" "ORDER=B A" A_OK=1 B_OK=1 A_TRY=0 B_TRY=2
+check "rolled back after three"               "A 13 grubenv" "" "ORDER=B A" A_OK=1 B_OK=1 A_TRY=0 B_TRY=3
+check "a slot marked bad is passed over"      "A 20 grubenv" "" "ORDER=B A" A_OK=1 B_OK=0 A_TRY=1 B_TRY=0
+check "with no tries left, it starts over"    "B 01 grubenv" "" "ORDER=B A" A_OK=1 B_OK=1 A_TRY=3 B_TRY=3
+check "damaged, it goes by the copy"          "B 02 grubenv.kept" ": > /efi/grub/grubenv" "ORDER=B A" A_OK=1 B_OK=1 A_TRY=0 B_TRY=1
+check "and Linux puts it back from that"      "B 02 grubenv" ": > /efi/grub/grubenv; /patai-grubenv 2>/dev/null" "ORDER=B A" A_OK=1 B_OK=1 A_TRY=0 B_TRY=1
+check "both damaged, it starts A"             "A 10 nowhere" "" ""
+check "and Linux makes both again"            "A 10 grubenv" "/patai-grubenv 2>/dev/null" ""
 echo OK
