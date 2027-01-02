@@ -82,6 +82,20 @@ everything busy); 75 W theoretical maximum. CTI sells a 19 V / 120 W brick (MSG0
 Peak measured is 67.1 W, and 5.37 A at 12.5 V in. A 19 V 120 W supply covers that and CTI's 75 W maximum
 with margin for fast spikes, which the 9 Hz logging can't see.
 
+**A supply short of watts resets the node as well, even at 18 V.** On 2027-01-01 and 02 (UTC) the bench node reset
+twice and lost power twice under Muse Glimmer 1.5 30B at MAXN. At the last cut the bench supply, a DPS-150 set to 18 V
+5 A, turned its own output off at 44 W, half its limit, and reported `LVP`, its undervoltage protection. So the likely
+cause is the adapter feeding it, not the node. It hasn't been run again on a stronger one yet.
+
+- The step that did it is both of llama-server's slots starting to write together, which takes the draw from about 38 W to
+  44-49 W. Both resets came within about a second of that step, and the cut 3.7 s after it. The step often passes: the
+  same run, repeated, finished.
+- Glimmer shows it first because it draws the most of the chat models: up to 49.4 W at the supply, against 43.3 W for the
+  others measured that day. 30 minutes of it with one slot writing and the other reading stayed under 43 W and ran clean.
+- It isn't heat (GPU 68 C at most, nothing throttled), and the kernel logged nothing before the power went.
+- At both resets the supply read 17.9 V for half a second or less, and nothing tripped. That is its average, so the real
+  dip may have been deeper and shorter. A clean `poweroff` under the same log stays at 18.00 V.
+
 Module rails read up to 46.7 W at MAXN with the GPU and 4 CPU cores busy. They don't include the
 carrier, NVMe or fan. The INA3221 channels labelled GPU, CPU, SOC, CV and VDDRQ sit on the module's input
 rail, so `in1_input` reads that rail, not P6 (root only, about a 0.5 s average).
@@ -103,7 +117,7 @@ on the console's System page halts it and says when it has (`console.md`, Shutti
 | `MAINSWRST` L1 | `0x0` | Software reboot, including a panic with `panic=10` |
 | `BCCPLEXWDT` | `0x0` | Watchdog: the kernel hung, or a `halt` ran out of time |
 | `SYS_RESET_N` L0 | `0x40` | `MBU`, input undervoltage, as after a power cycle by hand |
-| `SYS_RESET_N` L0 | `0x4` | `HDRST`: the module powered down and came back, as in a MAXN load reset on too low a supply |
+| `SYS_RESET_N` L0 | `0x4` | `HDRST`: the module powered down and came back: a clean `poweroff`, or a load reset on a supply too low or too weak |
 | `SYS_RESET_N` L0 | `0x5b` | Several bits at once: input power cut |
 
 A `MAINSWRST` boot can read `0x40` too. Bit names are from NVIDIA's T186 CBoot table (B0 `SHDN`, `WDOG`,
