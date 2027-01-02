@@ -1,0 +1,15 @@
+#!/bin/bash
+# Start the finished image on a machine unlike the one it was built on: a SATA disk and ESXi's network card, with Secure Boot
+# on. What this start writes isn't kept. QEMU's firmware can't start from ESXi's own disk controller, so `install` checks
+# that the start-up files hold its driver.
+#   check-image <work folder with node.qcow2>
+set -euo pipefail
+cd "$1"; cp /usr/share/OVMF/OVMF_VARS_4M.ms.fd check-vars.fd; rm -f check.log
+timeout 100 qemu-system-x86_64 -machine q35,smm=on,accel=kvm -global driver=cfi.pflash01,property=secure,value=on -cpu host -smp 4 -m 2048 \
+  -drive if=pflash,format=raw,unit=0,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.ms.fd -drive if=pflash,format=raw,unit=1,file=check-vars.fd \
+  -drive file=node.qcow2,if=none,id=d0,snapshot=on -device ide-hd,drive=d0,bus=ide.0,bootindex=1 -nic user,model=vmxnet3 \
+  -display none -serial file:check.log -monitor none & vm=$!
+for _ in $(seq 90); do grep -aq "login:" check.log 2>/dev/null && break; kill -0 $vm 2>/dev/null || break; sleep 1; done
+kill $vm 2>/dev/null || true; wait $vm 2>/dev/null || true; rm -f check-vars.fd
+grep -aq "login:" check.log || { echo "it doesn't start on another machine: see $PWD/check.log" >&2; exit 1; }
+grep -aq "Secure boot enabled" check.log && echo "PATAI-IMAGE starts on another machine, with Secure Boot on"

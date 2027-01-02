@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""Write the OVF description of a patai node for ESXi 8: the virtual machine's settings, with the card's already picked.
+
+    make-ovf --devices gpus.txt --out patai-node.ovf [--vmdk patai-node.vmdk --disk-gib 200]
+
+docs/esxi.md says what each setting is for. Without --vmdk the machine has no disk, which is enough to test an import.
+"""
+import argparse, os
+from xml.sax.saxutils import quoteattr
+
+p = argparse.ArgumentParser()
+p.add_argument("--devices", required=True, help="NVIDIA device ids, one a line, e.g. 0x2204")
+p.add_argument("--out", required=True)
+p.add_argument("--name", default="patai-node")
+p.add_argument("--version", default="test")
+p.add_argument("--vmdk")
+p.add_argument("--disk-gib", type=int, default=200)
+p.add_argument("--cpus", type=int, default=4)
+p.add_argument("--memory-mib", type=int, default=16384)
+p.add_argument("--mmio-gib", type=int, default=256)
+a = p.parse_args()
+assert a.mmio_gib & (a.mmio_gib - 1) == 0, "the MMIO window is a power of two"
+
+ids = [l.split()[0].lower() for l in open(a.devices) if l.strip() and not l.startswith("#")]
+assert len(ids) <= 190, "ESXi 8.0.1 takes up to 198 cards"
+allowed = ",".join("0x10de:" + i for i in ids)
+n = iter(range(1, 99))
+
+
+def item(name, kind, body="", sub=None, required=True, **cfg):
+    i = next(n)
+    rows = [f"<rasd:ElementName>{name}</rasd:ElementName>", f"<rasd:InstanceID>{i}</rasd:InstanceID>"]
+    if sub: rows.append(f"<rasd:ResourceSubType>{sub}</rasd:ResourceSubType>")
+    rows.append(f"<rasd:ResourceType>{kind}</rasd:ResourceType>")
+    rows += [r for r in body.split("\n") if r]
+    # The schema wants the rasd elements in alphabetical order.
+    rows.sort(key=lambda r: r.split(">")[0])
+    rows += [f'<vmw:Config ovf:required="false" vmw:key={quoteattr(k.replace("__", "."))} vmw:value={quoteattr(v)}/>' for k, v in cfg.items()]
+    return i, f'      <Item{"" if required else " ovf:required=" + chr(34) + "false" + chr(34)}>\n' + "".join(f"        {r}\n" for r in rows) + "      </Item>\n"
+
+
+def r(**kw): return "\n".join(f"<rasd:{k}>{v}</rasd:{k}>" for k, v in kw.items())
+
+
+items = []
+items.append(item(f"{a.cpus} virtual CPUs", 3, r(AllocationUnits="hertz * 10^6", VirtualQuantity=a.cpus))[1])
+# All of its memory reserved: the card writes straight to it, so ESXi won't start the machine otherwise.
+items.append(item(f"{a.memory_mib} MB of memory", 4, r(AllocationUnits="byte * 2^20", Reservation=a.memory_mib, VirtualQuantity=a.memory_mib))[1])
+scsi, x = item("SCSI controller 0", 6, r(Address=0), sub="VirtualSCSI"); items.append(x)
+ide, x = item("IDE controller 0", 5, r(Address=0)); items.append(x)
+if a.vmdk:
+    items.append(item("Hard disk 1", 17, r(AddressOnParent=0, HostResource="ovf:/disk/vmdisk1", Parent=scsi))[1])
+items.append(item("CD-ROM 1", 15, r(AddressOnParent=0, AutomaticAllocation="false", Parent=ide), sub="vmware.cdrom.remotepassthrough", required=False)[1])
+items.append(item("Ethernet 1", 10, r(AddressOnParent=7, AutomaticAllocation="true", Connection="VM Network"), sub="VmxNet3")[1])
+items.append(item("Video card", 24, r(AutomaticAllocation="false"), required=False, videoRamSizeInKB="4096", enable3DSupport="false")[1])
+items.append(item("NVIDIA card", 1, r(AutomaticAllocation="false"), sub="vmware.pci.passthrough-ah", required=False, backing__allowedDevice=allowed)[1])
+
+config = {"firmware": "efi", "bootOptions.efiSecureBootEnabled": "true", "memoryReservationLockedToMax": "true",
+          "cpuHotAddEnabled": "false", "cpuHotRemoveEnabled": "false", "memoryHotAddEnabled": "false",
+          "tools.syncTimeWithHost": "false", "tools.toolsUpgradePolicy": "manual", "powerOpInfo.powerOffType": "soft", "powerOpInfo.resetType": "soft"}
+extra = {"pciPassthru.use64bitMMIO": "TRUE", "pciPassthru.64bitMMIOSizeGB": str(a.mmio_gib), "disk.EnableUUID": "TRUE"}
+settings = "".join(f'      <vmw:Config ovf:required="false" vmw:key="{k}" vmw:value="{v}"/>\n' for k, v in config.items())
+settings += "".join(f'      <vmw:ExtraConfig ovf:required="false" vmw:key="{k}" vmw:value="{v}"/>\n' for k, v in extra.items())
+
+refs, disks = "  <References/>\n", ""
+if a.vmdk:
+    refs = f'  <References>\n    <File ovf:href="{os.path.basename(a.vmdk)}" ovf:id="file1" ovf:size="{os.path.getsize(a.vmdk)}"/>\n  </References>\n'
+    disks = (f'    <Disk ovf:capacity="{a.disk_gib}" ovf:capacityAllocationUnits="byte * 2^30" ovf:diskId="vmdisk1" ovf:fileRef="file1" '
+             'ovf:format="http://www.vmware.com/interfaces/specifications/vmdk.html#streamOptimized"/>\n')
+
+
+def prop(key, label, text, value=""):
+    return (f'      <Property ovf:key="{key}" ovf:type="string" ovf:userConfigurable="true" ovf:value="{value}">\n'
+            f"        <Label>{label}</Label>\n        <Description>{text}</Description>\n      </Property>\n")
+
+
+props = (prop("hostname", "Name", "The node's name on the network.", "patai-node")
+         + prop("public-keys", "SSH public key", "Signs in as the user ubuntu.")
+         + prop("password", "Password", "For the user ubuntu. It has to be changed at the first sign-in."))
+
+open(a.out, "w").write(f'''<?xml version="1.0" encoding="UTF-8"?>
+<Envelope xmlns="http://schemas.dmtf.org/ovf/envelope/1" xmlns:ovf="http://schemas.dmtf.org/ovf/envelope/1" xmlns:rasd="http://schemas.dmtf.org/wbem/wscim/1/cim-schema/2/CIM_ResourceAllocationSettingData" xmlns:vmw="http://www.vmware.com/schema/ovf" xmlns:vssd="http://schemas.dmtf.org/wbem/wscim/1/cim-schema/2/CIM_VirtualSystemSettingData" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+{refs}  <DiskSection>
+    <Info>Disks</Info>
+{disks}  </DiskSection>
+  <NetworkSection>
+    <Info>Networks</Info>
+    <Network ovf:name="VM Network">
+      <Description>The network the node is on</Description>
+    </Network>
+  </NetworkSection>
+  <VirtualSystem ovf:id="{a.name}">
+    <Info>A patai node</Info>
+    <Name>{a.name}</Name>
+    <OperatingSystemSection ovf:id="94" vmw:osType="ubuntu64Guest">
+      <Info>Ubuntu 64-bit</Info>
+    </OperatingSystemSection>
+    <ProductSection ovf:required="false">
+      <Info>First start</Info>
+      <Product>patai node</Product>
+      <Version>{a.version}</Version>
+{props}    </ProductSection>
+    <VirtualHardwareSection ovf:transport="com.vmware.guestInfo">
+      <Info>Virtual hardware</Info>
+      <System>
+        <vssd:ElementName>Virtual Hardware Family</vssd:ElementName>
+        <vssd:InstanceID>0</vssd:InstanceID>
+        <vssd:VirtualSystemIdentifier>{a.name}</vssd:VirtualSystemIdentifier>
+        <vssd:VirtualSystemType>vmx-20</vssd:VirtualSystemType>
+      </System>
+{"".join(items)}{settings}    </VirtualHardwareSection>
+  </VirtualSystem>
+</Envelope>
+''')
+print(f"{a.out}: {len(ids)} cards, {a.cpus} CPUs, {a.memory_mib} MB, {a.mmio_gib} GB window")

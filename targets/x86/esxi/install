@@ -1,0 +1,45 @@
+#!/bin/bash
+# Runs once inside the image, as root, while build-image builds it.
+set -euxo pipefail
+trap 'echo "PATAI-IMAGE-FAILED at line $LINENO"' ERR
+export DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1
+# The start-up files are made here, in QEMU, for another machine: without this they hold only the drivers QEMU needs, and on
+# ESXi the system never finds its disk. The card's driver waits for the real system, as its firmware is big.
+install -d /etc/dracut.conf.d
+printf '%s\n' 'hostonly="no"' 'add_drivers+=" vmw_pvscsi vmxnet3 "' 'omit_drivers+=" nvidia nvidia_drm nvidia_modeset nvidia_uvm nouveau "' > /etc/dracut.conf.d/90-patai.conf
+apt-get update -q
+apt-get full-upgrade -qy
+# Canonical signs these modules, so they load with Secure Boot on and nothing to enrol. The open module runs Turing and newer.
+apt-get install -qy --no-install-recommends linux-modules-nvidia-580-open-generic nvidia-headless-no-dkms-580-open nvidia-utils-580
+install -d -m 755 /etc/apt/keyrings
+curl -fsSL https://nvidia.github.io/libnvidia-container/gpgkey | gpg --dearmor -o /etc/apt/keyrings/nvidia-container-toolkit.gpg
+echo "deb [signed-by=/etc/apt/keyrings/nvidia-container-toolkit.gpg] https://nvidia.github.io/libnvidia-container/stable/deb/amd64 /" > /etc/apt/sources.list.d/nvidia-container-toolkit.list
+apt-get update -q
+apt-get install -qy --no-install-recommends docker.io docker-buildx docker-compose-v2 nvidia-container-toolkit open-vm-tools
+# With no answers given at import, cloud-init still has to run: it makes the host keys, asks for an address and fills the disk.
+echo "datasource_list: [ NoCloud, VMware, OVF, None ]" > /etc/cloud/cloud.cfg.d/99-patai-datasource.cfg
+echo "policy: enabled" > /etc/cloud/ds-identify.cfg
+apt-get autoremove -qy --purge
+# Only the newest kernel stays: the older one has no driver for the card.
+new=$(ls /boot/vmlinuz-* | sed 's/.*vmlinuz-//' | sort -V | tail -1)
+installed() { dpkg-query -W -f '${db:Status-Status} ${Package}\n' "$@" 2>/dev/null | awk '$1=="installed"{print $2}'; }
+old=$(installed 'linux-image-[0-9]*' 'linux-modules-[0-9]*' 'linux-main-modules-*' | grep -vF "$new" || true)
+if [ -n "$old" ]; then
+  # It's the one this build runs on, which the package would refuse to remove.
+  mv /usr/bin/linux-check-removal /root/; ln -s /bin/true /usr/bin/linux-check-removal
+  apt-get purge -qy $old
+  mv -f /root/linux-check-removal /usr/bin/
+fi
+# The kernel and the card's driver move together, and only when the owner says so.
+apt-mark hold $(installed 'linux-image-*' 'linux-modules-*' 'nvidia-*' 'libnvidia-*' | grep -v container) >/dev/null
+update-initramfs -u -k all
+lsinitrd "/boot/initrd.img-$new" > /root/initrd.txt; grep -m1 vmw_pvscsi /root/initrd.txt; grep -m1 vmxnet3 /root/initrd.txt; rm /root/initrd.txt
+echo "PATAI-IMAGE kernel $(ls /boot/vmlinuz-* | sed 's/.*vmlinuz-//' | sort -V | tail -1), driver $(dpkg-query -W -f '${Version}' nvidia-utils-580), docker $(dpkg-query -W -f '${Version}' docker.io), toolkit $(dpkg-query -W -f '${Version}' nvidia-container-toolkit)"
+find /lib/modules -name 'nvidia.ko*' -printf 'PATAI-IMAGE module %p\n'
+# Nothing of this start stays: no host keys, machine id, address, logs or package files.
+apt-get clean; rm -rf /var/lib/apt/lists/* /root/install /root/.ssh /etc/ssh/ssh_host_* /etc/netplan/50-cloud-init.yaml /var/lib/dhcp/* /var/lib/systemd/random-seed /tmp/* /var/tmp/*
+cloud-init clean --logs --seed --machine-id
+journalctl --rotate -q; journalctl --vacuum-time=1s -q; find /var/log -type f -exec truncate -s 0 {} +
+getent passwd ubuntu >/dev/null && echo "PATAI-IMAGE WARNING: the user ubuntu exists already"
+sync; fstrim -av
+echo PATAI-IMAGE-DONE
