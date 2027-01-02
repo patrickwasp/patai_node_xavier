@@ -106,6 +106,9 @@ test("what needs the owner says so, and what for", () => {
 	})
 	const broken = appStatus(app({ on: false }), status([stack("llm")], { ...download, step: "failed", detail: "the mirror said 404" }))
 	assert.equal(broken.needs, "LLM couldn't download. The mirror said 404.")
+	// A graphics card that's gone.
+	const cardless = { ...status([stack("llm")]), memory: { budget: 1, services: {}, graphics: { budget: 0, services: { llm: 9 } } } }
+	assert.equal(appStatus(app(), cardless).needs, "Chat needs an NVIDIA graphics card, and this node has none.")
 	// Running but not answering: starting at first, the owner's after a few minutes.
 	const now = Date.parse("2026-12-11T12:00:00Z")
 	const quiet = (since: string) => stack("llm", { services: [{ ...stack("llm").services[0], healthy: false, started_at: since }] })

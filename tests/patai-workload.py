@@ -1130,6 +1130,13 @@ class GraphicsMemory(Base):
         self.write("meminfo", f"MemTotal: {4 * 1024 * 1024} kB\n")
         self.assertIn("this node has no NVIDIA graphics card, which ", str(self.run_it("api", "on", "platform", "images")))
 
+    def test_without_its_card_a_service_is_neither_fetched_nor_started(self):
+        os.remove(f"{self.root}/hardware.json")
+        self.assertIsNotNone(self.run_it("serve"))
+        calls = self.calls()
+        self.assertIn("patai-fetch --failed llama this node has no NVIDIA graphics card", calls)
+        self.assertNotIn("patai-fetch llama", calls)
+
 
 class Secrets(Base):
     def setUp(self):

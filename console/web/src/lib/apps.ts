@@ -103,6 +103,10 @@ export function appStatus(app: App, info: WorkloadStatus, now = Date.now()): App
 		const amount = fetch.total > 0 ? `${bytes(fetch.done)} of ${bytes(fetch.total)}` : `${bytes(fetch.done)} so far`
 		return { text: `Downloading · ${amount}`, level: "unknown", progress }
 	}
+	const card = info.memory?.graphics
+	if (app.on && card?.budget === 0 && services.some((service) => (card.services[service] ?? 0) > 0)) {
+		return { text: "Couldn't start", level: "warn", needs: `${app.title} needs an NVIDIA graphics card, and this node has none.` }
+	}
 	if (fetch?.step === "failed" && !fetch.adding) {
 		return { text: "Couldn't download", level: "warn", needs: `${title(fetch.stack)} couldn't download. ${capitalise(fetch.detail)}.` }
 	}

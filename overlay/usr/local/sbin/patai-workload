@@ -1186,6 +1186,10 @@ def serve_one(app):
     found = manifest(app)
     profile = found.get("profile", "")
     checked = library(app, found)["use"]
+    if found.get("gpu") and own_graphics_memory() and not graphics_budget():
+        # Before fetching it, which can be many GB. The rest start, so what people keep in an app is still there.
+        failed(app, "this node has no NVIDIA graphics card")
+        return False
     if subprocess.run([FETCH, app]).returncode != 0:
         say(f"{app}: patai-fetch couldn't get it ready")
         return False
