@@ -133,11 +133,11 @@ export function sharedWith(app: App, service: string, info: WorkloadStatus): str
 
 /** What an app's own services take, and what it shares with other apps that are on, by their measured peaks, in bytes;
  * and the room the node keeps for its APIs' computers while they're on, whether one runs or not ("Computer, reserved"),
- * by service, counted once and not again as its own. */
+ * by service, counted once and not again as its own. And what they take of a graphics card's own memory. */
 export function memorySplit(
 	app: App,
 	info: WorkloadStatus,
-): { own: number; shared: number; reserved: [string, number][] } | null {
+): { own: number; shared: number; reserved: [string, number][]; graphics?: number } | null {
 	const memory = info.memory
 	if (!memory || !app.on) return null
 	const held = memory.reserved ?? {}
@@ -152,7 +152,9 @@ export function memorySplit(
 	const reserved = [...new Set(app.apis.map((api) => api.service))]
 		.filter((service) => service in held)
 		.map((service): [string, number] => [service, held[service] * MIB])
-	return { own, shared, reserved }
+	const card = memory.graphics
+	if (!card) return { own, shared, reserved }
+	return { own, shared, reserved, graphics: app.running.reduce((sum, service) => sum + (card.services[service] ?? 0) * MIB, 0) }
 }
 
 const MIB = 1 << 20

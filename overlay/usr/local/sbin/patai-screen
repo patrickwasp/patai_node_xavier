@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""Show what this box is on any connected HDMI display, with no desktop (docs/hardware.md).
+"""Show what this box is on any connected display, with no desktop (docs/hardware.md).
 
 Draws straight to the framebuffers: name, version, addresses, the endpoints being served, a QR code for
 the console and its certificate fingerprint. Until a unit is claimed it also shows the claim code, in
@@ -39,6 +39,8 @@ ACCENT = (118, 185, 0)
 # Workloads publish on loopback, and these are the addresses the console's gateway gives them.
 ENDPOINTS = {18080: ("OpenAI-compatible API", "https://{}/v1"), 18320: ("Chat", "https://{}:8443/")}
 
+# What kind of node this is (docs/x86.md).
+TARGET = "/usr/share/patai/target.json"
 # What patai-api says the screen may show.
 CONSOLE = "/run/patai-api/screen.json"
 
@@ -91,6 +93,20 @@ def console():
         return {}
 
 
+def target():
+    try:
+        with open(TARGET) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def slot():
+    """The slot this boot is from: GRUB's command line names it, and the Xavier's firmware is asked."""
+    named = re.search(r"\brauc\.slot=(\w+)", read("/proc/cmdline"))
+    return named.group(1) if named else run("/usr/lib/rauc/tegra-slots", "get-current")
+
+
 def status():
     """Everything the screen shows. A change here is what triggers a redraw."""
     found = addresses()
@@ -100,7 +116,8 @@ def status():
     return {
         "name": socket.gethostname(),
         "version": read("/etc/patai-version", "development"),
-        "slot": run("/usr/lib/rauc/tegra-slots", "get-current"),
+        "product": target().get("product", ""),
+        "slot": slot(),
         "serial": read("/proc/device-tree/serial-number"),
         "addresses": found,
         "endpoints": endpoints(primary) if primary else [],
@@ -127,7 +144,7 @@ def render(info):
 
     draw.rectangle((0, 0, 14, HEIGHT), fill=ACCENT)
     text(draw, (90, 70), info["name"], title)
-    text(draw, (92, 170), "Jetson AGX Xavier AI server", body, MUTED)
+    text(draw, (92, 170), info["product"], body, MUTED)
 
     y = 280
     text(draw, (92, y), "NETWORK", heading, ACCENT)
@@ -190,11 +207,14 @@ def render(info):
 
 
 def framebuffers():
-    """Framebuffers with a display attached, set to 1080p."""
-    live = []
+    """Framebuffers with a display attached: the Xavier's set to 1080p, and a PC's as its firmware or driver set it."""
+    live, fixed = [], target().get("screen") == "1080p"
     for path in sorted(glob.glob("/sys/class/graphics/fb[0-9]*")):
         modes = read(f"{path}/modes").split()
         wanted = next((mode for mode in modes if re.match(r"[A-Z]:1920x1080p-60", mode)), None)
+        if not fixed:
+            live.append(f"/dev/{os.path.basename(path)}")
+            continue
         if not wanted:
             continue
         # A display that's already at 1080p refuses this with EINVAL, and its mode reads empty.
@@ -227,12 +247,25 @@ def write(image, device):
         bits = struct.unpack_from("I", var, 24)[0]
         red = struct.unpack_from("I", var, 32)[0]
         stride = struct.unpack_from("I", fix, 48)[0]
-        if (xres, yres) != (WIDTH, HEIGHT) or bits != 32:
+        if bits != 32:
             return False
+        if (xres, yres) != (WIDTH, HEIGHT):
+            if target().get("screen") == "1080p":
+                return False
+            image = fitted(image, xres, yres)
         raw = image.tobytes("raw", "BGRX" if red == 16 else "RGBX")
-        row = WIDTH * 4
-        fb.write(b"".join(raw[y * row:(y + 1) * row].ljust(stride, b"\0") for y in range(HEIGHT)))
+        row = xres * 4
+        fb.write(b"".join(raw[y * row:(y + 1) * row].ljust(stride, b"\0") for y in range(yres)))
     return True
+
+
+def fitted(image, width, height):
+    """The screen at another size, whole, with its own background around it."""
+    scale = min(width / WIDTH, height / HEIGHT)
+    small = image.resize((int(WIDTH * scale), int(HEIGHT * scale)), Image.LANCZOS)
+    page = Image.new("RGB", (width, height), BACK)
+    page.paste(small, ((width - small.width) // 2, (height - small.height) // 2))
+    return page
 
 
 def hide_console():

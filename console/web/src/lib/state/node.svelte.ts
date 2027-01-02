@@ -12,6 +12,9 @@ export const identity = () => resource<Identity>(IDENTITY)
  * or before a claim, they show what the node said in its page instead. */
 export const usable = () => identity().data?.state === "claimed"
 
+/** Whether this kind of node has a piece of hardware not every one does, such as power-mode. */
+export const has = (hardware: string) => identity().data?.hardware?.includes(hardware) ?? false
+
 /** The person signed in. */
 export const session = () => resource<Session>(SESSION)
 

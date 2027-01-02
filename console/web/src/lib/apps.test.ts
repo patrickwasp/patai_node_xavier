@@ -179,6 +179,9 @@ test("an app's memory is its own and what it shares with another app that's on",
 	assert.deepEqual(sharedWith(chat, "llm", info), ["AI API"])
 	assert.deepEqual(memorySplit(chat, info), { own: 100 * 2 ** 20, shared: 16000 * 2 ** 20, reserved: [] })
 	assert.equal(memorySplit(app({ on: false }), info), null)
+	// A graphics card with memory of its own holds the models there.
+	const pc = { ...info, memory: { ...info.memory, graphics: { budget: 24000, services: { llm: 19000 } } } }
+	assert.equal(memorySplit(chat, pc)?.graphics, 19000 * 2 ** 20)
 })
 
 test("an app's memory names the room reserved for its computer, running or not, counted once", () => {

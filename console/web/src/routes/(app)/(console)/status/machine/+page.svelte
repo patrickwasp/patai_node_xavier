@@ -15,6 +15,7 @@
 	import { fanWords, powerWords, readStatus } from "#lib/report.ts"
 	import { resource } from "#lib/state/cache.svelte.ts"
 	import { NETWORK } from "#lib/state/network.svelte.ts"
+	import { has } from "#lib/state/node.svelte.ts"
 	import { every } from "#lib/state/work.svelte.ts"
 	import StateText from "#lib/components/list/StateText.svelte"
 	import type { NetworkStatus, Resources } from "#lib/types.ts"
@@ -36,8 +37,9 @@
 		const cells: [string, string, string?][] = [
 			["Processor", percent(l.cpu_percent)],
 			["Graphics", percent(l.gpu_percent)],
-			["Memory", bytes(l.memory_used), l.gpu_memory === null ? `of ${bytes(l.memory_total)}` : `${bytes(l.gpu_memory)} graphics`],
+			["Memory", bytes(l.memory_used), l.gpu_memory === null || l.gpu_memory_total ? `of ${bytes(l.memory_total)}` : `${bytes(l.gpu_memory)} graphics`],
 		]
+		if (l.gpu_memory_total) cells.push(["Graphics memory", bytes(l.gpu_memory ?? 0), `of ${bytes(l.gpu_memory_total)}`])
 		if (l.swap_total > 0) cells.push(["Swap", bytes(l.swap_used), `of ${bytes(l.swap_total)}`])
 		return cells
 	})
@@ -64,9 +66,9 @@
 		<List>
 			<Fact label="Processor" value={celsius(report.cpuC)} />
 			<Fact label="Graphics" value={celsius(report.gpuC)} />
-			<Fact label="Board" value={celsius(report.boardC)} />
-			<Fact label="Fan" value={fanWords(report.fanPwm) ?? "Not reported"} />
-			<ListRow href="/system/power/" name="Power mode" value={powerWords(report)} />
+			{#if has("board-temperature")}<Fact label="Board" value={celsius(report.boardC)} />{/if}
+			{#if has("fan")}<Fact label="Fan" value={fanWords(report.fanPwm) ?? "Not reported"} />{/if}
+			{#if has("power-mode")}<ListRow href="/system/power/" name="Power mode" value={powerWords(report)} />{/if}
 		</List>
 	</Section>
 	<Section title="Storage">

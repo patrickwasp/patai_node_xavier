@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# The NVMe as the persistent /data volume for workload images, model weights and the TensorRT engine
-# cache (docs/architecture.md). The core OS stays on the eMMC.
+# The persistent /data volume for workload images, model weights and the TensorRT engine cache
+# (docs/architecture.md): the Xavier's NVMe, whole, with the core OS on the eMMC, or on a PC the partition its
+# installer named data, on the system's disk or one of its own (docs/x86.md).
 #
 #   patai-data-disk                 at boot on a new unit: format a blank NVMe
 #   patai-data-disk gate            at boot: allow /data if this is the disk the unit accepted
@@ -21,11 +22,25 @@
 set -euo pipefail
 [[ $EUID -eq 0 ]] || { echo "run as root" >&2; exit 1; }
 
-disk=/dev/nvme0n1
+# What's ours to format: the disk this kind of node has for it, or the partition named for it.
+named=/dev/disk/by-partlabel/data
+disk=$(python3 -I -c 'import json; print(json.load(open("/usr/share/patai/target.json")).get("data_disk", ""))')
+whole=${disk:+yes}
+[[ $whole ]] || disk=$named
 accepted=/persist/data-disk
 allowed=/run/patai/data-allowed
 
-partition() { lsblk -lnpo NAME "$disk" 2>/dev/null | sed -n 2p; }
+partition() {
+  if [[ $whole ]]; then lsblk -lnpo NAME "$disk" 2>/dev/null | sed -n 2p; else readlink -e "$disk" || true; fi
+}
+
+# The disk it's on, which backups never go on.
+device() {
+  local parent
+  if [[ $whole ]]; then echo "$disk"; return; fi
+  parent=$(lsblk -no PKNAME "$disk" 2>/dev/null | head -1 || true)
+  echo "${parent:+/dev/}$parent"
+}
 
 # The ID of the disk's data filesystem, if it has one.
 filesystem() {
@@ -70,7 +85,7 @@ accept() {
 format() {
   # Named fields and the Linux-filesystem GUID: util-linux 2.34 (Ubuntu 20.04) rejects the
   # short form with name= and the type aliases.
-  printf 'label: gpt\ntype=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name=data\n' | sfdisk -q "$disk"
+  [[ ! $whole ]] || printf 'label: gpt\ntype=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name=data\n' | sfdisk -q "$disk"
   udevadm settle
   local layout
   layout=$(mktemp -d)
@@ -180,7 +195,7 @@ case ${1:-} in
     ;;
   wipe) wipe ;;
   accept) accept ;;
-  device) echo "$disk" ;;
+  device) device ;;
   *)
     echo "usage: patai-data-disk [gate|status|answer-keep|answer-erase|wipe|accept|device]" >&2
     exit 2

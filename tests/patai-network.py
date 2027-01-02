@@ -19,8 +19,10 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else "/nonexistent"
 SCRIPT = os.path.join(HERE, "..", "overlay/usr/local/sbin/patai-network")
 WIRED = os.path.join(HERE, "..", "overlay/etc/systemd/network/20-wired.network")
+TARGET = os.path.join(HERE, "..", "targets/xavier/target.json")
 if not os.path.exists(SCRIPT):
     SCRIPT, WIRED = "/usr/local/sbin/patai-network", "/etc/systemd/network/20-wired.network"
+    TARGET = "/usr/share/patai/target.json"
 
 GBE1 = "platform-2490000.ethernet"
 GBE2 = "platform-14100000.pcie-pci-0001:01:00.0"
@@ -78,7 +80,7 @@ if args[:1] == ["reconfigure"]:
     found = None
     for file in sorted(os.listdir(os.environ["STUB_LIVE"])):
         text = open(os.path.join(os.environ["STUB_LIVE"], file)).read()
-        if f"Path={path}\n" in text:
+        if f"Path={path}\n" in text or f"Name={name}\n" in text:
             found = text
             break
     old = link["addrs"]
@@ -158,6 +160,7 @@ class Base(unittest.TestCase):
         os.environ["PATH"] = f"{root}/bin:{self.path}"
 
         self.net = net = load_script()
+        net.TARGET = TARGET
         net.SAVED = f"{root}/persist/network.json"
         net.LIVE = f"{root}/live"
         net.TRIAL = f"{root}/run/network-trial.json"
@@ -584,6 +587,43 @@ class Status(Base):
         self.assertEqual(self.net.main(["try", "gbe2", "{"]), 1)
         self.assertEqual(self.net.main(["frobnicate"]), 2)
         sys.argv = argv
+
+
+class PortsLinuxFinds(Base):
+    """A kind of node with no ports of its own: they're whatever Linux finds, each by its name."""
+
+    def setUp(self):
+        super().setUp()
+        self.net.TARGET = os.path.join(self.root, "target.json")
+        self.write("target.json", json.dumps({"name": "x86"}))
+        state = self.get_state()
+        for old, new in (("eth0", "enp3s0"), ("eth1", "eno1")):
+            os.rename(f"{self.root}/sys/{old}", f"{self.root}/sys/{new}")
+            self.write(f"sys/{new}/type", "1\n")
+            for key in ("paths", "dhcp", "links"):
+                state[key][new] = state[key].pop(old)
+        self.set_state(state)
+        # A radio, and what Docker makes, aren't wired ports.
+        for name in ("wlp2s0/device", "wlp2s0/wireless", "docker0", "veth1"):
+            os.makedirs(f"{self.root}/sys/{name}")
+
+    def test_each_wired_port_is_one(self):
+        found = self.net.status()["ports"]
+        self.assertEqual([(p["id"], p["label"], p["connector"], p["interface"]) for p in found],
+                         [("eno1", "Ethernet 1", "eno1", "eno1"), ("enp3s0", "Ethernet 2", "enp3s0", "enp3s0")])
+
+    def test_a_setting_is_matched_by_the_ports_name(self):
+        trial = self.start("enp3s0")
+        self.net.switch(trial["id"])
+        self.assertIn("[Match]\nName=enp3s0\n", self.live("enp3s0"))
+        self.net.keep(trial["id"])
+        self.assertEqual(self.saved()["ports"]["enp3s0"]["address"], "172.16.250.26/16")
+
+    def test_a_saved_port_is_set_before_linux_finds_it(self):
+        self.write("persist/network.json", json.dumps({"version": 1, "ports": {"enp9s0": STATIC}}))
+        self.net.apply()
+        self.assertIn("Name=enp9s0\n", self.live("enp9s0"))
+        self.assertIsNone(next(p for p in self.net.status()["ports"] if p["id"] == "enp9s0")["interface"])
 
 
 if __name__ == "__main__":

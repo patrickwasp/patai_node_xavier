@@ -27,7 +27,13 @@ else
   cp -p /etc/ssh/ssh_host_* "$keep/"
 fi
 
-name=patai-$(tr -d '\0' < /proc/device-tree/serial-number)
+# After the module's serial number, or on a machine with none of its own, four letters it keeps.
+if [[ -r /proc/device-tree/serial-number ]]; then
+  name=patai-$(tr -d '\0' < /proc/device-tree/serial-number)
+else
+  [[ -s $keep/name ]] || echo "patai-$(tr -dc 'bcdfghjkmnpqrstvwxz' < /dev/urandom | head -c 4 || true)" > "$keep/name"
+  name=$(< "$keep/name")
+fi
 if [[ -s $provision/hostname ]]; then name=$(< "$provision/hostname"); fi
 echo "$name" > /etc/hostname
 hostname "$name"

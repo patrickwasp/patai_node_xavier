@@ -28,6 +28,7 @@ import (
 	"patai/console/internal/jobs"
 	"patai/console/internal/rootd"
 	"patai/console/internal/store"
+	"patai/console/internal/target"
 )
 
 const (
@@ -155,7 +156,7 @@ func newRig(t *testing.T) *rig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := New(Config{Hostname: "patai-0001", Release: "test", BootID: "boot-1", Mode: ModeNormal, Fingerprint: "AA:BB",
+	s := New(Config{Hostname: "patai-0001", Target: target.Target{Hardware: []string{target.PowerModes}}, Release: "test", BootID: "boot-1", Mode: ModeNormal, Fingerprint: "AA:BB",
 		NodeID:  "0b7a1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d",
 		UnitPin: unitPin, NodeKey: &certs.KeyFile{Path: filepath.Join(dir, "node-key.pem")},
 		TLS: certs.NewSelector(unit), OwnerCertPath: filepath.Join(dir, "owner-tls.pem"),
@@ -1067,7 +1068,7 @@ func TestNetwork(t *testing.T) {
 	want(t, r.do("PUT", "/api/v1/network/gbe2", setting, opts{cookie: operator}), 403)
 	want(t, r.do("POST", "/api/v1/network/keep", map[string]string{"id": "0123456789abcdef"}, opts{cookie: operator}), 403)
 	want(t, r.do("POST", "/api/v1/network/undo", map[string]string{"id": "0123456789abcdef"}, opts{bearer: ownersToken}), 403)
-	want(t, r.do("PUT", "/api/v1/network/eth0", setting, opts{cookie: owner}), 404)
+	want(t, r.do("PUT", "/api/v1/network/wlp2s0", setting, opts{cookie: owner}), 404)
 	want(t, r.do("PUT", "/api/v1/network/gbe2", map[string]any{"mode": "static", "address": "192.168.250.26/16\nDNS=1.1.1.1",
 		"current_password": password}, opts{cookie: owner}), 400)
 	if len(r.rootd.called("network-try")) != 0 {
@@ -1193,6 +1194,15 @@ func TestPowerMode(t *testing.T) {
 	if len(r.rootd.called("power-mode")) != 0 {
 		t.Fatal("a refused mode reached the helper")
 	}
+	// A kind of node without them has no such page to ask for, and doesn't say it can.
+	r.s.Target = target.Target{Hardware: []string{}}
+	want(t, r.do("GET", "/api/v1/power-mode", nil, opts{cookie: operator}), 404)
+	want(t, r.do("PUT", "/api/v1/power-mode", map[string]any{"mode": 0, "supply_checked": true, "current_password": password},
+		opts{cookie: owner}), 404)
+	if said := r.do("GET", "/api/v1/capabilities", nil, opts{cookie: operator}).Body.String(); strings.Contains(said, "power-mode") || !strings.Contains(said, `"clock"`) {
+		t.Fatal(said)
+	}
+	r.s.Target = target.Target{Hardware: []string{target.PowerModes}}
 	want(t, r.do("PUT", "/api/v1/power-mode", map[string]any{"mode": 0, "supply_checked": true,
 		"current_password": password}, opts{cookie: owner}), 200)
 	if calls := r.rootd.called("power-mode"); len(calls) != 1 || calls[0].Target != "0" {

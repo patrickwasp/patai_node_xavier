@@ -16,6 +16,7 @@ import (
 
 	"patai/console/internal/diag"
 	"patai/console/internal/rootd"
+	"patai/console/internal/target"
 )
 
 // A support bundle (docs/console.md, Diagnostics) is a ZIP an owner can open and read before sending it to anyone.
@@ -124,7 +125,9 @@ func (s *Server) makeBundle(ctx context.Context) ([]byte, int, error) {
 	s.fromRootd(ctx, b, "network.json", "network-status")
 	s.fromRootd(ctx, b, "disk.json", "disk-status")
 	clock := s.fromRootd(ctx, b, "clock.json", "clock-status")
-	s.fromRootd(ctx, b, "power-mode.json", "power-status")
+	if s.Target.Has(target.PowerModes) {
+		s.fromRootd(ctx, b, "power-mode.json", "power-status")
+	}
 	s.fromRootd(ctx, b, "workloads.json", "workload-status")
 	var boots []diag.Boot
 	if out := s.fromRootd(ctx, b, "boots.json", "log-boots"); out != "" {
@@ -288,7 +291,7 @@ func (s *Server) readme(b *bundle, made time.Time, clock string) []byte {
   network.json             Each port's setting, addresses and link
   disk.json                The data disk
   clock.json               The clock, and what set it
-  power-mode.json          The power mode and the modes this release has
+  power-mode.json          The power mode and the modes this release has, on a node with them
   workloads.json           The workloads, their images and models, and any download
   boots.json               This slot's boots
   journal/this-boot.txt    This boot's journal, newest 3 MiB, with sign-ins left out and IP addresses as <address>

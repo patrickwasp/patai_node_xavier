@@ -118,3 +118,23 @@ func TestCgroup(t *testing.T) {
 		}
 	}
 }
+
+func TestSMI(t *testing.T) {
+	load, used, total, ok := ParseSMI([]byte("37, 19081, 24576\n"))
+	if !ok || *load != 37 || used != 19081<<20 || total != 24576<<20 {
+		t.Fatalf("%v %d %d %v", load, used, total, ok)
+	}
+	// A card that doesn't give its load still gives its memory.
+	if load, _, total, ok := ParseSMI([]byte("[N/A], 12, 8192\n")); !ok || load != nil || total != 8192<<20 {
+		t.Fatalf("%v %d %v", load, total, ok)
+	}
+	for _, bad := range []string{"", "No devices were found\n", "1, 2\n", "1, [N/A], 3\n"} {
+		if _, _, _, ok := ParseSMI([]byte(bad)); ok {
+			t.Errorf("%q", bad)
+		}
+	}
+	found := ParseSMIByPID([]byte("4242, 18000\n4242, 12\n77, [N/A]\n\n"))
+	if len(found) != 1 || found[4242] != 18012<<20 {
+		t.Fatalf("%v", found)
+	}
+}

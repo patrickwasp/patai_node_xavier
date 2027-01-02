@@ -90,9 +90,10 @@
 			// The room kept for its computer is the app's own, named as the node's budget names it.
 			const kept = memory.reserved.reduce((sum, [, size]) => sum + size, 0)
 			const keptWords = memory.reserved.map(([service, size]) => `${serviceTitle(app, service, info.stacks)}, reserved ${bytes(size)}`)
-			if (memory.own + kept === 0) out.push(["Memory", bytes(memory.shared), "All shared"])
+			const card = memory.graphics ? `+ ${bytes(memory.graphics)} graphics` : null
+			if (memory.own + kept === 0) out.push(["Memory", bytes(memory.shared), ["All shared", card].filter(Boolean).join(" · ")])
 			else {
-				const detail = [memory.shared ? `+ ${bytes(memory.shared)} shared` : null, ...keptWords].filter(Boolean).join(" · ")
+				const detail = [memory.shared ? `+ ${bytes(memory.shared)} shared` : null, card, ...keptWords].filter(Boolean).join(" · ")
 				out.push(["Memory", bytes(memory.own + kept), detail || undefined])
 			}
 		}

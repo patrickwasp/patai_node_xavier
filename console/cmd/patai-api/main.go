@@ -25,6 +25,7 @@ import (
 	"patai/console/internal/reset"
 	"patai/console/internal/rootd"
 	"patai/console/internal/store"
+	"patai/console/internal/target"
 	"patai/console/internal/updates"
 	"patai/console/internal/web"
 	"patai/console/internal/workloads"
@@ -102,6 +103,7 @@ func main() {
 	kept := &rootd.Kept{Inner: rootd.Client{Path: env("PATAI_ROOTD_SOCKET", rootd.Socket)}}
 	cfg := api.Config{
 		Hostname:      hostname,
+		Target:        target.Read(env("PATAI_TARGET", target.Path)),
 		Release:       firstLine("/etc/patai-version", "development"),
 		BootID:        firstLine("/proc/sys/kernel/random/boot_id", "unknown"),
 		Mode:          api.ModeNormal,

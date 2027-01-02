@@ -1,13 +1,16 @@
 // Package resources reads how busy the unit is right now (docs/console.md, Status): CPU and GPU load, and
-// memory. The CPU and GPU share 32 GB, so GPU memory is part of memory in use, not beside it. nvmap keeps freed
+// memory. The Xavier's CPU and GPU share 32 GB, so GPU memory is part of memory in use, not beside it. nvmap keeps freed
 // GPU memory in a pool that Linux counts as used and the next CUDA allocation takes first, so in use leaves it
-// out (docs/apps.md, Measured). nvmap's counts need root, so patai-rootd reads them.
+// out (docs/apps.md, Measured). nvmap's counts need root, so patai-rootd reads them. A PC's graphics card has memory of
+// its own, which nvidia-smi reads (docs/x86.md).
 package resources
 
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"os"
+	"os/exec"
 	"strconv"
 	"strings"
 	"sync"
@@ -30,8 +33,10 @@ type Reading struct {
 	MemoryTotal int64    `json:"memory_total"`
 	MemoryUsed  int64    `json:"memory_used"`
 	GPUMemory   *int64   `json:"gpu_memory"`
-	SwapTotal   int64    `json:"swap_total"`
-	SwapUsed    int64    `json:"swap_used"`
+	// GPUMemoryTotal is the graphics card's own memory, or nil where it shares the unit's.
+	GPUMemoryTotal *int64 `json:"gpu_memory_total,omitempty"`
+	SwapTotal      int64  `json:"swap_total"`
+	SwapUsed       int64  `json:"swap_used"`
 }
 
 // CPUTimes are the jiffies all cores spent busy, and in all.
@@ -121,6 +126,61 @@ func ParseClientsByPID(data []byte) map[int]int64 {
 		}
 	}
 	return found
+}
+
+// SMI is NVIDIA's own tool, which a PC's driver has and L4T doesn't.
+const SMI = "/usr/bin/nvidia-smi"
+
+// smi asks it, or says it's not there. A card that's hung can keep it waiting for good.
+func smi(query string) ([]byte, bool) {
+	if _, err := os.Stat(SMI); err != nil {
+		return nil, false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, SMI, query, "--format=csv,noheader,nounits").Output()
+	return out, err == nil
+}
+
+// ParseSMI gives the first card's load, its memory in use and its memory in all, in bytes, from nvidia-smi's
+// utilization.gpu, memory.used and memory.total. A load the card doesn't give is nil.
+func ParseSMI(data []byte) (load *float64, used, total int64, ok bool) {
+	line, _, _ := strings.Cut(string(data), "\n")
+	fields := strings.Split(line, ",")
+	if len(fields) != 3 {
+		return nil, 0, 0, false
+	}
+	if value, err := strconv.ParseFloat(strings.TrimSpace(fields[0]), 64); err == nil {
+		load = &value
+	}
+	used, err := strconv.ParseInt(strings.TrimSpace(fields[1]), 10, 64)
+	total, err2 := strconv.ParseInt(strings.TrimSpace(fields[2]), 10, 64)
+	return load, used << 20, total << 20, err == nil && err2 == nil
+}
+
+// ParseSMIByPID gives each process's memory on the card, in bytes, from nvidia-smi's pid and used_memory.
+func ParseSMIByPID(data []byte) map[int]int64 {
+	found := map[int]int64{}
+	for _, line := range strings.Split(string(data), "\n") {
+		id, size, ok := strings.Cut(line, ",")
+		pid, err := strconv.Atoi(strings.TrimSpace(id))
+		mib, err2 := strconv.ParseInt(strings.TrimSpace(size), 10, 64)
+		if ok && err == nil && err2 == nil {
+			found[pid] += mib << 20
+		}
+	}
+	return found
+}
+
+// GPUByPID is the GPU's memory by process, in bytes: nvmap's count, or the graphics card's.
+func GPUByPID() map[int]int64 {
+	if data, err := os.ReadFile(Clients); err == nil {
+		return ParseClientsByPID(data)
+	}
+	if data, ok := smi("--query-compute-apps=pid,used_memory"); ok {
+		return ParseSMIByPID(data)
+	}
+	return map[int]int64{}
 }
 
 // Cgroup is the cgroup v2 directory a process is in, from its /proc/<pid>/cgroup, whose one line on the unified
@@ -238,5 +298,11 @@ func (r *Reader) Read() Reading {
 			gpuMemory = &total
 		}
 	}
-	return Combine(ParseMeminfo(data), pool, gpuMemory, cpu, gpu)
+	reading := Combine(ParseMeminfo(data), pool, gpuMemory, cpu, gpu)
+	if data, ok := smi("--query-gpu=utilization.gpu,memory.used,memory.total"); ok {
+		if load, used, total, ok := ParseSMI(data); ok {
+			reading.GPUPercent, reading.GPUMemory, reading.GPUMemoryTotal = load, &used, &total
+		}
+	}
+	return reading
 }

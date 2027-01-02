@@ -167,22 +167,25 @@ COPY --from=wasm /out /
 FROM --platform=$BUILDPLATFORM rust:1.100.0-slim-trixie@sha256:6f14b2b4b278ec0d50aa1d69541c304ce0f95e0f6268487aa9924af1c2e9aebe AS build
 
 ARG BUILDARCH
+ARG TARGETARCH
 ARG AGENTIC_VERSION=v0.10.0
 ARG AGENTIC_COMMIT=b0f491e024ff73339b16e6f83a301041a51257d7
 # A PC with 14 GiB runs out of memory linking at more.
 ARG CARGO_BUILD_JOBS=6
 ENV CARGO_BUILD_JOBS=$CARGO_BUILD_JOBS
 
-RUN if [ "$BUILDARCH" != arm64 ]; then dpkg --add-architecture arm64; fi \
+# The node's architecture as Rust and GCC name it.
+RUN case "$TARGETARCH" in arm64) echo aarch64 ;; amd64) echo x86_64 ;; *) exit 1 ;; esac > /target-arch
+RUN if [ "$BUILDARCH" != "$TARGETARCH" ]; then dpkg --add-architecture "$TARGETARCH"; fi \
  && apt-get update \
- && apt-get install -y --no-install-recommends git ca-certificates curl unzip pkg-config build-essential libssl-dev:arm64 \
-    $([ "$BUILDARCH" != arm64 ] && echo gcc-aarch64-linux-gnu libc6-dev-arm64-cross) \
+ && apt-get install -y --no-install-recommends git ca-certificates curl unzip pkg-config build-essential "libssl-dev:$TARGETARCH" \
+    $([ "$BUILDARCH" != "$TARGETARCH" ] && echo "gcc-$(tr _ - < /target-arch)-linux-gnu" "libc6-dev-$TARGETARCH-cross") \
  && rm -rf /var/lib/apt/lists/*
 RUN git clone --depth 1 -b "$AGENTIC_VERSION" https://github.com/vllm-project/agentic-api /src \
  && test "$(git -C /src rev-parse HEAD)" = "$AGENTIC_COMMIT"
 WORKDIR /src
 COPY patai.patch /patai.patch
-RUN git apply /patai.patch && rustup target add aarch64-unknown-linux-gnu
+RUN git apply /patai.patch && rustup target add "$(cat /target-arch)-unknown-linux-gnu"
 ENV CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc \
     CC_aarch64_unknown_linux_gnu=aarch64-linux-gnu-gcc \
     AR_aarch64_unknown_linux_gnu=aarch64-linux-gnu-ar \
@@ -213,19 +216,20 @@ COPY _patai_sqlite.py /site-packages/_patai_sqlite.py
 COPY --from=wasm /out/ /site-packages/
 
 # Eryx's runtime with the packages' WebAssembly extensions linked in, pre-initialized here with the packages most calls
-# use imported, so a call starts from that snapshot, then compiled for the Xavier with Cranelift's baseline settings for aarch64: a node's Carmel cores have every
-# feature that assumes, and nothing is compiled for the build machine's.
+# use imported, so a call starts from that snapshot, then compiled for the node with Cranelift's baseline settings for its architecture: every node's cores have the
+# features that assumes, and nothing is compiled for the build machine's.
 RUN ERYX_PRECOMPILE_BOOTSTRAP=1 cargo run --locked --release -p patai-eryx-precompile -- \
-      /site-packages /runtime.cwasm aarch64-unknown-linux-gnu \
+      /site-packages /runtime.cwasm "$(cat /target-arch)-unknown-linux-gnu" \
       json csv sqlite3 _patai_sqlite re datetime decimal statistics collections math itertools zipfile \
       openpyxl xlsxwriter pypdf mammoth tabulate dateutil pytz bs4 markdown pygal sympy networkx numpy pandas \
       PIL PIL.Image PIL.ImageDraw matplotlib matplotlib.pyplot \
  && rm -rf target/release
 
-RUN ERYX_RUNTIME_CWASM=/runtime.cwasm cargo build --locked --release --target aarch64-unknown-linux-gnu \
+RUN arch=$(cat /target-arch) \
+ && ERYX_RUNTIME_CWASM=/runtime.cwasm cargo build --locked --release --target "$arch-unknown-linux-gnu" \
       -p agentic-server --features embedded-code-interpreter \
- && install -Dm755 target/aarch64-unknown-linux-gnu/release/agentic-server /out/agentic-server \
- && aarch64-linux-gnu-strip /out/agentic-server
+ && install -Dm755 "target/$arch-unknown-linux-gnu/release/agentic-server" /out/agentic-server \
+ && "$arch-linux-gnu-strip" /out/agentic-server
 
 FROM debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
 

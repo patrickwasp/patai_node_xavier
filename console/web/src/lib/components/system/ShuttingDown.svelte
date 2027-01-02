@@ -8,12 +8,15 @@
 	import { Button } from "#lib/components/ui/button/index.ts"
 	import { signInPage } from "#lib/state/api.ts"
 	import { clock as countdown } from "#lib/state/network.svelte.ts"
+	import { has } from "#lib/state/node.svelte.ts"
 	import { clockTime } from "#lib/system.ts"
 	import { type Shutdown, type Stage, UNPLUG_BY_S, UNSURE_WAIT_S } from "./shutdown.svelte.ts"
 
 	let { shutdown }: { shutdown: Shutdown } = $props()
 	onDestroy(() => shutdown.dispose())
 	const since = $derived(shutdown.since)
+	// A node that switches itself off stays off; any other has to be unplugged before its watchdog starts it again.
+	const off = has("power-off")
 
 	// Ticks once a second while it's shown.
 	let now = $state(Date.now())
@@ -27,19 +30,21 @@
 	// The page re-renders each second, which can be ahead of the stage the last look set.
 	const shown = $derived.by<Stage | null>(() => {
 		const { stage } = shutdown
-		return (stage === "unplug" || stage === "unsure") && gone >= UNPLUG_BY_S ? "restarting" : stage
+		return !off && (stage === "unplug" || stage === "unsure") && gone >= UNPLUG_BY_S ? "restarting" : stage
 	})
 	const words = $derived.by(() => {
 		if (!shown) return null
 		const until = since === null ? 0 : since + UNPLUG_BY_S * 1000
-		const deadline = `Unplug it by ${clockTime(until)}, in ${countdown(UNPLUG_BY_S - gone)}. If it's still plugged in after that, it starts again by itself.`
+		const deadline = off
+			? "Its power button starts it again."
+			: `Unplug it by ${clockTime(until)}, in ${countdown(UNPLUG_BY_S - gone)}. If it's still plugged in after that, it starts again by itself.`
 		const all: Record<Stage, { title: string; text: string }> = {
-			stopping: { title: "The node is shutting down", text: "Stopping apps. This page will say when to unplug it." },
+			stopping: { title: "The node is shutting down", text: off ? "Stopping apps." : "Stopping apps. This page will say when to unplug it." },
 			finishing: {
 				title: "The node is nearly stopped",
 				text: "Its console has stopped, and the rest is finishing. Don't unplug it yet.",
 			},
-			unplug: { title: "The node has stopped: you can unplug it", text: deadline },
+			unplug: { title: off ? "The node is off" : "The node has stopped: you can unplug it", text: deadline },
 			unsure: {
 				title: "This page lost touch with the node",
 				text:

@@ -330,6 +330,7 @@ func (s *Server) identityOf() map[string]any {
 		"state":        s.State(),
 		"fault":        s.Fault,
 		"fingerprint":  s.Fingerprint,
+		"hardware":     s.Target.Hardware,
 	}
 }
 

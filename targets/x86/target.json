@@ -1,0 +1,9 @@
+{
+  "name": "x86",
+  "compatible": "patai-node-x86",
+  "channel_file": "patai-node-x86.json",
+  "product": "AI server",
+  "arch": "amd64",
+  "hardware": ["power-off"],
+  "memory": {"kept_mib": 3072, "gpu_kept_mib": 512}
+}

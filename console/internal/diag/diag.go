@@ -41,14 +41,15 @@ var Sources = []Source{
 	{ID: "updates", Bundle: true, Units: []string{"patai-update.service", "patai-update-install.service", "rauc.service",
 		"patai-rollback-report.service", "patai-other-journal.service", "patai-uefi-vars.service",
 		"nv-l4t-bootloader-config.service",
-		"l4t-rootfs-validation-config.service"}},
+		"l4t-rootfs-validation-config.service", "patai-health.service"}},
 	{ID: "workloads", Bundle: true, Units: []string{"patai-workload.service", "patai-fetch.service",
 		"patai-data-disk.service", "patai-data-gate.service", "data.mount", "docker.service", "docker.socket",
 		"containerd.service"}},
 	{ID: "network", Bundle: true, Units: []string{"systemd-networkd.service", "patai-network.service",
-		"patai-firewall.service", "systemd-resolved.service", "systemd-timesyncd.service", "nvrtc-sync-boot.service"}},
+		"patai-firewall.service", "systemd-resolved.service", "systemd-timesyncd.service", "nvrtc-sync-boot.service",
+		"patai-clock.service"}},
 	{ID: "power", Bundle: true, Units: []string{"patai-power-mode.service", "nvpmodel.service", "nvfancontrol.service",
-		"patai-thermal-log.service"}},
+		"patai-thermal-log.service", "patai-hardware.service", "nvidia-persistenced.service"}},
 	{ID: SignIns, Owner: true, Scan: true},
 }
 

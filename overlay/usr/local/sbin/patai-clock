@@ -3,7 +3,7 @@
 when there's no NTP (docs/console.md, Clock).
 
   patai-clock boot           in place of NVIDIA's nvrtc-sync-boot: the backup RTC's time only if it can be
-                              right, and the backup RTC no longer left at 2000
+                              right, and the backup RTC no longer left at 2000. A PC's own RTC is its backup
   patai-clock status         JSON for the console: the time, whether NTP keeps it, whether the owner set it
   patai-clock set <unix ms>  the clock and the backup RTC to a time the owner gave, unless NTP keeps it
 
@@ -101,7 +101,8 @@ def saved():
 
 
 def rtcs():
-    """The Tegra's own RTC and the PMIC's, which is the one with the battery, found as NVIDIA's script does."""
+    """The Tegra's own RTC and the one with the battery: the Xavier's PMIC's, found as NVIDIA's script does, or a PC's
+    only one."""
     found = {}
     try:
         names = sorted(os.listdir(SYS_RTC))
@@ -114,9 +115,7 @@ def rtcs():
         except OSError:
             continue
         found["tegra" if kind == "tegra_rtc" else "backup"] = name
-    if "tegra" not in found:
-        return None, None
-    return found["tegra"], found.get("backup")
+    return found.get("tegra"), found.get("backup")
 
 
 def rtc_time(name):

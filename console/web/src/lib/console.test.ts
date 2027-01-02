@@ -47,4 +47,6 @@ test("Find a setting matches names and what a page holds, every word, pages unde
   assert.deepEqual(labels("tailscale"), ["Remote access"])
   assert.deepEqual(labels("openrouter"), ["Models from services"])
   assert.deepEqual(labels("nothing like this"), [])
+  assert.deepEqual(labels("power mode"), ["Power mode"])
+  assert.deepEqual(findPages("power mode", () => false), [])
 })

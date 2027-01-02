@@ -19,8 +19,9 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else "/nonexistent"
 SCRIPT = os.path.join(HERE, "..", "overlay/usr/local/sbin/patai-update")
+TARGET = os.path.join(HERE, "..", "targets/xavier/target.json")
 if not os.path.exists(SCRIPT):
-    SCRIPT = "/usr/local/sbin/patai-update"
+    SCRIPT, TARGET = "/usr/local/sbin/patai-update", "/usr/share/patai/target.json"
 
 STUB = """#!/bin/sh
 echo "$(basename "$0") $*" >> "$STUB_LOG"
@@ -136,6 +137,7 @@ class Base(unittest.TestCase):
         self.u = importlib.util.module_from_spec(spec)
         loader.exec_module(self.u)
         u = self.u
+        u.TARGET = TARGET
         u.RELEASE = self.write("release", "v1\n")
         u.CHANNEL = os.path.join(root, "provision/update-channel")
         u.HOLD = os.path.join(root, "provision/update-hold")
@@ -455,6 +457,14 @@ class Signed(Base):
     def test_another_channels_file(self):
         self.offer(channel="beta")
         self.refused(says="for the channel beta, and this unit follows stable")
+
+    def test_another_kind_of_node_reads_its_own_file(self):
+        self.u.TARGET = self.write("target.json", json.dumps({"compatible": "patai-node-x86", "channel_file": "patai-node-x86.json"}))
+        self.offer("v2", compatible="patai-node-x86")
+        os.rename(f"{self.www}/latest.json", f"{self.www}/patai-node-x86.json")
+        self.assertEqual(self.u.offer(self.u.settings())["version"], "v2")
+        self.offer("v3")
+        self.assertEqual(self.u.offer(self.u.settings())["version"], "v2")
 
     def test_another_products_file(self):
         self.offer(compatible="something-else")

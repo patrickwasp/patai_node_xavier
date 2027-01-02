@@ -10,6 +10,7 @@ import (
 
 	"patai/console/internal/rootd"
 	"patai/console/internal/system"
+	"patai/console/internal/target"
 )
 
 func (s *Server) getClock(w http.ResponseWriter, r *http.Request, p *Principal) {
@@ -135,7 +136,19 @@ type powerStatus struct {
 	Current *int        `json:"current"`
 }
 
+// hasPowerModes answers for a kind of node without any.
+func (s *Server) hasPowerModes(w http.ResponseWriter) bool {
+	if !s.Target.Has(target.PowerModes) {
+		fail(w, http.StatusNotFound, "no-mode", "this node has no power modes")
+		return false
+	}
+	return true
+}
+
 func (s *Server) getPowerMode(w http.ResponseWriter, r *http.Request, p *Principal) {
+	if !s.hasPowerModes(w) {
+		return
+	}
 	if output, ok := s.ask(w, r, rootd.Request{Verb: "power-status"}); ok {
 		writeJSON(w, http.StatusOK, json.RawMessage(output))
 	}
@@ -148,7 +161,7 @@ func (s *Server) setPowerMode(w http.ResponseWriter, r *http.Request, p *Princip
 		Mode          int  `json:"mode"`
 		SupplyChecked bool `json:"supply_checked"`
 	}
-	if !readJSON(w, r, &body) {
+	if !s.hasPowerModes(w) || !readJSON(w, r, &body) {
 		return
 	}
 	output, ok := s.ask(w, r, rootd.Request{Verb: "power-status"})

@@ -142,11 +142,18 @@ EXTENSIONS = {"gguf": ".gguf", "safetensors": ".safetensors"}
 ENV_KEY = re.compile(r"[A-Z][A-Z0-9_]{0,63}")
 SETTING = re.compile(r"[a-z][a-z0-9_]{0,31}")
 SETTING_TYPES = ("int", "number", "choice", "bool")
-# Of the unit's 30.3 GiB, the OS, the console and Docker take 0.9. Each service's peak is measured alone and counts the
-# freed GPU memory nvmap keeps, so peaks added up run high: gpt-oss 20B, images at 512 and embeddings add up to 25 GiB,
-# and together left 4.9 GiB available. 26 leaves 3.4 at least, against
-# the 1.5 the unit hung under.
-BUDGET_MIB = 26 * 1024
+# What kind of node this is, with its memory for apps (docs/x86.md), and what patai-hardware found on one whose hardware
+# isn't always the same.
+#
+# The Xavier's is 26 GiB. Of its 30.3, the OS, the console and Docker take 0.9. Each service's peak is measured alone and
+# counts the freed GPU memory nvmap keeps, so peaks added up run high: gpt-oss 20B, images at 512 and embeddings add up
+# to 25 GiB, and together left 4.9 GiB available. 26 leaves 3.4 at least, against the 1.5 the unit hung under.
+TARGET = "/usr/share/patai/target.json"
+HARDWARE = "/run/patai/hardware.json"
+MEMINFO = "/proc/meminfo"
+# What a service on a graphics card with memory of its own takes of the node's, until its manifest says: the program,
+# CUDA's and the driver's side of it.
+HOST_MIB = 1024
 # An owner's own model, until it's measured: its file, what llama.cpp holds beside it, and a cache as big as the largest
 # pinned model's for each 1k of context, which is more than most need.
 OWN_OVERHEAD_MIB, OWN_KV_MIB_PER_1K = 1024, 96
@@ -306,14 +313,42 @@ def settings_of(app, found, state, use=None):
     return {"model": use, "values": values, "defaults": defaults, "changed": changed, "limits": limits}
 
 
+def read_json(path):
+    try:
+        with open(path) as f:
+            found = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
+def own_graphics_memory():
+    """Whether this kind of node's graphics card has memory of its own, as a PC's does. The Xavier's shares the one pool."""
+    return "gpu_kept_mib" in (read_json(TARGET).get("memory") or {})
+
+
 def memory_of(app, found, state, models=None):
-    """The service's measured peak, in MiB, for the model it would run and its settings."""
+    """What the service takes of the node's memory at its peak, in MiB, for the model it would run and its settings."""
+    model, beside = measured_peak(app, found, state, models)
+    if found.get("gpu") and own_graphics_memory():
+        return beside + int((found.get("memory") or {}).get("ram_mib", HOST_MIB))
+    return model + beside
+
+
+def graphics_memory_of(app, found, state, models=None):
+    """What it takes of the graphics card's own memory, where that's another pool."""
+    return measured_peak(app, found, state, models)[0] if found.get("gpu") and own_graphics_memory() else 0
+
+
+def measured_peak(app, found, state, models=None):
+    """The service's measured peak, in MiB: what's in the GPU's memory, its model and its cache, and what it keeps beside
+    them. On the Xavier the two are one pool, and most services have one figure."""
     use = library(app, found, models)["use"]
     values = settings_of(app, found, state, use)["values"]
     measured = found.get("memory") if isinstance(found.get("memory"), dict) else {}
     by = measured.get("by")
     if by in values and str(values[by]) in (measured.get("values") or {}):
-        return int(measured["values"][str(values[by])])
+        return int(measured["values"][str(values[by])]), 0
     if (found.get("model") or {}).get("env") and use:
         pin = pin_of(found, use)
         memory = pin.get("memory") or {}
@@ -330,9 +365,9 @@ def memory_of(app, found, state, models=None):
         # with sliding-window layers needs them to take up a prompt it shares only the start of.
         requests = int(values.get("parallel") or 1) * memory.get("request_mib", 0)
         context = passed(declared(found).get("context") or {"name": "context"}, values)
-        return int(base + rate * int(context or 0) / 1024 + requests)
+        return int(base + rate * int(context or 0) / 1024), requests + int(memory.get("ram_mib", 0))
     profiles = found.get("profiles") or {}
-    return int((profiles.get(found.get("profile")) or {}).get("memory_mib") or 0)
+    return int((profiles.get(found.get("profile")) or {}).get("memory_mib") or 0), 0
 
 
 def reserved(state, models=None):
@@ -347,21 +382,44 @@ def needs(state, models=None):
     return {**found, **reserved(state, models)}
 
 
+def graphics_needs(state, models=None):
+    """What they need of the graphics card's own memory, by service: nothing where it shares the node's."""
+    found = {name: graphics_memory_of(name, manifest(name), state, models) for name in wanted(state) if manifest(name)}
+    return {name: mib for name, mib in found.items() if mib}
+
+
 def budget(state, models=None):
-    """The memory for apps: the 26 GiB, and the room reserved for a computer while one is on, which comes from what the
-    OS keeps and nothing else can use."""
-    return BUDGET_MIB + sum(reserved(state, models).values())
+    """The memory for apps: what this kind of node has for them, or what the machine has less what the OS keeps. And the
+    room reserved for a computer while one is on, which comes from what the OS keeps and nothing else can use."""
+    kind = read_json(TARGET).get("memory") or {}
+    apps = kind["apps_mib"] if "apps_mib" in kind else max(0, total_mib() - kind.get("kept_mib", 0))
+    return apps + sum(reserved(state, models).values())
+
+
+def total_mib():
+    with open(MEMINFO) as f:
+        return next((int(line.split()[1]) // 1024 for line in f if line.startswith("MemTotal:")), 0)
+
+
+def graphics_budget():
+    """The graphics card's memory for apps, where it has its own: all of it less what's kept back. None without a card."""
+    card = (read_json(HARDWARE).get("gpu") or {}).get("memory_mib") or 0
+    return max(0, card - read_json(TARGET)["memory"]["gpu_kept_mib"])
 
 
 def admit(before, after, models_before=None, models_after=None):
     """Refuses a change that would take what's on past the budget, and further past it than it was."""
-    then, now = needs(before, models_before), needs(after, models_after)
-    room = budget(after, models_after)
-    over = sum(now.values()) - room
-    if over <= 0 or over <= sum(then.values()) - budget(before, models_before):
-        return
-    parts = ", ".join(f"{part_title(after, name)} {gb(mib)}" for name, mib in now.items())
-    raise Failed(f"that needs {gb(sum(now.values()))} GB, past the {gb(room)} GB for apps: {parts}")
+    pools = [(needs(before, models_before), budget(before, models_before), needs(after, models_after),
+              budget(after, models_after), "for apps")]
+    if own_graphics_memory():
+        pools.append((graphics_needs(before, models_before), graphics_budget(), graphics_needs(after, models_after),
+                      graphics_budget(), "of graphics memory for apps"))
+    for then, was, now, room, what in pools:
+        over = sum(now.values()) - room
+        if over <= 0 or over <= sum(then.values()) - was:
+            continue
+        parts = ", ".join(f"{part_title(after, name)} {gb(mib)}" for name, mib in now.items())
+        raise Failed(f"that needs {gb(sum(now.values()))} GB, past the {gb(room)} GB {what}: {parts}")
 
 
 def part_title(state, name):
@@ -1627,7 +1685,9 @@ def show():
     print(json.dumps({"chosen": state["chosen"], "apis": apis, "services": wanted(state), "models": models,
                       "settings": settings, "secrets": secret_state, "used": used, "keys": app_keys(), "oidc": oidc_secrets(),
                       "people": running,
-                      "memory": {"budget": budget(state), "services": needs(state), "reserved": reserved(state)}}))
+                      "memory": {"budget": budget(state), "services": needs(state), "reserved": reserved(state),
+                                 **({"graphics": {"budget": graphics_budget(), "services": graphics_needs(state)}}
+                                    if own_graphics_memory() else {})}}))
 
 
 def main():

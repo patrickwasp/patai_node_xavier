@@ -17,8 +17,9 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else "/nonexistent"
 SCRIPT = os.path.join(HERE, "..", "overlay/usr/local/sbin/patai-workload")
+TARGET = os.path.join(HERE, "..", "targets/xavier/target.json")
 if not os.path.exists(SCRIPT):
-    SCRIPT = "/usr/local/sbin/patai-workload"
+    SCRIPT, TARGET = "/usr/local/sbin/patai-workload", "/usr/share/patai/target.json"
 
 # Logs each call with the settings Compose would see, and answers from files under its root. Compose gets none of
 # this process's environment, so the paths are written in. For each project, "containers-<project>" holds what
@@ -92,6 +93,7 @@ class Base(unittest.TestCase):
         self.w = importlib.util.module_from_spec(spec)
         loader.exec_module(self.w)
         w = self.w
+        w.TARGET = TARGET
         w.RECIPES = f"{root}/recipes"
         w.APPS = f"{root}/apps"
         w.DESIRED = f"{root}/provision/apps.json"
@@ -298,7 +300,8 @@ class People(Base):
 
     def test_turning_it_on_always_fits(self):
         self.choose("platform")
-        self.w.BUDGET_MIB = 1
+        self.w.TARGET = f"{self.root}/target.json"
+        self.write("target.json", json.dumps({"memory": {"apps_mib": 1}}))
         self.assertIsNone(self.run_it("api", "on", "platform", "shell"))
         self.assertIn("shell", self.state()["apis"]["platform"])
 
@@ -1078,6 +1081,52 @@ class Admission(Base):
         self.write("provision/models.json", json.dumps({"llama": {"have": ["a.gguf", "mine.gguf"], "use": "mine.gguf", "own": [
             {"name": "mine.gguf", "sha256": "c" * 64, "size": 8 * 2**30, "url": ""}]}}))
         self.assertEqual(self.w.needs(self.w.desired())["llama"], 8192 + 1024 + 96 * 8)
+
+
+class GraphicsMemory(Base):
+    """A kind of node whose graphics card has memory of its own: each pool has its own budget."""
+
+    def setUp(self):
+        super().setUp()
+        self.app("llama", models=[("a.gguf", "", True, {}, {"memory": {"base_mib": 12000, "kv_mib_per_1k": 100, "request_mib": 400}}),
+                                  ("big.gguf", "", False, {}, {"memory": {"base_mib": 24000, "kv_mib_per_1k": 100, "ram_mib": 300}})],
+                 block={"env": "LLAMA_MODEL", "dir": "", "formats": ["gguf"]},
+                 settings=[{"name": "context", "title": "Context", "type": "int", "default": 8192, "min": 1024, "max": 131072,
+                            "env": "LLAMA_CONTEXT"}])
+        self.edit("llama", gpu=True, memory={"ram_mib": 700})
+        found = json.loads(open(f"{self.root}/recipes/comfy/manifest.json").read())
+        found["profiles"]["standard"]["memory_mib"] = 9000
+        self.edit("comfy", gpu=True, profiles=found["profiles"])
+        self.choose("platform")
+        self.w.TARGET, self.w.HARDWARE, self.w.MEMINFO = (f"{self.root}/{name}" for name in ("target.json", "hardware.json", "meminfo"))
+        self.write("target.json", json.dumps({"memory": {"kept_mib": 3072, "gpu_kept_mib": 512}}))
+        self.write("hardware.json", json.dumps({"gpu": {"name": "RTX 3090", "memory_mib": 24576}}))
+        self.write("meminfo", f"MemTotal: {16 * 1024 * 1024} kB\n")
+
+    def edit(self, name, **changes):
+        path = f"recipes/{name}/manifest.json"
+        found = json.loads(open(f"{self.root}/{path}").read())
+        self.write(path, json.dumps({**found, **changes}))
+
+    def shown(self):
+        self.assertIsNone(self.run_it("show"))
+        return json.loads(self.out)["memory"]
+
+    def test_the_model_is_on_the_card_and_the_rest_in_memory(self):
+        self.assertIsNone(self.run_it("api", "on", "platform", "images"))
+        self.assertEqual(self.shown(), {
+            "budget": 16384 - 3072, "services": {"llama": 400 + 700, "comfy": 1024}, "reserved": {},
+            "graphics": {"budget": 24576 - 512, "services": {"llama": 12800, "comfy": 9000}}})
+
+    def test_each_pool_is_held_to_its_own(self):
+        self.assertIn("past the 25.2 GB of graphics memory for apps", str(self.run_it("model", "use", "llama", "big.gguf")))
+        self.write("meminfo", f"MemTotal: {4 * 1024 * 1024} kB\n")
+        self.assertIn("past the 1.1 GB for apps", str(self.run_it("api", "on", "platform", "images")))
+
+    def test_no_card_has_no_room(self):
+        os.remove(f"{self.root}/hardware.json")
+        self.assertEqual(self.shown()["graphics"]["budget"], 0)
+        self.assertIn("past the 0 GB of graphics memory", str(self.run_it("api", "on", "platform", "images")))
 
 
 class Secrets(Base):

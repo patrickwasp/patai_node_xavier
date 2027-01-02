@@ -9,12 +9,13 @@ Network settings).
   patai-network keep <id>            save the trial's setting
   patai-network undo <id>            go back now
   patai-network switch|revert <id>   the trial's own timers
-  patai-network reset                both ports back to DHCP, from SSH or the serial console
+  patai-network reset                every port back to DHCP, from SSH or the serial console
 
 A port with no setting uses 20-wired.network: DHCP, and IPv4 link-local when that fails. A setting goes
-into /run/systemd/network ahead of it, matched by where the port is on the board, so it means the same on
-every Rogue whatever Linux calls the port. mDNS and link-local stay on whatever the owner sets, so a laptop
-cabled straight to a port still finds <name>.local.
+into /run/systemd/network ahead of it. Where the kind of node has ports of its own (target.json), it's
+matched by where the port is on the board, so it means the same on every one whatever Linux calls the port.
+Any other node's ports are those Linux finds, by the name it gives each for where it's plugged in. mDNS and
+link-local stay on whatever the owner sets, so a laptop cabled straight to a port still finds <name>.local.
 
 What's saved is on /persist, and a trial is only in /run, so a restart or a power cut during one is the
 same as letting it run out: the unit comes back as it was saved. The deadline is a systemd timer, so it
@@ -26,6 +27,7 @@ import ipaddress
 import json
 import math
 import os
+import re
 import secrets
 import subprocess
 import sys
@@ -46,11 +48,10 @@ TRIAL_S = 300
 GRACE_S = 30
 SETTLE_S = 15
 
-# udev's ID_PATH for each, the same on every Rogue (docs/hardware.md).
-PORTS = {
-    "gbe1": {"label": "GbE 1", "connector": "J1A", "path": "platform-2490000.ethernet"},
-    "gbe2": {"label": "GbE 2", "connector": "J1B", "path": "platform-14100000.pcie-pci-0001:01:00.0"},
-}
+# What kind of node this is (docs/x86.md). Its ports, if they're the same on each, have udev's ID_PATH.
+TARGET = "/usr/share/patai/target.json"
+# A name Linux gives a wired port, such as enp3s0.
+PORT_NAME = re.compile(r"e[a-z0-9]{1,14}")
 DHCP = {"mode": "dhcp", "dns": []}
 MAX_DNS = 3
 HEADER = "# Written by patai-network from the owner's settings (docs/console.md, Network settings)."
@@ -58,6 +59,31 @@ HEADER = "# Written by patai-network from the owner's settings (docs/console.md,
 
 class Refused(Exception):
     pass
+
+
+def fixed():
+    """The ports this kind of node has, or None where they're whatever Linux finds."""
+    return (load(TARGET) or {}).get("ports")
+
+
+def wired(name):
+    """Whether an interface is a wired port: a device's, Ethernet, and no radio."""
+    here = os.path.join(SYS_NET, name)
+    return bool(PORT_NAME.fullmatch(name)) and os.path.exists(os.path.join(here, "device")) \
+        and not os.path.exists(os.path.join(here, "wireless")) and read_sys(name, "type") == "1"
+
+
+def ports():
+    """Each port by its ID. One Linux finds is called for its place in the list, and has its name as its connector. A
+    port with a saved setting is one too, as Linux may not have found it yet this early in a boot."""
+    board = fixed()
+    if board is not None:
+        return board
+    saved = (load(SAVED) or {}).get("ports")
+    names = sorted({name for name in os.listdir(SYS_NET) if wired(name)}
+                   | {name for name in (saved if isinstance(saved, dict) else {}) if PORT_NAME.fullmatch(name)})
+    return {name: {"label": f"Ethernet {i}" if len(names) > 1 else "Ethernet", "connector": name}
+            for i, name in enumerate(names, 1)}
 
 
 def boottime():
@@ -124,7 +150,7 @@ def address(text, what):
 
 def check(port, setting):
     """The setting as it will be saved, or Refused with what's wrong, in words for the owner."""
-    if port not in PORTS:
+    if port not in ports():
         raise Refused(f"there's no port called {port}")
     if not isinstance(setting, dict) or not set(setting) <= {"mode", "address", "gateway", "dns"}:
         raise Refused("that isn't a network setting")
@@ -214,28 +240,28 @@ def read_saved():
         return {}, ""
     data = load(SAVED)
     if not isinstance(data, dict) or not isinstance(data.get("ports"), dict):
-        return {}, "The saved network settings can't be read, so both ports are on DHCP."
-    settings, problems = {}, []
+        return {}, "The saved network settings can't be read, so every port is on DHCP."
+    settings, problems, known = {}, [], ports()
     for port, setting in data["ports"].items():
-        if port not in PORTS:
+        if port not in known:
             continue
         try:
             settings[port] = check(port, setting)
         except Refused as e:
-            problems.append(f"{PORTS[port]['label']}'s saved setting can't be used ({e}), so it's on DHCP.")
+            problems.append(f"{known[port]['label']}'s saved setting can't be used ({e}), so it's on DHCP.")
     return settings, " ".join(problems)
 
 
 def save(settings):
     """Keeps what an older or newer release wrote for a port this one doesn't know."""
-    data = load(SAVED)
-    ports = {}
+    data, known = load(SAVED), ports()
+    kept = {}
     if isinstance(data, dict) and isinstance(data.get("ports"), dict):
-        ports = {port: setting for port, setting in data["ports"].items() if port not in PORTS}
-    ports.update({port: setting for port, setting in settings.items() if setting != DHCP})
+        kept = {port: setting for port, setting in data["ports"].items() if port not in known}
+    kept.update({port: setting for port, setting in settings.items() if setting != DHCP})
     os.makedirs(os.path.dirname(SAVED), exist_ok=True)
-    if ports:
-        write(SAVED, {"version": 1, "ports": ports}, durable=True)
+    if kept:
+        write(SAVED, {"version": 1, "ports": kept}, durable=True)
     elif os.path.exists(SAVED):
         os.remove(SAVED)
         sync_dir(os.path.dirname(SAVED))
@@ -244,7 +270,8 @@ def save(settings):
 # --- networkd ------------------------------------------------------------------------------------------------
 
 def render(port, setting):
-    lines = [HEADER, "", "[Match]", f"Path={PORTS[port]['path']}", "", "[Network]", "MulticastDNS=yes"]
+    path = ports()[port].get("path")
+    lines = [HEADER, "", "[Match]", f"Path={path}" if path else f"Name={port}", "", "[Network]", "MulticastDNS=yes"]
     if setting["mode"] == "static":
         # With no DHCP, fallback would never start it, and it's how a laptop on a cable finds the unit.
         lines += ["LinkLocalAddressing=yes", f"Address={setting['address']}"]
@@ -268,7 +295,7 @@ def live_file(port):
 def write_live(settings):
     """networkd's files for these settings, and none for a port on plain DHCP."""
     os.makedirs(LIVE, exist_ok=True)
-    for port in PORTS:
+    for port in {**ports(), **settings}:
         path = live_file(port)
         setting = settings.get(port, DHCP)
         if setting == DHCP:
@@ -283,7 +310,10 @@ def write_live(settings):
 
 def interfaces():
     """Port to the interface Linux gave it this boot."""
-    paths = {spec["path"]: port for port, spec in PORTS.items()}
+    board = fixed()
+    if board is None:
+        return {name: name for name in ports() if wired(name)}
+    paths = {spec["path"]: port for port, spec in board.items()}
     found = {}
     for name in sorted(os.listdir(SYS_NET)):
         if not os.path.exists(os.path.join(SYS_NET, name, "device")):
@@ -342,7 +372,7 @@ def reconfigure(settings, changed):
         while not any(wanted(a) for a in global_ipv4(name)):
             if time.monotonic() > deadline:
                 if static:
-                    raise Refused(f"{setting['address']} didn't come up on {PORTS[port]['label']}")
+                    raise Refused(f"{setting['address']} didn't come up on {ports()[port]['label']}")
                 # DHCP that doesn't answer is what this setting means, on the way back too: it's how the port was.
                 break
             time.sleep(0.5)
@@ -429,10 +459,10 @@ def try_setting(port, text):
         setting = check(port, setting)
         names = interfaces()
         if port not in names:
-            raise Refused(f"this unit has no {PORTS[port]['label']}")
+            raise Refused(f"this unit has no {ports()[port]['label']}")
         saved, _ = read_saved()
         if saved.get(port, DHCP) == setting:
-            raise Refused(f"{PORTS[port]['label']} is set like that already")
+            raise Refused(f"{ports()[port]['label']} is set like that already")
         clashes(port, setting, saved, observe(names))
         trial_id = secrets.token_hex(8)
         now = boottime()
@@ -506,7 +536,7 @@ def reset():
             stop_timers(trial["id"])
             os.remove(TRIAL)
         save({})
-        reconfigure({}, list(PORTS))
+        reconfigure({}, list(ports()))
 
 
 def public(trial):
@@ -524,7 +554,7 @@ def dns_of(name):
 
 def observe(names):
     found = []
-    for port, spec in PORTS.items():
+    for port, spec in ports().items():
         entry = {"id": port, "label": spec["label"], "connector": spec["connector"], "interface": names.get(port),
                  "carrier": False, "speed_mbps": None, "mac": "", "addresses": [], "link_local": "", "ipv6": [],
                  "gateway": "", "dns": []}

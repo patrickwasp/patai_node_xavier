@@ -71,7 +71,7 @@ func TestOfferReadsWhatTheChannelOffered(t *testing.T) {
 		{2, 1, "2026.12.02-1 made version 4"},
 		{5, 5, "couldn't roll back"},
 	} {
-		refused, err := offer(keyring, folder, "next", next(c.version, c.floor))
+		refused, err := offer(keyring, filepath.Join(folder, "latest.json"), "next", next(c.version, c.floor))
 		if err != nil {
 			t.Fatal(err)
 		}

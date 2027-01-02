@@ -430,11 +430,18 @@ type Status struct {
 
 // Memory is what the apps that are on need, by each service's measured peak, against the budget for apps, in MiB.
 // Reserved is the room kept for a computer while its API is on, by its service: it's in Services, and the budget grows
-// by it.
+// by it. Graphics is the same for the graphics card's own memory, or nil where it shares the node's.
 type Memory struct {
 	Budget   int64            `json:"budget"`
 	Services map[string]int64 `json:"services"`
 	Reserved map[string]int64 `json:"reserved"`
+	Graphics *Pool            `json:"graphics,omitempty"`
+}
+
+// Pool is a memory of its own.
+type Pool struct {
+	Budget   int64            `json:"budget"`
+	Services map[string]int64 `json:"services"`
 }
 
 var server = regexp.MustCompile(`(?m)^  server:$`)

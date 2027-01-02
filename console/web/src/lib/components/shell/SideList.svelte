@@ -8,6 +8,7 @@
 	import NeedsBadge from "#lib/components/NeedsBadge.svelte"
 	import { consolePageOf, findPages } from "#lib/console.ts"
 	import { iconOf } from "#lib/console-nav.ts"
+	import { has } from "#lib/state/node.svelte.ts"
 	import { needsCount } from "#lib/state/needs.svelte.ts"
 	import { sectionLabel } from "#lib/components/list/box.ts"
 	import { cn } from "#lib/utils.ts"
@@ -16,7 +17,7 @@
 	let query = $state("")
 	const path = $derived(page.url.pathname.replace(/(.)\/$/, "$1"))
 	const here = $derived(consolePageOf(path))
-	const groups = $derived(findPages(query))
+	const groups = $derived(findPages(query, has))
 	const needs = $derived(needsCount())
 
 	// In a window too short for the whole list, a page opened by its address may be below what shows.

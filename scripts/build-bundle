@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Sign a RAUC bundle around the image scripts/build-product made: out/<version>/patai-<version>.raucb.
+# Sign a RAUC bundle around the image scripts/build-product made: out/<version>/patai-<version>.raucb,
+# or with PATAI_TARGET=x86, out/x86/<version>/patai-<version>-x86.raucb.
 #
 #   PATAI_RAUC_KEYS=<dir> scripts/build-bundle <version>
 #
@@ -24,7 +25,7 @@ install -m 755 "$repo/bundle/hook" "$input/hook"
 install -m 644 "$repo/console/STATE_FORMAT" "$input/state-format"
 cat > "$input/manifest.raucm" <<MANIFEST
 [update]
-compatible=patai-node-xavier
+compatible=$compatible
 version=$version
 
 [bundle]
@@ -39,7 +40,7 @@ filename=rootfs.ext4
 hooks=post-install
 MANIFEST
 
-bundle=patai-$version.raucb
+bundle=$(bundle_name "$version")
 rm -f "$out/$bundle"
 # The image is root's, so only a root container may link it into the input directory. The hook's data check is the
 # image's own patai-formats and data-formats.json, taken from it (docs/updates.md, Data across slots). debugfs says

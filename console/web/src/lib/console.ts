@@ -9,6 +9,8 @@ export type ConsolePage = {
   words: string
   /** Other addresses that are this page too, such as its other view. */
   also?: string[]
+  /** The hardware it's about, if not every node has it. */
+  hardware?: string
   /** Pages of their own under it, each going back to it. */
   pages?: ConsolePage[]
 }
@@ -67,7 +69,7 @@ export const CONSOLE_GROUPS: ConsoleGroup[] = [
           { href: "/system/remote/", label: "Remote access", words: "tailscale away from home vpn" },
           { href: "/system/domain/", label: "Your own name", words: "domain certificate https lets encrypt dns provider" },
           { href: "/system/clock/", label: "Clock", words: "time zone date" },
-          { href: "/system/power/", label: "Power mode", words: "watts speed cores maximum" },
+          { href: "/system/power/", label: "Power mode", words: "watts speed cores maximum", hardware: "power-mode" },
           { href: "/system/disk/", label: "Data disk", words: "nvme storage erase keep" },
           { href: "/system/reset/", label: "Factory reset", words: "erase new owner sell" },
         ],
@@ -125,12 +127,13 @@ export function parentOf(path: string): { href: string; label: string } | null {
 const wordsOf = (text: string) => text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
 
 /** The groups with only the pages where every word typed starts a word of their name or of what they hold, those under
- * another page too. Empty groups go. With nothing typed, the pages of the list. */
-export function findPages(query: string): ConsoleGroup[] {
+ * another page too. Empty groups go. With nothing typed, the pages of the list. A page about hardware this node hasn't
+ * got isn't found. */
+export function findPages(query: string, has: (hardware: string) => boolean = () => true): ConsoleGroup[] {
   const wanted = wordsOf(query)
   if (wanted.length === 0) return CONSOLE_GROUPS
   const matches = (page: ConsolePage) => {
-    if (!page.words) return false
+    if (!page.words || (page.hardware && !has(page.hardware))) return false
     const hay = wordsOf(`${page.label} ${page.words}`)
     return wanted.every((word) => hay.some((have) => have.startsWith(word)))
   }

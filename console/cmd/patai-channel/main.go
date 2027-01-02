@@ -2,14 +2,14 @@
 //
 //	patai-channel verify <keyring.pem>    latest.json on stdin; prints what it offers as JSON, or says why
 //	                                       not and exits 1. patai-update runs it on every check.
-//	patai-channel sign --key <key.pem> --cert <cert.pem> --channel <name> --version <v> --bundle <path>
-//	    --manifest-hash <hash> --size <bytes> [--sequence <n>]
+//	patai-channel sign --compatible <compatible> --key <key.pem> --cert <cert.pem> --channel <name>
+//	    --version <v> --bundle <path> --manifest-hash <hash> --size <bytes> [--sequence <n>]
 //	                                       prints a signed latest.json. The sequence is the time it's signed,
 //	                                       unless given. scripts/sign-latest runs it, with --data, the release's
 //	                                       data-formats.json, to sign what it declares of its apps' data.
-//	patai-channel offer <keyring.pem> <folder> <version> <data-formats.json>
-//	                                       says why the channel in folder, whose latest.json and latest-*.json are
-//	                                       what it has offered, shouldn't offer the release that declares these
+//	patai-channel offer <keyring.pem> <folder>/latest.json <version> <data-formats.json>
+//	                                       says why the channel, whose latest.json and the latest-*.json beside it
+//	                                       are what it has offered, shouldn't offer the release that declares these
 //	                                       (docs/updates.md, Data across slots), and exits 1. scripts/sign-latest
 //	                                       runs it first.
 package main
@@ -26,15 +26,16 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 
 	"patai/console/internal/channel"
 	"patai/console/internal/formats"
 )
 
-const usage = "usage: patai-channel verify <keyring.pem> | sign --key <key.pem> --cert <cert.pem> --channel <name> " +
+const usage = "usage: patai-channel verify <keyring.pem> | sign --compatible <compatible> --key <key.pem> --cert <cert.pem> --channel <name> " +
 	"--version <v> --bundle <path> --manifest-hash <hash> --size <bytes> [--sequence <n>] [--data <data-formats.json>] | " +
-	"offer <keyring.pem> <folder> <version> <data-formats.json>"
+	"offer <keyring.pem> <latest.json> <version> <data-formats.json>"
 
 func die(format string, args ...any) {
 	fmt.Fprintf(os.Stderr, format+"\n", args...)
@@ -102,7 +103,7 @@ func sign(args []string) {
 	keyPath := flags.String("key", "", "the fleet signing key, PEM")
 	certPath := flags.String("cert", "", "its certificate, PEM")
 	var p channel.Payload
-	flags.StringVar(&p.Compatible, "compatible", "patai-node-xavier", "RAUC's compatible")
+	flags.StringVar(&p.Compatible, "compatible", "", "RAUC's compatible, which says what kind of node it's for")
 	flags.StringVar(&p.Channel, "channel", "", "the channel's name")
 	flags.StringVar(&p.Version, "version", "", "the release")
 	flags.StringVar(&p.Bundle, "bundle", "", "the bundle, relative to the channel or a full address")
@@ -117,7 +118,7 @@ func sign(args []string) {
 			die("%v", err)
 		}
 	}
-	if *keyPath == "" || *certPath == "" || p.Size < 1 || flags.NArg() > 0 {
+	if *keyPath == "" || *certPath == "" || p.Compatible == "" || p.Size < 1 || flags.NArg() > 0 {
 		die("%s", usage)
 	}
 	key, err := readKey(*keyPath)
@@ -147,9 +148,9 @@ func readData(path string) (formats.Release, error) {
 	return data, data.Check()
 }
 
-// offer says why the channel in folder shouldn't offer this release, from every file it has offered that the keyring
-// vouches for, oldest first. One it doesn't vouch for is said and left out.
-func offer(keyring, folder, version, dataPath string) ([]formats.Refusal, error) {
+// offer says why the channel whose file is latest shouldn't offer this release, from every file it has offered that the
+// keyring vouches for, oldest first. One it doesn't vouch for is said and left out.
+func offer(keyring, latest, version, dataPath string) ([]formats.Refusal, error) {
 	pemData, err := os.ReadFile(keyring)
 	if err != nil {
 		return nil, err
@@ -162,8 +163,8 @@ func offer(keyring, folder, version, dataPath string) ([]formats.Refusal, error)
 	if err != nil {
 		return nil, err
 	}
-	paths, _ := filepath.Glob(filepath.Join(folder, "latest-*.json"))
-	paths = append(paths, filepath.Join(folder, "latest.json"))
+	paths, _ := filepath.Glob(strings.TrimSuffix(latest, ".json") + "-*.json")
+	paths = append(paths, latest)
 	seen := map[string]bool{}
 	var offers []channel.Offer
 	for _, path := range paths {

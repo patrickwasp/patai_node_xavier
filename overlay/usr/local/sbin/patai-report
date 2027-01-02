@@ -16,6 +16,8 @@ import urllib.request
 REPORT = "/run/patai/report.json"
 PROVISION = "/persist/provision"
 RESULTS = "/persist/report"
+# What patai-hardware found, on a kind of node whose hardware isn't always the same.
+HARDWARE = "/run/patai/hardware.json"
 
 
 def read(path, default=""):
@@ -68,9 +70,17 @@ def thermal():
             zones[kind] = int(value) / 1000
     found = {"cpu_c": zones.get("CPU-therm"), "gpu_c": zones.get("GPU-therm"), "board_c": zones.get("Tboard_tegra")}
     for hwmon in glob.glob("/sys/class/hwmon/hwmon*"):
-        if read(f"{hwmon}/name") == "pwmfan":
+        kind = read(f"{hwmon}/name")
+        if kind == "pwmfan":
             pwm = read(f"{hwmon}/pwm1")
             found["fan_pwm"] = int(pwm) if pwm.isdigit() else None
+        # A PC's processor: Intel's sensors, or AMD's. The hottest is what it throttles by.
+        elif kind in ("coretemp", "k10temp"):
+            values = [int(value) for value in map(read, glob.glob(f"{hwmon}/temp*_input")) if value.isdigit()]
+            found["cpu_c"] = max(values, default=0) / 1000 or found["cpu_c"]
+    if found["gpu_c"] is None and shutil.which("nvidia-smi"):
+        value = run("nvidia-smi", "--query-gpu=temperature.gpu", "--format=csv,noheader,nounits").split("\n")[0]
+        found["gpu_c"] = int(value) if value.isdigit() else None
     return found
 
 
@@ -98,7 +108,7 @@ def disks():
         "root": usage("/"),
         "persist": usage("/persist") if os.path.ismount("/persist") else None,
         "data": usage("/data") if os.path.ismount("/data") else None,
-        "nvme_present": bool(glob.glob("/dev/nvme?n1")),
+        "nvme_present": data_state != "absent" if data_state else bool(glob.glob("/dev/nvme?n1")),
         "data_state": data_state,
     }
 
@@ -190,6 +200,7 @@ def main():
         "updates": updates(),
         "thermal": thermal(),
         "power_mode": power_mode(),
+        "gpu": (load(HARDWARE) or {}).get("gpu"),
         "disks": disks(),
         "workload": workload(),
         "rollbacks": rollbacks(),

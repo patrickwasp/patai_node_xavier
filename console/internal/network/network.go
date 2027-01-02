@@ -18,7 +18,8 @@ type Setting struct {
 }
 
 var (
-	portName = regexp.MustCompile(`^gbe[1-9]$`)
+	// One the board has, or one Linux found, by its name.
+	portName = regexp.MustCompile(`^(gbe[1-9]|e[a-z0-9]{1,14})$`)
 	changeID = regexp.MustCompile(`^[0-9a-f]{16}$`)
 	addrText = regexp.MustCompile(`^[0-9./]{0,18}$`)
 )
@@ -27,8 +28,13 @@ func ValidPort(port string) bool { return portName.MatchString(port) }
 
 func ValidID(id string) bool { return changeID.MatchString(id) }
 
-// Label is what's printed beside the port on the board.
-func Label(port string) string { return "GbE " + strings.TrimPrefix(port, "gbe") }
+// Label is what's printed beside the port on the board, or the name Linux gives it.
+func Label(port string) string {
+	if n, ok := strings.CutPrefix(port, "gbe"); ok {
+		return "GbE " + n
+	}
+	return port
+}
 
 // Check is the shape only: the unit decides what's an address it can use.
 func (s Setting) Check() error {

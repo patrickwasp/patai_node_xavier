@@ -8,6 +8,8 @@ export type Identity = {
   state: "unclaimed" | "claimed" | "unclaimable" | "recovery"
   fault?: string
   fingerprint?: string
+  /** What this kind of node has that not every one does, such as power-mode (console/internal/target). */
+  hardware?: string[]
 }
 
 export type Session = {
@@ -320,7 +322,13 @@ export type WorkloadStatus = {
   stacks: WorkloadStack[]
   /** What the apps that are on need, by service, against the budget for apps, in MiB. `reserved` is the room kept for
    * a computer while its API is on, by its service: it's in `services`, and the budget grows by it. */
-  memory: { budget: number; services: Record<string, number>; reserved?: Record<string, number> } | null
+  memory: {
+    budget: number
+    services: Record<string, number>
+    reserved?: Record<string, number>
+    /** The same for the graphics card's own memory, on a node whose card has some. */
+    graphics?: { budget: number; services: Record<string, number> }
+  } | null
   /** Each service run for each person: the people whose runs. */
   people?: Record<string, string[]> | null
   /** Each service's night model, by service. */
@@ -607,6 +615,8 @@ export type Resources = {
   memory_total: number
   memory_used: number
   gpu_memory: number | null
+  /** The graphics card's own memory, or absent where it shares the node's. */
+  gpu_memory_total?: number
   swap_total: number
   swap_used: number
 }

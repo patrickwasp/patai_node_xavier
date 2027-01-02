@@ -6,6 +6,8 @@
 #
 #   scripts/sign-latest <channel> <version> [folder] [bundles]
 #
+# With PATAI_TARGET=x86 it's patai-node-x86.json, which those nodes read instead, so one channel serves both.
+#
 # The folder is out/ by default, which the bench serves, and the bundle is beside latest.json at <version>/ unless
 # bundles gives the full address of a place shared by several channels, which holds it at <bundles>/<version>/.
 #
@@ -21,10 +23,11 @@ source "$(dirname "$0")/lib.sh"
 usage="usage: scripts/sign-latest <channel> <version> [folder] [bundles]"
 name=${1:?$usage}
 version=${2:?$usage}
-folder=$(realpath -m "${3:-$repo/out}")
+folder=$(realpath -m "${3:-$products}")
+kept=${channel_file%.json}
 bundles=${4:+${4%/}/}
 out=$(product_dir "$version")
-bundle=patai-$version.raucb
+bundle=$(bundle_name "$version")
 [[ -f $out/$bundle ]] || { echo "No $out/$bundle; run scripts/build-bundle $version." >&2; exit 2; }
 [[ $(timedatectl show -p NTPSynchronized --value) == yes ]] \
   || { echo "This host's clock isn't set by NTP, and the time it signs at is what units compare." >&2; exit 2; }
@@ -48,7 +51,7 @@ channel_tool() {
 # Without a config RAUC wants an S/MIME signer, as on a unit (overlay/etc/rauc/system.conf).
 cat > "$keys/system.conf" <<'CONF'
 [system]
-compatible=patai-node-xavier
+compatible=$compatible
 bootloader=noop
 
 [keyring]
@@ -58,11 +61,11 @@ CONF
 build_rauc amd64
 info=$(docker run --rm -v "$out:/release:ro" -v "$keys:/keys:ro" "$(rauc_image amd64)" \
   /out/usr/bin/rauc --conf=/keys/system.conf info --output-format=json "/release/$bundle")
-read -r compatible bundled hash < <(python3 -c 'import json, sys
+read -r made_for bundled hash < <(python3 -c 'import json, sys
 i = json.load(sys.stdin)
 print(i["compatible"], i["version"], i["hash"])' <<<"$info")
-[[ $compatible == patai-node-xavier && $bundled == "$version" ]] \
-  || { echo "$bundle says it's $bundled for $compatible." >&2; exit 2; }
+[[ $made_for == "$compatible" && $bundled == "$version" ]] \
+  || { echo "$bundle says it's $bundled for $made_for, not $version for $compatible." >&2; exit 2; }
 # What its services declare of their data, beside its hook. rauc info has checked the bundle's signature.
 docker run --rm -v "$out:/release:ro" "$(rauc_image amd64)" sh -ec \
   "unsquashfs -q -n -d /tmp/bundle /release/$bundle data-formats.json >/dev/null; cat /tmp/bundle/data-formats.json" \
@@ -78,33 +81,33 @@ sequence=$(date -u +%s)
 # otherwise make an image that refuses every file until then.
 built=$(cat "$out/built-at")
 (( sequence >= built )) || { echo "$version says it was built at $built, after now ($sequence): its clock was wrong." >&2; exit 2; }
-[[ ! -e $folder/latest-$sequence.json ]] || { echo "$folder/latest-$sequence.json is there already." >&2; exit 2; }
-if [[ -f $folder/latest.json ]]; then
+[[ ! -e $folder/$kept-$sequence.json ]] || { echo "$folder/$kept-$sequence.json is there already." >&2; exit 2; }
+if [[ -f $folder/$channel_file ]]; then
   # One this folder already offers has to be older, or units that saw it would refuse this one.
-  current=$(channel_tool verify /release/keyring.pem < "$folder/latest.json" 2>/dev/null || true)
+  current=$(channel_tool verify /release/keyring.pem < "$folder/$channel_file" 2>/dev/null || true)
   if [[ -n $current ]]; then
     read -r was_name was < <(python3 -c 'import json, sys
 c = json.load(sys.stdin)
 print(c["channel"], c["sequence"])' <<<"$current")
     [[ $was_name == "$name" ]] || { echo "$folder offers the channel $was_name, not $name." >&2; exit 2; }
-    (( sequence > was )) || { echo "$folder/latest.json was signed at $was, not before now ($sequence)." >&2; exit 2; }
+    (( sequence > was )) || { echo "$folder/$channel_file was signed at $was, not before now ($sequence)." >&2; exit 2; }
   fi
 fi
 
 # Units on this channel may hold data from any release it has offered, and those on the one it offers now install this
 # one only if they could roll back from it.
-channel_tool offer /release/keyring.pem /folder "$version" /keys/data-formats.json \
+channel_tool offer /release/keyring.pem "/folder/$channel_file" "$version" /keys/data-formats.json \
   || { echo "Not offering $version on $name." >&2; exit 2; }
 
-channel_tool sign --key /keys/key.pem --cert /keys/cert.pem --channel "$name" --version "$version" \
+channel_tool sign --compatible "$compatible" --key /keys/key.pem --cert /keys/cert.pem --channel "$name" --version "$version" \
   --bundle "$bundles$version/$bundle" --manifest-hash "$hash" --size "$(stat -c %s "$out/$bundle")" \
   --sequence "$sequence" --data /keys/data-formats.json > "$keys/latest.json"
 # What a unit running this release would make of it.
 channel_tool verify /release/keyring.pem < "$keys/latest.json" > /dev/null
 
 # Each one is kept, and latest.json is replaced last, all at once.
-install -m 644 "$keys/latest.json" "$folder/latest-$sequence.json"
-tmp=$(mktemp -p "$folder" .latest.json.XXXXXX)
+install -m 644 "$keys/latest.json" "$folder/$kept-$sequence.json"
+tmp=$(mktemp -p "$folder" .$channel_file.XXXXXX)
 install -m 644 "$keys/latest.json" "$tmp"
-mv -f "$tmp" "$folder/latest.json"
-echo "$folder/latest.json offers $version on $name, signed at $sequence ($(date -u -d "@$sequence" '+%F %T UTC'))."
+mv -f "$tmp" "$folder/$channel_file"
+echo "$folder/$channel_file offers $version on $name, signed at $sequence ($(date -u -d "@$sequence" '+%F %T UTC'))."

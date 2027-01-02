@@ -3,6 +3,7 @@
 // network, and says so. Meanwhile losing the node is expected, so the page doesn't leave for the sign-in page.
 import { api, holdSignIn, plainError, sleep, startJob } from "#lib/state/api.ts"
 import { events } from "#lib/state/events.svelte.ts"
+import { has } from "#lib/state/node.svelte.ts"
 import type { Job } from "#lib/types.ts"
 
 // From the bench (docs/console.md, Shutting down). The console stops after Docker, and from then until the kernel
@@ -76,7 +77,7 @@ export class Shutdown {
 						this.stage = "back"
 						return
 					}
-					if (Date.now() - gone > UNPLUG_BY_S * 1000) this.stage = "restarting"
+					if (!has("power-off") && Date.now() - gone > UNPLUG_BY_S * 1000) this.stage = "restarting"
 					continue
 				}
 				if (seen === "answers") {

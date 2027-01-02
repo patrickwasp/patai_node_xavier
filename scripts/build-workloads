@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Build the services' images for an x86 node on a PC (docs/x86.md, The services' images), into its Docker, each named as
+# the Xavier's with -x86 on its tag. A recipe's own Dockerfile builds for either, unless targets/x86/workloads/<name> has
+# one: those of the GPU services, which take the CUDA base from here. Chat's image is built by patai_chat's
+# scripts/build-image x86.
+#
+#   PATAI_TARGET=x86 scripts/build-workloads [name...]      default: the CUDA base, then every recipe with a Dockerfile
+set -euo pipefail
+source "$(dirname "$0")/lib.sh"
+[[ $target != xavier ]] || { echo "The Xavier's are built on a node, with scripts/workload; set PATAI_TARGET." >&2; exit 2; }
+
+[[ $# -gt 0 ]] || set -- cuda-base $(cd "$repo/workloads" && for d in */; do
+  [[ -f $d/Dockerfile && -f $d/manifest.json ]] && echo "${d%/}"; done)
+for name in "$@"; do
+  own=$repo/targets/$target/workloads/$name/Dockerfile
+  context=$repo/workloads/$name file=$repo/workloads/$name/Dockerfile
+  [[ ! -f $own ]] || file=$own
+  if [[ $name == cuda-base ]]; then
+    ref=$cuda_base
+  else
+    ref=$(image_ref "$name")
+  fi
+  docker buildx build --platform "linux/$(target_value arch)" --load --build-arg BASE="$cuda_base" -t "$ref" -f "$file" "$context"
+  echo "$name: $ref"
+done

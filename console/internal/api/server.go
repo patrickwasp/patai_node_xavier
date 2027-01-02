@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -25,6 +26,7 @@ import (
 	idp "patai/console/internal/provider"
 	"patai/console/internal/rootd"
 	"patai/console/internal/store"
+	"patai/console/internal/target"
 )
 
 // Mode says how far this start got.
@@ -42,6 +44,7 @@ var features = []string{"claim", "login", "recovery-codes", "people", "sessions"
 
 type Config struct {
 	Hostname    string
+	Target      target.Target // what kind of node it is
 	Release     string
 	BootID      string
 	Mode        string
@@ -671,8 +674,11 @@ func (s *Server) identity(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) capabilities(w http.ResponseWriter, r *http.Request, p *Principal) {
+	here := slices.DeleteFunc(slices.Clone(features), func(feature string) bool {
+		return feature == target.PowerModes && !s.Target.Has(target.PowerModes)
+	})
 	writeJSON(w, http.StatusOK, map[string]any{
-		"api": "v1", "release": s.Release, "state_format": store.FormatWrites, "features": features,
+		"api": "v1", "release": s.Release, "state_format": store.FormatWrites, "features": here,
 	})
 }
 

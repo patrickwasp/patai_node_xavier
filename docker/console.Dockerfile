@@ -9,15 +9,18 @@ WORKDIR /web
 RUN pnpm install --frozen-lockfile && pnpm test && pnpm check && pnpm build
 
 FROM golang:1.26-alpine@sha256:a2012b4a1d1f9f7e9f44e0d39b805a901e856b1dd80b4e6ee4338db547050308
+# The node's: arm64 or amd64.
+ARG TARGET_ARCH=arm64
 COPY console/ /src/
-# The recipes and apps, for the test that their manifests match them.
+# The recipes, apps and kinds of node, for the tests that they match the console.
 COPY workloads/ /workloads/
 COPY apps/ /apps/
+COPY targets/ /targets/
 COPY --from=web /web/build/ /src/internal/web/dist/
 WORKDIR /src
 ENV CGO_ENABLED=0
 RUN go test ./... \
- && GOOS=linux GOARCH=arm64 go build -trimpath -ldflags='-s -w' -o /out/usr/local/sbin/ ./cmd/... \
+ && GOOS=linux GOARCH=$TARGET_ARCH go build -trimpath -ldflags='-s -w' -o /out/usr/local/sbin/ ./cmd/... \
  && install -D -m 644 STATE_FORMAT /out/usr/share/patai/state-format \
  && go run ./cmd/patai-formats declared /workloads > /out/usr/share/patai/data-formats.json
 CMD ["tar", "-C", "/out", "-cf", "-", "."]

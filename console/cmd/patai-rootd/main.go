@@ -35,6 +35,7 @@ import (
 	"patai/console/internal/rootd"
 	"patai/console/internal/sshkeys"
 	"patai/console/internal/system"
+	"patai/console/internal/target"
 	"patai/console/internal/updates"
 	"patai/console/internal/workloads"
 )
@@ -421,10 +422,14 @@ func reboot() (string, error) {
 	return run(30*time.Second, "systemd-run", "--on-active=2", "--unit=patai-reboot", "systemctl", "reboot")
 }
 
-// halt stops the unit for unplugging. This board's watchdog starts it again about 2 minutes after it stops
-// (docs/hardware.md), so it's only off for long if someone pulls the plug.
+// halt stops the unit for unplugging. The Xavier's watchdog starts it again about 2 minutes after it stops
+// (docs/hardware.md), so it's only off for long if someone pulls the plug. A PC is switched off, and stays off.
 func halt() (string, error) {
-	return run(30*time.Second, "systemd-run", "--on-active=2", "--unit=patai-halt", "systemctl", "halt")
+	how := "halt"
+	if target.Read(target.Path).Has(target.PowerOff) {
+		how = "poweroff"
+	}
+	return run(30*time.Second, "systemd-run", "--on-active=2", "--unit=patai-halt", "systemctl", how)
 }
 
 // rename keeps the new name on /persist and restarts. patai-identity gives the unit its name early in boot,
@@ -862,10 +867,7 @@ func workloadStatus() (string, error) {
 	status.Stacks = workloads.ReadStacks(workloads.Recipes, workloads.Data, workloads.Models, imageHere, shown.Models,
 		shown.Settings, shown.Secrets, shown.Used)
 	if disk.State == "ready" {
-		clients := map[int]int64{}
-		if data, err := os.ReadFile(resources.Clients); err == nil {
-			clients = resources.ParseClientsByPID(data)
-		}
+		clients := resources.GPUByPID()
 		for i := range status.Stacks {
 			status.Stacks[i].Services = services(status.Stacks[i].Name, clients, byApp[status.Stacks[i].Name])
 		}

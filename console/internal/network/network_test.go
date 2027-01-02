@@ -30,7 +30,7 @@ func TestCheck(t *testing.T) {
 }
 
 func TestNames(t *testing.T) {
-	for port, ok := range map[string]bool{"gbe1": true, "gbe2": true, "eth0": false, "gbe1 ": false, "../gbe1": false, "": false} {
+	for port, ok := range map[string]bool{"gbe1": true, "gbe2": true, "enp3s0": true, "wlp2s0": false, "gbe10": false, "enp3s0/..": false, "gbe1 ": false, "../gbe1": false, "": false} {
 		if ValidPort(port) != ok {
 			t.Errorf("%q: %v", port, !ok)
 		}

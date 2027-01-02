@@ -10,11 +10,12 @@
 	import Find from "#lib/components/shell/Find.svelte"
 	import { findPages } from "#lib/console.ts"
 	import { iconOf, WIDE } from "#lib/console-nav.ts"
+	import { has } from "#lib/state/node.svelte.ts"
 	import { needsCount } from "#lib/state/needs.svelte.ts"
 
 	const wide = new MediaQuery(WIDE, false)
 	let query = $state("")
-	const groups = $derived(findPages(query))
+	const groups = $derived(findPages(query, has))
 	const needs = $derived(needsCount())
 	$effect(() => {
 		if (wide.current) void goto("/status/", { replace: true })

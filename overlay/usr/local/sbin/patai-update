@@ -12,7 +12,7 @@
   /persist/provision/update-reboot         if it exists, reboot into what the timer installed; otherwise
                                            it waits for the next reboot
 
-latest.json is signed with the fleet key that signs bundles, and patai-channel checks it (docs/updates.md,
+latest.json, or the file target.json names for this kind of node, is signed with the fleet key that signs bundles, and patai-channel checks it (docs/updates.md,
 Channels). It names a release, its bundle, the bundle's size and its manifest hash, and RAUC installs only that
 bundle, so a server can't put another signed release in its place. "bundle" is relative to the channel unless it's
 a full URL. A file older than one this unit has seen from its channel is refused, and so is one signed before this
@@ -63,7 +63,8 @@ FLOORS_LOCK = "/run/patai/channel-floors.lock"
 BUILT = "/usr/share/patai/built-at"
 KEYRING = "/etc/rauc/keyring.pem"
 VERIFY = "/usr/local/sbin/patai-channel"
-COMPATIBLE = "patai-node-xavier"
+# What kind of node this is, which names the file a channel offers it releases in (docs/x86.md).
+TARGET = "/usr/share/patai/target.json"
 # Where a bundle is downloaded to, in a directory only root can reach, and how it's going, for the console.
 DATA = "/data"
 ON_DISK = "/data/.patai-update"
@@ -151,6 +152,15 @@ def stamp():
 
 def when(sequence):
     return time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(sequence))
+
+
+def target():
+    try:
+        with open(TARGET) as f:
+            found = json.load(f)
+        return {"compatible": found["compatible"], "channel_file": found["channel_file"]}
+    except (OSError, ValueError, KeyError, TypeError):
+        raise Failed("this release doesn't say what kind of node it's for")
 
 
 def settings():
@@ -262,14 +272,15 @@ def offer(config):
         raise Failed("no update channel is set")
     if not name:
         raise Failed("this unit hasn't been told the name of its update channel: an owner can set it on the Updates page")
-    found = verified(fetch(f"{channel}/latest.json"))
+    kind = target()
+    found = verified(fetch(f"{channel}/{kind['channel_file']}"))
     version, bundle, manifest_hash = found.get("version"), found.get("bundle"), found.get("manifest_hash")
     sequence, digest, size = found.get("sequence"), found.get("payload_sha256"), found.get("size")
     if (not all(isinstance(v, str) for v in (version, bundle, manifest_hash, digest)) or type(sequence) is not int
             or not VERSION.fullmatch(version) or not HASH.fullmatch(manifest_hash)
             or type(size) is not int or not 0 < size <= MAX_BUNDLE):
         raise Failed("the update channel's file couldn't be checked")
-    if found.get("compatible") != COMPATIBLE:
+    if found.get("compatible") != kind["compatible"]:
         raise Failed(f"the update channel's file is for {found.get('compatible')}, not this product"[:300])
     if found.get("channel") != name:
         raise Failed(f"the update channel's file is for the channel {found.get('channel')}, and this unit follows {name}"[:300])
