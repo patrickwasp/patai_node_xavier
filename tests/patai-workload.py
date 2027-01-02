@@ -1126,7 +1126,7 @@ class GraphicsMemory(Base):
     def test_no_card_has_no_room(self):
         os.remove(f"{self.root}/hardware.json")
         self.assertEqual(self.shown()["graphics"]["budget"], 0)
-        self.assertIn("past the 0 GB of graphics memory", str(self.run_it("api", "on", "platform", "images")))
+        self.assertIn("this node has no NVIDIA graphics card, which ", str(self.run_it("api", "on", "platform", "images")))
 
 
 class Secrets(Base):

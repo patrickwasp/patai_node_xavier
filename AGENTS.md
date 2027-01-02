@@ -17,6 +17,9 @@ and flashes a node.
 - **Greenfield until the first node ships.** No node exists, so nothing keeps compatibility with earlier releases or
   their state: no migrations, shims or legacy files, and any found go. Change a state format freely. Use each
   component's newest release. The A/B update and rollback machinery stays.
+- **One product, two kinds of node** (`docs/x86.md`). What only one has goes in `targets/<target>/`, and core code reads
+  `targets/<target>/target.json`, never which target it's on. `PATAI_TARGET=x86` builds the other one; the default is the
+  Xavier, which an x86 change mustn't alter.
 - **Images are fleet-generic.** Nodes belong to different owners: no personal or owner-specific users, keys,
   hostnames or URLs in any image, and `docker/bin/check-rootfs` fails the build if it finds one. Those go in at
   provisioning, onto the persistent partition (`scripts/flash-product`).

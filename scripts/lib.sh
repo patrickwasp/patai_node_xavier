@@ -71,11 +71,13 @@ build_tailscale() {
     | docker build -q --build-arg TARGET_ARCH="$(target_value arch)" -t "$tailscale_image" -f docker/tailscale.Dockerfile -
 }
 
-# The console for the unit. As with RAUC, this sends its own build context.
+# The console for the node. As with RAUC, this sends its own build context: of targets/, only what the console reads, or any
+# change there would build it again.
 console_image=patai/console:build
 build_console() {
   tar -C "$repo" --exclude=console/web/node_modules --exclude=console/web/.svelte-kit --exclude=console/web/build \
-    --exclude='console/internal/web/dist/*' -cf - docker/console.Dockerfile console workloads apps targets \
+    --exclude='console/internal/web/dist/*' -cf - docker/console.Dockerfile console workloads apps \
+    $(cd "$repo" && echo targets/*/target.json) \
     | docker build -q --build-arg TARGET_ARCH="$(target_value arch)" -t "$console_image" -f docker/console.Dockerfile -
 }
 

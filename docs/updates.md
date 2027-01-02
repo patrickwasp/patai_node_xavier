@@ -120,7 +120,8 @@ runs in `patai-update`, so an install outlives a console restart, and it never r
 ## Channels
 
 RAUC checks that a bundle is signed, not which release it is, so on its own a server could offer any older signed
-release. So `latest.json` is signed too, with the same fleet key, and a node takes only what it says.
+release. So `latest.json` is signed too, with the same fleet key, and a node takes only what it says. An x86 node
+reads `patai-node-x86.json` from the same folder in its place, so one channel serves both (docs/x86.md).
 
 **The file** is an envelope, `{"format": "patai-latest/1", "payload", "certificate", "signature"}`, all three base64.
 The payload is checked as the exact bytes signed:

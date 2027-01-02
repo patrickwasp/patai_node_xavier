@@ -418,6 +418,9 @@ def admit(before, after, models_before=None, models_after=None):
         over = sum(now.values()) - room
         if over <= 0 or over <= sum(then.values()) - was:
             continue
+        if not room:
+            raise Failed(f"this node has no NVIDIA graphics card, which {', '.join(part_title(after, name) for name in now)} "
+                         f"{'needs' if len(now) == 1 else 'need'}")
         parts = ", ".join(f"{part_title(after, name)} {gb(mib)}" for name, mib in now.items())
         raise Failed(f"that needs {gb(sum(now.values()))} GB, past the {gb(room)} GB {what}: {parts}")
 
