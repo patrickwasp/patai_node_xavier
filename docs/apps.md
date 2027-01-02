@@ -636,7 +636,7 @@ Each setting has a default, and Reset puts them all back. A change restarts only
 | Requests at once | 2; 1 for Gemma 4 26B, Muse Glimmer, Inkling and Qwen3 30B, for the memory (Patrick, 2027-01-01) | 1 to 4 |
 | Thinking | The model's pin | Auto, on or off; effort for gpt-oss, Muse Glimmer and Inkling |
 | Temperature, top-p, top-k, min-p, longest answer | The model's own | For requests that don't set their own |
-| 8-bit cache | Off | Halves the cache's memory |
+| 8-bit cache | Off; on for Qwen3 30B (Patrick, 2027-01-01) and Qwen2.5 7B | Halves the context's memory |
 
 | Images | Default | Choices |
 | --- | --- | --- |
@@ -1020,7 +1020,7 @@ below, the image engine's for each largest size, anything else's by its profile.
 **A chat model's figure** is its size, a rate for each 1k of context, what each request at once keeps of its
 checkpoints, and llama-server's cache of past prompts, whole at its cap of 2 GiB (`memory.also`), since it fills
 within a few conversations and stays full. Context counts for each request at once. An owner's own model is estimated
-from its file until it's measured, and gets the cache added too. The pins' sizes are set so each figure is 100 MiB
+from its file until it's measured, and gets the cache added too. The pins' sizes are set so each figure is about 100 MiB
 over the most the model took on patai-dev on 2027-01-01 (llama.cpp v1.3.0, its pin's defaults, `MemAvailable` every
 0.1 s). `Pins` in `tests/patai-workload.py` holds the measurements, so a new pin needs one.
 
@@ -1038,11 +1038,11 @@ be within the 100 MiB.
 | Gemma 4 26B | 1 of 32k | 21,819 | 21,919 | 770 |
 | Muse Glimmer 1.5 30B | 1 of 64k | 22,380 | 22,480 | 209 |
 | Inkling-2-Mini | 1 of 32k | 22,024 | 22,124 | 565 |
-| Qwen3 30B | 1 of 16k | 22,785 | 22,885 | 196 over |
+| Qwen3 30B | 1 of 16k, 8-bit cache | 22,110 | 22,193 | 496 |
 | LFM2.5 24B * | 2 of 64k | 19,233 | 19,333 | 3,356 |
 | Gemma 4 12B | 2 of 64k | 18,550 | 18,650 | 4,039 |
 | gpt-oss 20B * | 2 of 64k | 18,113 | 18,213 | 4,476 |
-| Qwen2.5 7B * | 2 of 64k | 11,885 | 11,985 | 10,704 |
+| Qwen2.5 7B * | 2 of 64k, 8-bit cache | 11,885 | 11,985 | 10,704 |
 | Gemma 4 E4B * | 2 of 64k | 10,574 | 10,674 | 12,015 |
 | Gemma 4 E2B * | 2 of 64k | 7,354 | 7,454 | 15,235 |
 | LFM3 1.7B * | 2 of 64k | 6,827 | 6,927 | 15,762 |
@@ -1050,8 +1050,8 @@ be within the 100 MiB.
 Gemma 4 26B, Muse Glimmer and Inkling answer one request at once by default so that each fits beside Chat (Patrick,
 2027-01-01). Two at once of 32k took the 26B 23,919 MiB and Inkling 24,409, and two of 64k is worked out at 24,162 for
 Glimmer: 1,330, 1,820 and 1,473 over. Text to speech and Embeddings both off make room for it, or Text to speech off
-and an 8-bit cache. Qwen3 30B is refused beside Chat even at one request of 16k, until Text to speech or Embeddings is
-off. Beside Qwen3.6, three conversations of 64k or two of 128k don't fit, nor does Whisper small or large-v3 turbo.
+and an 8-bit cache. Qwen3 30B needs one request of 16k and its 8-bit cache: with a full-size cache it took 22,785, 196
+over. Beside Qwen3.6, three conversations of 64k or two of 128k don't fit, nor does Whisper small or large-v3 turbo.
 Images at 512 fits beside E4B, E2B and LFM3. A node already on a model that's over keeps it, as only a change that
 takes more is refused.
 
