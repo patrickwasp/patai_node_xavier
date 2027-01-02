@@ -350,11 +350,11 @@ def main():
     if not found:
         raise Stop(f"There's no disk here to put it on. It needs one of {gb(SYSTEM_BYTES + SMALLEST_DATA)} or more.")
     if alone:
+        system, data, keep = unattended(found)
         # Once, from whichever terminal is first.
         fcntl.flock(lock, fcntl.LOCK_EX)
         if not os.path.exists(f"{STICK}/patai/install"):
             return
-        system, data, keep = unattended(found)
     else:
         system, data, keep = choose(found)
         try:
