@@ -1,0 +1,28 @@
+#!/bin/bash
+# Build the disk of an initial patai node for ESXi: Ubuntu's own cloud image, with NVIDIA's driver, Docker and the
+# container toolkit in it. It starts that image once in QEMU to install them, then cleans it for its first real start.
+#   build-image <work folder>        writes node.qcow2 there. Needs /dev/kvm, qemu and OVMF.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd); work=$(mkdir -p "$1" && cd "$1" && pwd); port=${PORT:-8123}
+base=https://cloud-images.ubuntu.com/releases/26.04/release; file=ubuntu-26.04-server-cloudimg-amd64.img
+cd "$work"
+curl -fsSL -o SHA256SUMS "$base/SHA256SUMS"
+want=$(awk -v f="*$file" '$2==f{print $1}' SHA256SUMS)
+[ "$(sha256sum "$file" 2>/dev/null | cut -d' ' -f1)" = "$want" ] || curl -fsSL -o "$file" "$base/$file"
+[ "$(sha256sum "$file" | cut -d' ' -f1)" = "$want" ] || { echo "$file isn't what Ubuntu's list says" >&2; exit 1; }
+rm -f node.qcow2; qemu-img convert -O qcow2 "$file" node.qcow2; qemu-img resize -q node.qcow2 12G
+cp /usr/share/OVMF/OVMF_VARS_4M.ms.fd vars.fd
+rm -rf seed; mkdir seed; echo "instance-id: build" > seed/meta-data; : > seed/vendor-data
+{ echo "#cloud-config"; echo "users: []"; echo "write_files:"; echo "- path: /root/install"; echo "  permissions: '0700'"; echo "  encoding: b64"
+  echo "  content: $(base64 -w0 "$here/install")"; echo "runcmd:"; echo "- [bash, -c, '/root/install > /dev/ttyS1 2>&1; poweroff']"; } > seed/user-data
+python3 -m http.server "$port" --bind 127.0.0.1 --directory seed >/dev/null 2>&1 & web=$!; trap 'kill $web 2>/dev/null' EXIT
+# The install has a serial port of its own: the login prompt hangs up the first one.
+# Secure Boot is on here too, so a boot chain that ESXi would refuse fails now.
+timeout 1500 qemu-system-x86_64 -machine q35,smm=on,accel=kvm -global driver=cfi.pflash01,property=secure,value=on -cpu host -smp 4 -m 2560 \
+  -drive if=pflash,format=raw,unit=0,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.ms.fd -drive if=pflash,format=raw,unit=1,file=vars.fd \
+  -drive file=node.qcow2,if=virtio,discard=unmap,detect-zeroes=unmap,cache=unsafe -nic user,model=virtio-net-pci \
+  -smbios "type=1,serial=ds=nocloud;s=http://10.0.2.2:$port/" -display none -serial file:serial.log -serial file:install.log -monitor none
+grep -aq "^PATAI-IMAGE-DONE" install.log || { echo "the install didn't finish: see $work/install.log" >&2; exit 1; }
+grep -a "^PATAI-IMAGE" install.log; du -h node.qcow2
+
+"$here/check-image" "$work"

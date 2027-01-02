@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+"""List the NVIDIA cards an OVA may take, from the driver's supported-gpus.json: make-gpus supported-gpus.json > gpus.txt
+
+ESXi 8.0.1 starts a machine whose list has up to 198 cards, and with more it says only "DevicePowerOn failed". So the
+list leaves out what isn't in a desktop or server slot, and cards with under 6 GB.
+"""
+import collections, json, re, sys
+
+LIMIT = 190
+NOT_A_CARD = re.compile(r"laptop|max-q|mobile|embedded|DGX|CMP|GRID|Graphics Device|SXM|GH200|GB\d|B[23]00|AX800|DRIVE|PG50\d|A10M|Matrox", re.I)
+TOO_SMALL = re.compile(r"GTX 16[35]0|\bT\d{3,4}\b|RTX 2050|RTX A400\b")
+# Laptop chips whose names don't say so.
+LAPTOP = {"1e90", "1e91", "1e93", "1eb5", "1eb6", "1ed0", "1ed1", "1ed3", "1ef5", "1f10", "1f11", "1f12", "1f14", "1f15", "1f36", "1f50",
+          "1f51", "1f54", "1f55", "2191", "21d1"}
+names = collections.defaultdict(set)
+for c in json.load(open(sys.argv[1]))["chips"]:
+    if "kernelopen" in c.get("features", []) and not NOT_A_CARD.search(c["name"]) and not TOO_SMALL.search(c["name"]):
+        names[c["devid"].lower()].add(c["name"])
+cards = {k: sorted(v)[0] for k, v in sorted(names.items()) if k[2:] not in LAPTOP}
+assert len(cards) <= LIMIT, f"{len(cards)} cards, more than ESXi takes"
+print("# Written by make-gpus. Device id, and one name it goes by.")
+for k, v in cards.items(): print(k, v)
