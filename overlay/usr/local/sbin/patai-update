@@ -12,12 +12,12 @@
   /persist/provision/update-reboot         if it exists, reboot into what the timer installed; otherwise
                                            it waits for the next reboot
 
-latest.json, or the file target.json names for this kind of node, is signed with the fleet key that signs bundles, and patai-channel checks it (docs/updates.md,
-Channels). It names a release, its bundle, the bundle's size and its manifest hash, and RAUC installs only that
-bundle, so a server can't put another signed release in its place. "bundle" is relative to the channel unless it's
-a full URL. A file older than one this unit has seen from its channel is refused, and so is one signed before this
-release was built, so a server can't offer an older release. A newer file naming an older one rolls a fleet back on
-purpose.
+latest.json, or the file target.json names for this kind of node, is signed with the fleet key that signs bundles, and
+patai-channel checks it (docs/updates.md, Channels). It names a release, its bundle, the bundle's size and its
+manifest hash, and RAUC installs only that bundle, so a server can't put another signed release in its place. "bundle"
+is relative to the channel unless it's a full URL. A file older than one this unit has seen from its channel is
+refused, and so is one signed before this release was built, so a server can't offer an older release. A newer file
+naming an older one rolls a fleet back on purpose.
 
 The bundle is downloaded whole before RAUC sees it. Streamed, it's about 120,000 small reads in a row, and from
 object storage, which takes up to a couple of seconds to answer each, an install would take a day (docs/updates.md,

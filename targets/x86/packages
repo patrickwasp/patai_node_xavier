@@ -57,6 +57,8 @@ rsync
 bc
 kbd
 lsb-release
+# As a machine on ESXi: its address and a clean shutdown from there. It starts nowhere else.
+open-vm-tools
 # Wired network cards, disk controllers and processors. Graphics, Wi-Fi and Bluetooth firmware stays out.
 linux-firmware-realtek
 linux-firmware-misc
