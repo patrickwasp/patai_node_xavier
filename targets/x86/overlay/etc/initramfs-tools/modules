@@ -1,0 +1,4 @@
+# The watchdogs PCs have, before systemd looks for one. Ubuntu doesn't load them by itself.
+iTCO_wdt
+sp5100_tco
+i6300esb

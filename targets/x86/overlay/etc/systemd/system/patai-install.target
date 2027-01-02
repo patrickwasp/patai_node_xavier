@@ -1,0 +1,8 @@
+# What the stick starts in place of a node (docs/x86.md, Installing): the installer and udev, nothing else, with the
+# stick's system never written, since it's copied as it stands.
+[Unit]
+Description=The installer
+DefaultDependencies=no
+Wants=patai-install@tty1.service patai-install@ttyS0.service
+After=patai-install@tty1.service patai-install@ttyS0.service
+AllowIsolate=yes

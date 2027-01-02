@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""Make the recipes an x86 node's (docs/x86.md, The services' images). The ones in workloads/ are the Xavier's.
+
+  retarget <patches> <workloads> [registry]
+
+Each patches/<service>.json is laid over that service's manifest.json: an object key by key, a list of objects with
+names by name, and anything else in place of what was there. Its compose.yaml then runs the image the manifest pins.
+With a registry, every image comes from there in place of ghcr.io, for a test.
+"""
+import glob
+import json
+import os
+import sys
+
+
+def named(items):
+    return isinstance(items, list) and bool(items) and all(isinstance(item, dict) and "name" in item for item in items)
+
+
+def merge(old, new):
+    if isinstance(old, dict) and isinstance(new, dict):
+        return {**old, **{key: merge(old.get(key), value) for key, value in new.items()}}
+    if named(old) and named(new):
+        changes = {item["name"]: item for item in new}
+        unknown = set(changes) - {item["name"] for item in old}
+        if unknown:
+            raise SystemExit(f"nothing is named {', '.join(sorted(unknown))}")
+        return [merge(item, changes.get(item["name"], {})) for item in old]
+    return new
+
+
+def main(patches, workloads, registry=None):
+    for path in sorted(glob.glob(f"{workloads}/*/manifest.json")):
+        service = os.path.basename(os.path.dirname(path))
+        patch = f"{patches}/{service}.json"
+        if not os.path.exists(patch):
+            raise SystemExit(f"{service} has no {patch}, so an x86 node has no image for it")
+        with open(path) as f:
+            manifest = json.load(f)
+        with open(patch) as f:
+            changed = merge(manifest, json.load(f))
+        was, now = manifest["image"]["ref"], changed["image"]["ref"]
+        if registry:
+            now = changed["image"]["ref"] = now.replace("ghcr.io", registry, 1)
+        compose = os.path.join(os.path.dirname(path), "compose.yaml")
+        with open(compose) as f:
+            text = f.read()
+        if f"image: {was}\n" not in text:
+            raise SystemExit(f"{compose} doesn't run {was}")
+        with open(compose, "w") as f:
+            f.write(text.replace(f"image: {was}\n", f"image: {now}\n"))
+        with open(path, "w") as f:
+            json.dump(changed, f, indent=2, ensure_ascii=False)
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:])

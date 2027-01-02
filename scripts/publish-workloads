@@ -19,34 +19,45 @@
 #
 # An image labelled patai.data-format, such as Chat's, says the version and floor of the data it keeps, which go into
 # the data.format of each recipe running it that keeps data (docs/updates.md, Data across slots).
+#
+# PATAI_TARGET=x86 publishes what scripts/build-workloads built here, from this PC's Docker, and pins it in
+# targets/x86/workloads/<name>.json. Its images hold the CUDA base's layers, so the base needs no push of its own.
+#
+# PATAI_REGISTRY=<host:port> pushes to that registry over HTTP, in place of ghcr.io, for a test: the pins are the same,
+# and copying the images on to ghcr.io later, by digest, keeps them.
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 
 skopeo=quay.io/skopeo/stable:v1.24.1@sha256:4b440098ada2bc2623308b0f60f5a5454084b98683e9e7dcecd77bba69797c56
 
-[[ $# -gt 0 ]] || set -- cuda-base $(cd "$repo/workloads" && for d in */; do
+[[ $# -gt 0 ]] || set -- $([[ $target != xavier ]] || echo cuda-base) $(cd "$repo/workloads" && for d in */; do
   [[ -f $d/Dockerfile && -f $d/manifest.json ]] && echo "${d%/}"; done)
 
 config=$(mktemp -d -p /dev/shm patai-docker.XXXXXX)
 work=$(mktemp -d -p "${TMPDIR:-/var/tmp}" patai-publish.XXXXXX)
 trap 'rm -rf "$config" "$work"' EXIT
-gh auth token | python3 -I -c 'import base64, json, sys
+insecure=()
+[[ -z ${PATAI_REGISTRY:-} ]] || insecure=(--dest-tls-verify=false)
+[[ -n ${PATAI_REGISTRY:-} ]] || gh auth token | python3 -I -c 'import base64, json, sys
 auth = base64.b64encode(f"{sys.argv[1]}:{sys.stdin.read().strip()}".encode()).decode()
 with open(sys.argv[2], "w") as f:
     json.dump({"auths": {"ghcr.io": {"auth": auth}}}, f)' "$(gh api user --jq .login)" "$config/config.json"
+[[ -f $config/config.json ]] || echo '{}' > "$config/config.json"
 # Its cache says which layers ghcr.io already has, as zstd, so they aren't compressed and sent again.
 run_skopeo() {
-  docker run --rm -v "$work:/work" -v "$config:/auth:ro" -v patai-skopeo-cache:/var/lib/containers/cache "$skopeo" \
+  docker run --rm --network host -v "$work:/work" -v "$config:/auth:ro" -v patai-skopeo-cache:/var/lib/containers/cache "$skopeo" \
     "$@" --authfile /auth/config.json
 }
-on_node() { "$repo/scripts/ssh" -o BatchMode=yes -o LogLevel=ERROR "$@" </dev/null; }
+# Where the image was built: a node for the Xavier's, and here for any other's.
+on_node() {
+  if [[ $target == xavier ]]; then "$repo/scripts/ssh" -o BatchMode=yes -o LogLevel=ERROR "$@" </dev/null; else bash -c "$1"; fi
+}
 
 for name in "$@"; do
   if [[ $name == cuda-base ]]; then
     ref=$cuda_base
   else
-    ref=$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["image"]["ref"])' \
-      "$repo/workloads/$name/manifest.json")
+    ref=$(image_ref "$name")
   fi
   [[ $ref == ghcr.io/*:* ]] || { echo "$name: $ref isn't a ghcr.io reference with a tag" >&2; exit 1; }
   # The bench labels its test containers patai.test to find and remove them by. An image built with the label passes
@@ -58,13 +69,18 @@ for name in "$@"; do
   fi
   built=$(on_node "docker image inspect --format '{\"config\": {{json .Config}}, \"layers\": {{json .RootFS.Layers}}, \"size\": {{.Size}}}' $ref")
   on_node "docker save $ref" > "$work/image.tar"
+  to=$ref
+  [[ -z ${PATAI_REGISTRY:-} ]] || to=$PATAI_REGISTRY/${ref#ghcr.io/}
   # Forced, or skopeo reuses a layer ghcr.io has in another compression, or none.
-  run_skopeo copy -q --format oci --dest-compress-format zstd --dest-compress-level 19 --dest-force-compress-format \
-    --digestfile /work/digest docker-archive:/work/image.tar "docker://$ref"
-  rm "$work/image.tar"
+  run_skopeo copy -q --format oci --dest-compress-format zstd --dest-compress-level 19 --dest-force-compress-format "${insecure[@]}" \
+    --digestfile /work/digest docker-archive:/work/image.tar "docker://$to"
+  # What it takes unpacked. Docker's own figure is that only in its older image store, which a node has.
+  unpacked=
+  [[ $target == xavier ]] || unpacked=$(python3 -I "$repo/scripts/unpacked-size" "$work/image.tar")
+  rm "${work:?}/image.tar"
   digest=$(cat "$work/digest")
-  raw=$(run_skopeo inspect --raw "docker://${ref%:*}@$digest")
-  pushed=$(run_skopeo inspect --config "docker://${ref%:*}@$digest")
+  raw=$(run_skopeo inspect --raw "${insecure[@]/dest-/}" "docker://${to%:*}@$digest")
+  pushed=$(run_skopeo inspect --config "${insecure[@]/dest-/}" "docker://${to%:*}@$digest")
   pin=$(python3 -I - "$name" "$built" "$raw" "$pushed" <<'PY'
 import json, sys
 name, built, raw, pushed = sys.argv[1], *map(json.loads, sys.argv[2:])
@@ -83,15 +99,16 @@ if lost:
 print(raw["config"]["digest"], built["size"])
 PY
 )
-  read -r id unpacked <<< "$pin"
+  read -r id size <<< "$pin"
+  unpacked=${unpacked:-$size}
   if [[ $name == cuda-base ]]; then
     sed -i "s|${ref%:*}@sha256:[0-9a-zA-Z_]*|${ref%:*}@$digest|" "$repo"/workloads/*/Dockerfile
     echo "$name: $ref@$digest; rebuild what's built on it"
     continue
   fi
-  python3 -I - "$repo/workloads" "$ref" "$digest" "$id" "$unpacked" "$raw" "$built" <<'PY'
-import glob, json, re, sys
-workloads, ref, digest, image_id, unpacked, raw, built = sys.argv[1:]
+  python3 -I - "$repo/workloads" "$ref" "$digest" "$id" "$unpacked" "$raw" "$built" "$suffix" "${suffix:+$repo/targets/$target/workloads}" <<'PY'
+import glob, json, os, re, sys
+workloads, ref, digest, image_id, unpacked, raw, built, suffix, patches = sys.argv[1:]
 # What the image says of its data's format, which a recipe that keeps the data pins with it (docs/updates.md, Data
 # across slots).
 label = (json.loads(built)["config"].get("Labels") or {}).get("patai.data-format")
@@ -118,7 +135,16 @@ def dump(manifest):
 for path in sorted(glob.glob(f"{workloads}/*/manifest.json")):
     with open(path) as f:
         manifest = json.load(f)
-    if manifest.get("image", {}).get("ref") != ref:
+    if manifest.get("image", {}).get("ref", "") + suffix != ref:
+        continue
+    if patches:
+        # Another kind of node's pins are laid over the Xavier's (targets/x86/retarget), whose data they have to share.
+        if format and (manifest.get("data") or {}).get("format") not in (None, format):
+            sys.exit(f"{path}: {ref} keeps its data as {format}, not as the Xavier's image does")
+        patch = f"{patches}/{os.path.basename(os.path.dirname(path))}.json"
+        changes = json.load(open(patch)) if os.path.exists(patch) else {}
+        with open(patch, "w") as f:
+            f.write(dump({**changes, "image": new}))
         continue
     manifest["image"] = new
     data = manifest.get("data")

@@ -1,0 +1,21 @@
+# Every wired port on DHCP: a real one, not a bridge or a container's. Identify by MAC, not machine-id, so a node keeps
+# its lease through a reinstall too. The hostname is the node's (patai-identity), not the network's.
+[Match]
+Type=ether
+Kind=!*
+
+[Link]
+# A PC often has a port with nothing in it, which mustn't hold up the start.
+RequiredForOnline=no
+
+[Network]
+# <hostname>.local works with no DNS and no screen, so a new node can be found on any LAN.
+MulticastDNS=yes
+DHCP=yes
+# An address of its own when there's no DHCP server, as on a laptop cabled straight to a port
+# (docs/console.md, Finding a unit).
+LinkLocalAddressing=yes
+
+[DHCPv4]
+ClientIdentifier=mac
+UseHostname=no

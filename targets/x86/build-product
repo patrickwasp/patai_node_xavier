@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Build an x86 node's images, all in out/x86/<version>/: rootfs.ext4, which scripts/build-bundle signs a bundle around,
+# and install.img, for a USB stick (docs/x86.md, Building). PATAI_TARGET=x86 scripts/build-product runs it.
+#
+#   PATAI_TARGET=x86 scripts/build-product <version>
+#
+# PATAI_RAUC_CA         another CA certificate, for a bench key
+# PATAI_REGISTRY        for a test image only: take the services' images from this registry, over HTTP
+# PATAI_REBUILD=images  reuse rootfs.tar.zst, e.g. after changing only the version or the CA
+set -euo pipefail
+export PATAI_TARGET=x86
+source "$(dirname "$0")/../../scripts/lib.sh"
+
+version=${1:?usage: PATAI_TARGET=x86 scripts/build-product <version>}
+out=$(product_dir "$version")
+keyring=${PATAI_RAUC_CA:-$repo/overlay/etc/rauc/keyring.pem}
+[[ -f $keyring ]] || { echo "No fleet CA at $keyring; set PATAI_RAUC_CA for a bench key (docs/updates.md, Keys)." >&2; exit 2; }
+mkdir -p "$out"
+cp "$keyring" "$out/keyring.pem"
+
+builder=patai/x86-builder:latest
+docker build -q -t "$builder" -f "$repo/targets/x86/Dockerfile" "$repo/targets/x86" >/dev/null
+in_builder() {
+  docker run --rm --privileged --network host -v /dev:/dev -v "$repo:/repo:ro" -v "$out:/out" \
+    -e PATAI_REGISTRY -e PATAI_BUILDER_NAMES "$builder" "$@"
+}
+
+if [[ ${PATAI_REBUILD:-} != images ]]; then
+  commit=$(git -C "$repo" rev-parse HEAD 2>/dev/null || echo unknown)
+  [[ -z $(git -C "$repo" status --porcelain 2>/dev/null) ]] || commit+=-dirty
+  # A test image isn't one to publish, which scripts/publish-release refuses by this.
+  [[ -z ${PATAI_REGISTRY:-} ]] || commit+=-dirty
+  echo "$commit" > "$out/commit"
+  "$repo/scripts/fetch-vendor" rauc/ tailscale/ nvidia/container-toolkit/ >/dev/null
+  trees=$(mktemp -d -p "$out" trees.XXXXXX)
+  (build_rauc amd64 "$(sed -n 's/^FROM //p' "$repo/targets/x86/Dockerfile")" >/dev/null
+   docker run --rm "$(rauc_image amd64 node)" > "$trees/rauc.tar") &
+  (console=$(build_console); docker run --rm "$console" > "$trees/console.tar") &
+  (build_tailscale >/dev/null; docker run --rm "$tailscale_image" > "$trees/tailscale.tar") &
+  for job in $(jobs -p); do wait "$job"; done
+  PATAI_BUILDER_NAMES=$(builder_names); export PATAI_BUILDER_NAMES
+  in_builder /repo/targets/x86/build-rootfs "/out/${trees##*/}" /out/rootfs.tar.zst
+  rm -r "${trees:?}"
+fi
+in_builder /repo/targets/x86/build-images "$version" /out/rootfs.tar.zst /out/keyring.pem /out

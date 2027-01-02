@@ -53,13 +53,13 @@ products=$(realpath -m "${PATAI_OUT:-$repo/out}${suffix:+/$target}")
 product_dir() { echo "$products/$1"; }
 bundle_name() { echo "patai-$1$suffix.raucb"; }
 
-# RAUC built for a platform (arm64 for the rootfs, amd64 to sign bundles). The repo's
+# RAUC built for a platform (arm64 for the rootfs, amd64 to sign bundles, or with a base image for a node that has it). The repo's
 # .dockerignore keeps the rest of vendor/ out of the normal build context, so this sends its own.
 rauc_version=$(sed -n 's/^ARG RAUC=//p' "$repo/docker/rauc.Dockerfile")
-rauc_image() { echo "patai/rauc:$rauc_version-$1"; }
+rauc_image() { echo "patai/rauc:$rauc_version-$1${2:+-$2}"; }
 build_rauc() {
   tar -C "$repo" -cf - docker/rauc.Dockerfile "vendor/rauc/rauc-$rauc_version.tar.xz" \
-    | docker build -q --platform "linux/$1" -t "$(rauc_image "$1")" -f docker/rauc.Dockerfile -
+    | docker build -q --platform "linux/$1" ${2:+--build-arg BASE="$2"} -t "$(rauc_image "$1" ${2:+node})" -f docker/rauc.Dockerfile -
 }
 
 
@@ -77,4 +77,11 @@ build_console() {
   tar -C "$repo" --exclude=console/web/node_modules --exclude=console/web/.svelte-kit --exclude=console/web/build \
     --exclude='console/internal/web/dist/*' -cf - docker/console.Dockerfile console workloads apps targets \
     | docker build -q --build-arg TARGET_ARCH="$(target_value arch)" -t "$console_image" -f docker/console.Dockerfile -
+}
+
+# Words of the builder's names, of 4 letters or more, for check-rootfs to look for.
+builder_names() {
+  { id -un; getent passwd "$(id -un)" | cut -d: -f5; git -C "$repo" config user.name || true; } \
+    | tr -c 'A-Za-z\n' ' ' | tr ' ' '\n' | awk 'length >= 4' | sort -fu \
+    | grep -v -i -x -e root -e user -e ubuntu -e admin -e docker -e builder -e runner -e coder | tr '\n' ' ' || true
 }

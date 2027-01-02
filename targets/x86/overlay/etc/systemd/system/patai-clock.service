@@ -1,0 +1,13 @@
+# The Xavier's is NVIDIA's nvrtc-sync-boot.service, which runs the same thing.
+[Unit]
+Description=Start the clock from the best time the node has
+After=persist.mount
+Before=patai-api.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/patai-clock boot
+
+[Install]
+WantedBy=multi-user.target

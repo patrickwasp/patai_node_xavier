@@ -1,0 +1,64 @@
+# What an x86 node's image has, beyond Ubuntu's minimal set, its kernel and NVIDIA's packages (targets/x86/build-rootfs).
+# Apps, and the update agent's own needs
+docker.io
+docker-compose-v2
+apparmor
+busybox-static
+squashfs-tools
+curl
+libjson-glib-1.0-0
+libnl-genl-3-200
+libfdisk1
+libcurl4t64
+# The status screen
+python3
+python3-pil
+python3-qrcode
+fonts-dejavu-core
+# Logging in, the network and time
+openssh-server
+sudo
+ca-certificates
+openssl
+iproute2
+iputils-ping
+iptables
+netbase
+ethtool
+systemd
+systemd-sysv
+systemd-resolved
+systemd-timesyncd
+libnss-resolve
+udev
+dbus
+dbus-user-session
+tzdata
+# Disks, and starting: GRUB's tools, which RAUC and the installer use
+e2fsprogs
+dosfstools
+fdisk
+util-linux
+kmod
+pciutils
+usbutils
+initramfs-tools
+zstd
+grub-common
+efibootmgr
+# Reading a node over SSH or the serial console
+bash
+procps
+less
+file
+rsync
+bc
+kbd
+lsb-release
+# Wired network cards, disk controllers and processors. Graphics, Wi-Fi and Bluetooth firmware stays out.
+linux-firmware-realtek
+linux-firmware-misc
+linux-firmware-intel-misc
+linux-firmware-qlogic
+intel-microcode
+amd64-microcode

@@ -1,7 +1,9 @@
 # RAUC from source: Ubuntu 20.04 ships 1.2, which has neither streaming nor verity bundles. Build it
 # with --platform: arm64 goes into the rootfs, and `docker run` prints that install tree as a tar;
-# amd64 signs bundles, as /out/usr/bin/rauc, which is why mksquashfs is here.
-FROM ubuntu:20.04@sha256:8feb4d8ca5354def3d8fce243717141ce31e2c428701f6682bd2fafe15388214
+# amd64 signs bundles, as /out/usr/bin/rauc, which is why mksquashfs is here. For an x86 node's rootfs, BASE is the
+# Ubuntu it has (targets/x86/build-product).
+ARG BASE=ubuntu:20.04@sha256:8feb4d8ca5354def3d8fce243717141ce31e2c428701f6682bd2fafe15388214
+FROM $BASE
 ARG RAUC=1.15.2
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \

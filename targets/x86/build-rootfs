@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+# Inside the image targets/x86/Dockerfile makes: an x86 node's rootfs, the same for every node, as docker/bin/build-rootfs
+# makes the Xavier's. Run by targets/x86/build-product.
+#
+#   build-rootfs <folder with rauc.tar, console.tar, tailscale.tar> <output.tar.zst>
+#
+# PATAI_REGISTRY=<host:port>   for a test image only: the services' images from there, over HTTP, in place of ghcr.io
+set -euo pipefail
+trees=$1 output=$2
+here=/repo/targets/x86
+driver=620-server
+rfs=/work/rootfs
+listed() { grep -v -e '^#' -e '^$' "$1"; }
+
+# GNU's coreutils, which the scripts are written for, as the Xavier has: Ubuntu's own default is now the Rust ones.
+mkdir -p /work
+mmdebstrap --mode=root --variant=minbase --format=directory --components=main,restricted,universe \
+  --include="coreutils-from-gnu,$(listed "$here/packages" | paste -sd,)" \
+  --dpkgopt='path-exclude=/usr/share/man/*' --dpkgopt='path-exclude=/usr/share/info/*' \
+  --dpkgopt='path-exclude=/usr/share/locale/*' \
+  --aptopt='APT::Install-Recommends "false"' --aptopt='Acquire::Retries "3"' \
+  resolute "$rfs" \
+  "deb http://archive.ubuntu.com/ubuntu resolute main restricted universe" \
+  "deb http://archive.ubuntu.com/ubuntu resolute-updates main restricted universe" \
+  "deb http://security.ubuntu.com/ubuntu resolute-security main restricted universe"
+
+in_rootfs() { LC_ALL=C.UTF-8 DEBIAN_FRONTEND=noninteractive chroot "$rfs" "$@"; }
+mounts=(proc sys dev dev/pts)
+unmount() { for ((i = ${#mounts[@]} - 1; i >= 0; i--)); do umount "$rfs/${mounts[i]}" 2>/dev/null || true; done; }
+trap unmount EXIT
+for m in "${mounts[@]}"; do mount --bind "/$m" "$rfs/$m"; done
+# Nothing starts while it's being built.
+printf '#!/bin/sh\nexit 101\n' > "$rfs/usr/sbin/policy-rc.d"
+chmod 755 "$rfs/usr/sbin/policy-rc.d"
+cp --remove-destination /etc/resolv.conf "$rfs/etc/resolv.conf"
+
+# What's the node's, before the kernel, whose initramfs takes etc/initramfs-tools with it.
+tar -C /repo/overlay --exclude-from=<(listed "$here/leave-out" | sed 's|^|./|') --anchored \
+  --owner=root --group=root --mode=go-w -cf - . | tar --keep-directory-symlink --no-overwrite-dir -xf - -C "$rfs"
+tar -C "$here/overlay" --owner=root --group=root --mode=go-w -cf - . \
+  | tar --keep-directory-symlink --no-overwrite-dir -xf - -C "$rfs"
+for tree in rauc console tailscale; do
+  tar --keep-directory-symlink --no-overwrite-dir -xf "$trees/$tree.tar" -C "$rfs"
+done
+chmod 440 "$rfs/etc/sudoers.d/90-admin"
+
+# The newest kernel Canonical has signed NVIDIA modules for, so the card works with Secure Boot on. Not the kernel's
+# metapackage, which brings every firmware there is.
+in_rootfs apt-get update -qq
+modules=$(in_rootfs apt-cache depends "linux-modules-nvidia-$driver-open-generic" \
+  | sed -n 's/.*Depends: \(linux-modules-nvidia-.*-generic\)$/\1/p' | head -1)
+kernel=${modules#linux-modules-nvidia-"$driver"-open-}
+[[ $kernel == *-generic ]] || { echo "No kernel for NVIDIA's driver $driver: $modules" >&2; exit 1; }
+in_rootfs apt-get install -y --no-install-recommends "linux-image-$kernel" "$modules" \
+  "nvidia-utils-$driver" "nvidia-compute-utils-$driver" "libnvidia-compute-$driver" nvidia-modprobe
+# Its container runtime, from NVIDIA: Ubuntu has none. Each file is pinned in vendor/MANIFEST.
+mkdir "$rfs/opt/toolkit"
+cp /repo/vendor/nvidia/container-toolkit/*.deb "$rfs/opt/toolkit/"
+in_rootfs sh -c 'apt-get install -y --no-install-recommends /opt/toolkit/*.deb'
+rm -r "${rfs:?}/opt/toolkit"
+# What GRUB and shim are, as files for the ESP: their packages would set up this machine's own.
+(cd /work && apt-get update -qq && apt-get download grub-efi-amd64-signed shim-signed && for d in *.deb; do dpkg-deb -x "$d" efi; done)
+esp=$rfs/usr/lib/patai/esp
+install -d "$esp/EFI/BOOT" "$esp/EFI/ubuntu" "$esp/grub"
+install -m 644 /work/efi/usr/lib/shim/shimx64.efi.signed.latest "$esp/EFI/BOOT/BOOTX64.EFI"
+install -m 644 /work/efi/usr/lib/shim/mmx64.efi "$esp/EFI/BOOT/mmx64.efi"
+install -m 644 /work/efi/usr/lib/grub/x86_64-efi-signed/grubx64.efi.signed "$esp/EFI/BOOT/grubx64.efi"
+install -m 644 "$here/boot/grub.cfg" "$esp/grub/grub.cfg"
+# The signed GRUB looks only there.
+# shellcheck disable=SC2016 # GRUB's variables
+printf 'set prefix=($root)/grub\nconfigfile $prefix/grub.cfg\n' > "$esp/EFI/ubuntu/grub.cfg"
+
+# The one account in every image, and the console's, as the Xavier's (docker/bin/build-rootfs).
+in_rootfs useradd -m -s /bin/bash -G sudo,docker,video,render,adm admin
+in_rootfs groupadd --system --gid 900 patai-api
+in_rootfs useradd --system --uid 900 --gid 900 --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin patai-api
+cat > "$rfs/etc/fstab" <<'FSTAB'
+/dev/root / ext4 defaults,noatime 0 1
+PARTLABEL=patai-esp /efi vfat umask=0077,sync,nofail,x-systemd.device-timeout=10s 0 2
+PARTLABEL=UDA /persist ext4 defaults,noatime,nofail,x-systemd.device-timeout=10s 0 2
+LABEL=data /data ext4 defaults,noatime,nofail,x-systemd.device-timeout=10s 0 2
+FSTAB
+mkdir -p "$rfs/persist" "$rfs/data" "$rfs/efi"
+
+install -d "$rfs/usr/share/patai"
+cp -r /repo/workloads "$rfs/usr/share/patai/workloads"
+cp -r /repo/apps "$rfs/usr/share/patai/apps"
+install -m 644 "$here/target.json" "$rfs/usr/share/patai/target.json"
+"$here/retarget" "$here/workloads" "$rfs/usr/share/patai/workloads" ${PATAI_REGISTRY:+"$PATAI_REGISTRY"}
+if [[ -n ${PATAI_REGISTRY:-} ]]; then
+  python3 -I - "$rfs/etc/docker/daemon.json" "$PATAI_REGISTRY" <<'PY'
+import json, sys
+path, registry = sys.argv[1:]
+with open(path) as f:
+    daemon = json.load(f)
+daemon["insecure-registries"] = [registry]
+with open(path, "w") as f:
+    json.dump(daemon, f, indent=2)
+PY
+fi
+
+in_rootfs systemctl set-default multi-user.target
+in_rootfs systemctl enable patai-identity patai-factory-reset patai-restore patai-restore-data patai-network patai-data-disk \
+  patai-data-gate patai-workload patai-update.timer patai-screen patai-rootd patai-api patai-report.timer \
+  patai-rollback-report patai-other-journal.path patai-firewall patai-health patai-clock patai-hardware tailscaled \
+  systemd-networkd systemd-resolved systemd-timesyncd ssh
+# sshd itself, not a socket for it, since the health check asks whether it runs.
+in_rootfs systemctl disable ssh.socket
+in_rootfs systemctl mask apt-daily.timer apt-daily-upgrade.timer systemd-firstboot.service
+in_rootfs systemctl disable grub-common.service e2scrub_reap.service fstrim.timer 2>/dev/null || true
+
+in_rootfs update-initramfs -u -k "$kernel"
+[[ -e $rfs/boot/vmlinuz && -e $rfs/boot/initrd.img ]]
+in_rootfs apt-get clean
+{ in_rootfs dpkg-query -W -f '${Package} ${Version}\n'; } > "${output%.tar.zst}.packages"
+unmount
+trap - EXIT
+
+# What each node makes for itself on first boot.
+rm -f "${rfs:?}"/etc/ssh/ssh_host_* "${rfs:?}/usr/sbin/policy-rc.d"
+: > "$rfs/etc/machine-id"
+install -d "$rfs/var/lib/dbus"
+ln -sf /etc/machine-id "$rfs/var/lib/dbus/machine-id"
+echo patai > "$rfs/etc/hostname"
+printf '127.0.0.1 localhost\n::1 localhost ip6-localhost ip6-loopback\n' > "$rfs/etc/hosts"
+ln -sf /run/systemd/resolve/stub-resolv.conf "$rfs/etc/resolv.conf"
+for folder in var/lib/apt/lists var/log var/tmp var/cache/apt tmp; do
+  find "${rfs:?}/$folder" -mindepth 1 -delete
+done
+
+/repo/docker/bin/check-rootfs "$rfs"
+tar --numeric-owner --xattrs --xattrs-include='*' -C "$rfs" -I 'zstd -T0 -3' -cpf "$output" .
+du -sh "$rfs" "$output"

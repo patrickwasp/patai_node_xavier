@@ -42,11 +42,14 @@ if [ "$1" = install-check ]; then
 fi
 
 [ "$1" = slot-post-install ] || exit 0
-uuid=$(blkid -s PARTUUID -o value "$RAUC_SLOT_DEVICE")
-[ -n "$uuid" ]
-conf=$RAUC_SLOT_MOUNT_POINT/boot/extlinux/extlinux.conf
-sed -i "s/root=PARTUUID=[0-9a-f-]*/root=PARTUUID=$uuid/" "$conf"
-grep -q "root=PARTUUID=$uuid" "$conf"
+# GRUB finds the slot's PARTUUID as it starts it (docs/x86.md, Starting a slot), so its own file needs no edit.
+if [ ! -f "$RAUC_SLOT_MOUNT_POINT/boot/patai/grub.cfg" ]; then
+  uuid=$(blkid -s PARTUUID -o value "$RAUC_SLOT_DEVICE")
+  [ -n "$uuid" ]
+  conf=$RAUC_SLOT_MOUNT_POINT/boot/extlinux/extlinux.conf
+  sed -i "s/root=PARTUUID=[0-9a-f-]*/root=PARTUUID=$uuid/" "$conf"
+  grep -q "root=PARTUUID=$uuid" "$conf"
+fi
 # A fresh slot's empty machine-id would make its first boot a new machine's first boot, before
 # patai-identity can put the unit's back. On a unit that has never booted there is none to keep.
 if [ -s /persist/identity/machine-id ]; then

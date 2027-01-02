@@ -1,0 +1,15 @@
+# The Xavier's is NVIDIA's l4t-rootfs-validation-config.service, which runs the same check.
+[Unit]
+Description=Check this boot, and mark its slot good
+After=ssh.service dbus.service
+RequiresMountsFor=/efi
+FailureAction=reboot
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=/usr/local/sbin/patai-grubenv
+ExecStart=/usr/sbin/user_rootfs_validation.sh
+
+[Install]
+WantedBy=multi-user.target

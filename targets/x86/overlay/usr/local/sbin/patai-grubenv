@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Before the health check: make GRUB's environment again if it's damaged, as a power cut while RAUC wrote it can leave
+# it. GRUB starts a slot without one, but nothing could then mark it good (docs/x86.md, Starting a slot).
+set -euo pipefail
+env=/efi/grub/grubenv
+if grub-editenv "$env" list 2>/dev/null | grep -q '^ORDER='; then exit 0; fi
+slot=$(sed -n 's/.*\brauc\.slot=\([AB]\)\b.*/\1/p' /proc/cmdline)
+[[ $slot == B ]] && order="B A" || order="A B"
+echo "$env was damaged: made again, with slot ${slot:-A} first" >&2
+rm -f "$env"
+grub-editenv "$env" create
+grub-editenv "$env" set "ORDER=$order" A_OK=1 B_OK=1 A_TRY=0 B_TRY=0

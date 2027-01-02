@@ -1,0 +1,12 @@
+[Unit]
+Description=Find the graphics card
+After=systemd-modules-load.service
+Before=docker.service patai-workload.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/patai-hardware
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+"""The size of an image unpacked, in bytes, from what `docker save` gives: its layers' files, however they're kept."""
+import gzip
+import json
+import sys
+import tarfile
+
+
+def main(path):
+    total = 0
+    with tarfile.open(path) as archive:
+        for layer in json.load(archive.extractfile("manifest.json"))[0]["Layers"]:
+            blob = archive.extractfile(layer)
+            packed = blob.read(2) == b"\x1f\x8b"
+            blob.seek(0)
+            with tarfile.open(fileobj=gzip.GzipFile(fileobj=blob) if packed else blob, mode="r|") as files:
+                total += sum(member.size for member in files if member.isreg())
+    print(total)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])

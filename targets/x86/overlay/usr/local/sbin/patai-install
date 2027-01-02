@@ -1,0 +1,371 @@
+#!/usr/bin/python3 -I
+"""Put patai on this PC from the install stick (docs/x86.md, Installing). patai-install@.service runs it on the screen and
+on the serial port when a stick starts, and only then.
+
+The stick holds the system once, as the partition it runs from, mounted read-only, so that partition is what's copied to
+both slots, checked against the hash its build left. It asks which disk, and for the word `erase`. Then it makes what's
+this node's own, on /persist: a name, a claim code and the console's certificate, which it shows and leaves on the stick
+as patai-claim.txt, for a PC with no screen.
+
+On the stick's first partition, which any computer can open:
+  patai/provision/   optional; files for /persist/provision, as scripts/flash-product takes
+  patai/install      optional; "empty" installs with nobody there, but only on the one disk that has nothing on it, and
+                     then switches the PC off
+"""
+import fcntl
+import hashlib
+import json
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import time
+
+GIB = 1 << 30
+MIB = 1 << 20
+LOCK = "/run/patai-install.lock"
+STICK = "/run/patai-stick"
+WORK = "/run/patai-disk"
+# What goes on the ESP, from this release's image.
+BOOT = "/usr/lib/patai/esp"
+PROVISION_SECRETS = ("admin-password-hash", "claim-code", "console-key.pem")
+LINUX = "0FC63DAF-8483-4772-8E79-3D69D8477DE4"
+ESP = "C12A7328-F81F-11D2-BA4B-00A0C93EC93B"
+BIOS = "21686148-6449-6E6F-744E-656564454649"
+# The names are the Xavier's, which RAUC's configuration, fstab and the scripts go by. GRUB goes by the numbers.
+SYSTEM = (("patai-bios", 1 * MIB, BIOS), ("patai-esp", 1 * GIB, ESP), ("APP", 8 * GIB, LINUX), ("APP_b", 8 * GIB, LINUX),
+          ("UDA", 2 * GIB, LINUX))
+SYSTEM_BYTES = sum(size for _, size, _ in SYSTEM) + 2 * MIB
+# The default models take about 30 GB, and the apps' images 10.
+SMALLEST_DATA = 64 * 10**9
+
+
+class Stop(Exception):
+    """Something the person has to do something about."""
+
+
+def run(*cmd, **kwargs):
+    done = subprocess.run(cmd, capture_output=True, text=True, **kwargs)
+    if done.returncode:
+        raise Stop(f"{cmd[0]} failed: {(done.stderr or done.stdout).strip()[-400:]}")
+    return done.stdout
+
+
+def quiet(*cmd):
+    subprocess.run(cmd, capture_output=True)
+
+
+def gb(size):
+    return f"{size / 10**12:.1f} TB" if size >= 10**12 else f"{size / 10**9:.0f} GB"
+
+
+def disks(listing, stick):
+    """The disks patai could go on, from lsblk's JSON: not the stick, nor one that can't be written."""
+    found = []
+    for disk in json.loads(listing)["blockdevices"]:
+        if disk["type"] != "disk" or disk["ro"] or disk["name"] == stick or disk["size"] < SYSTEM_BYTES:
+            continue
+        if re.match(r"(zram|ram|loop|nbd|fd|sr)\d", disk["name"]):
+            continue
+        parts = disk.get("children") or []
+        found.append({"name": disk["name"], "size": disk["size"], "model": " ".join((disk.get("model") or "disk").split()),
+                      "blank": not parts and not disk.get("fstype") and not disk.get("pttype"),
+                      "patai": {"APP", "APP_b", "UDA"} <= {part.get("partlabel") for part in parts},
+                      "data": [part["name"] for part in parts if part.get("partlabel") == "data"]})
+    return found
+
+
+def path(disk, number):
+    """A partition's path: nvme0n1p3, sda3."""
+    return f"/dev/{disk}{'p' if disk[-1].isdigit() else ''}{number}"
+
+
+def same_start(table):
+    """Whether a disk's table, sfdisk's JSON, is one this installer made, so its data partition can stay where it is."""
+    parts = table["partitiontable"]["partitions"]
+    unit = table["partitiontable"].get("sectorsize", 512)
+    if len(parts) != len(SYSTEM) + 1 or parts[-1].get("name") != "data":
+        return False
+    start = MIB
+    for part, (name, size, _) in zip(parts, SYSTEM):
+        if part.get("name") != name or part["start"] * unit != start or part["size"] * unit != size:
+            return False
+        start += size
+    return parts[-1]["start"] * unit == start
+
+
+def layout(data):
+    """sfdisk's script for the system disk: the system's partitions, and data's on the rest if it goes here too."""
+    lines = ["label: gpt"]
+    for index, (name, size, kind) in enumerate(SYSTEM):
+        start = "start=1MiB, " if index == 0 else ""
+        lines.append(f"{start}size={size // MIB}MiB, type={kind}, name={name}")
+    if data:
+        lines.append(f"type={LINUX}, name=data")
+    return "\n".join(lines) + "\n"
+
+
+def claim_code():
+    letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+    return "-".join("".join(secrets.choice(letters) for _ in range(5)) for _ in range(4))
+
+
+def new_name():
+    return "patai-" + "".join(secrets.choice("bcdfghjkmnpqrstvwxz") for _ in range(4))
+
+
+def card(name, code, fingerprint):
+    return (f"Name          {name}\nConsole       https://{name}.local/\nClaim code    {code}\n"
+            f"Fingerprint   {fingerprint}\n")
+
+
+# --- talking to the person
+
+
+def say(text=""):
+    print(text, flush=True)
+
+
+def ask(question, allowed):
+    """One of the answers allowed, in lower case."""
+    while True:
+        print(question, end=" ", flush=True)
+        line = sys.stdin.readline()
+        if not line:
+            raise SystemExit(0)  # no such port
+        answer = line.strip().lower()
+        if answer in allowed:
+            return answer
+        say(f"Type {' or '.join(allowed)}.")
+
+
+def describe(disk):
+    holds = "empty" if disk["blank"] else "has a patai node on it" if disk["patai"] else "has something on it"
+    return f"{gb(disk['size']):>7}  {disk['model']}  ({disk['name']}, {holds})"
+
+
+def choose(found):
+    """(the system's disk, the data's disk or None for the same one, whether to keep the data)."""
+    for number, disk in enumerate(found, 1):
+        say(f"  {number}  {describe(disk)}")
+    say()
+    numbers = [str(number) for number in range(1, len(found) + 1)]
+    system = found[int(ask("Which disk is patai's?", numbers)) - 1]
+    others = [disk for disk in found if disk is not system and disk["size"] >= SMALLEST_DATA]
+    data = None
+    if others:
+        say("\nModels, chats and apps can go on a second disk.")
+        for number, disk in enumerate(others, 1):
+            say(f"  {number}  {describe(disk)}")
+        answer = ask("Which one, or 0 for the same disk?", ["0", *[str(n) for n in range(1, len(others) + 1)]])
+        data = others[int(answer) - 1] if answer != "0" else None
+    keep = False
+    holder = data or system
+    if holder["data"] and (data or same_start(table(system["name"]))):
+        say(f"\n{holder['name']} has a node's models, chats and apps. To keep them, type keep. Claiming the node asks again.")
+        keep = ask("keep or erase?", ["keep", "erase"]) == "keep"
+    erased = [system["name"], *([data["name"]] if data and not keep else [])]
+    say(f"\nThis erases {' and '.join(erased)}{', but for the data' if keep and not data else ''}. It can't be undone.")
+    ask("Type erase to go on:", ["erase"])
+    return system, data, keep
+
+
+def unattended(found):
+    blank = [disk for disk in found if disk["blank"]]
+    if len(blank) != 1:
+        raise Stop(f"patai/install says empty, and {len(blank)} disks here have nothing on them. It needs just one.")
+    return blank[0], None, False
+
+
+# --- the work
+
+
+def table(disk):
+    done = subprocess.run(["sfdisk", "--json", f"/dev/{disk}"], capture_output=True, text=True)
+    return json.loads(done.stdout) if done.returncode == 0 else {"partitiontable": {"partitions": []}}
+
+
+def copy_system(source, targets, expected):
+    """The stick's own system onto both slots, read once, and refused if it isn't what was built."""
+    digest, left, shown = hashlib.sha256(), expected["bytes"], -1
+    outs = [open(target, "r+b", buffering=0) for target in targets]
+    with open(source, "rb", buffering=0) as f:
+        while left:
+            block = f.read(min(left, 4 * MIB))
+            if not block:
+                raise Stop("The stick ended early. Write it again.")
+            digest.update(block)
+            for out in outs:
+                view = memoryview(block)
+                while view:
+                    view = view[out.write(view):]
+            left -= len(block)
+            part = 100 - 100 * left // expected["bytes"]
+            if part // 10 != shown:
+                shown = part // 10
+                say(f"  {part}%")
+    for out in outs:
+        os.fsync(out.fileno())
+        out.close()
+    if digest.hexdigest() != expected["sha256"]:
+        raise Stop("The stick isn't what was built: a file on it is damaged. Write it again, or use another stick.")
+    for target in targets:
+        # 1 is that it repaired something, such as the size of a copy on a bigger partition.
+        if subprocess.run(["e2fsck", "-fy", target], capture_output=True).returncode > 1:
+            raise Stop(f"{target} doesn't check out after the copy. The disk may be failing.")
+        run("resize2fs", target)
+
+
+def start_files(stick, disk):
+    """GRUB for BIOS, from the stick, whose first partition starts where the disk's does, and the ESP for both."""
+    sector = int(run("blockdev", "--getss", f"/dev/{disk}"))
+    if sector == 512:
+        with open(f"/dev/{stick}", "rb") as f, open(f"/dev/{disk}", "r+b") as out:
+            out.write(f.read(440))
+        with open(path(stick, 1), "rb") as f, open(path(disk, 1), "r+b") as out:
+            shutil.copyfileobj(f, out)
+            os.fsync(out.fileno())
+    esp = path(disk, 2)
+    run("mkfs.vfat", "-F", "32", "-n", "PATAI", esp)
+    os.makedirs(WORK, exist_ok=True)
+    run("mount", esp, WORK)
+    try:
+        shutil.copytree(BOOT, WORK, dirs_exist_ok=True)
+        run("grub-editenv", f"{WORK}/grub/grubenv", "create")
+        run("grub-editenv", f"{WORK}/grub/grubenv", "set", "ORDER=A B", "A_OK=1", "B_OK=1", "A_TRY=0", "B_TRY=0")
+    finally:
+        run("umount", WORK)
+    # Firmware that only starts what its own list names. Any other starts \EFI\BOOT\BOOTX64.EFI by itself.
+    if os.path.isdir("/sys/firmware/efi"):
+        quiet("mount", "-t", "efivarfs", "efivarfs", "/sys/firmware/efi/efivars")
+        quiet("efibootmgr", "-q", "-c", "-d", f"/dev/{disk}", "-p", "2", "-L", "patai", "-l", r"\EFI\BOOT\BOOTX64.EFI")
+
+
+def persist(disk, stick_files, keep):
+    """/persist, with what makes this node itself. Returns what its owner needs to claim it."""
+    stage = "/run/patai-persist"
+    shutil.rmtree(stage, ignore_errors=True)
+    provision = f"{stage}/provision"
+    given = f"{stick_files}/patai/provision"
+    os.makedirs(stage)
+    if os.path.isdir(given):
+        shutil.copytree(given, provision, copy_function=shutil.copyfile)
+    os.makedirs(provision, exist_ok=True)
+    os.makedirs(f"{stage}/identity", mode=0o700)
+    if os.path.exists(f"{provision}/hostname"):
+        with open(f"{provision}/hostname") as f:
+            name = f.read().strip()
+    else:
+        name = new_name()
+        with open(f"{stage}/identity/name", "w") as f:
+            f.write(name + "\n")
+    if not os.path.exists(f"{provision}/claim-code"):
+        with open(f"{provision}/claim-code", "w") as f:
+            f.write(claim_code() + "\n")
+    with open(f"{provision}/claim-code") as f:
+        code = f.read().strip()
+    # As scripts/new-claim makes the Xavier's.
+    if not os.path.exists(f"{provision}/console-cert.pem"):
+        run("openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-subj", f"/CN={name}",
+            "-addext", f"subjectAltName=DNS:{name},DNS:{name}.local", "-addext", "extendedKeyUsage=serverAuth",
+            "-not_before", "20250101000000Z", "-not_after", "20550101000000Z",
+            "-keyout", f"{provision}/console-key.pem", "-out", f"{provision}/console-cert.pem")
+    fingerprint = run("openssl", "x509", "-in", f"{provision}/console-cert.pem", "-noout", "-fingerprint", "-sha256")
+    if not keep:
+        # patai-data-disk makes the filesystem at the first start, this once.
+        open(f"{provision}/format-nvme", "w").close()
+    for folder, _, files in os.walk(provision):
+        os.chmod(folder, 0o755)
+        for file in files:
+            os.chmod(os.path.join(folder, file), 0o600 if file in PROVISION_SECRETS else 0o644)
+    run("mkfs.ext4", "-q", "-F", "-L", "persist", "-m", "0", "-d", stage, path(disk, 5))
+    shutil.rmtree(stage)
+    return name, code, fingerprint.strip().partition("=")[2]
+
+
+def install(stick, system, data, keep):
+    name = system["name"]
+    with open(f"{STICK}/patai/system.json") as f:
+        expected = json.load(f)
+    say(f"\nInstalling {expected['version']} on {name}.")
+    kept = keep and not data
+    if not kept:
+        # Discarding is what really erases a disk, where it can.
+        quiet("blkdiscard", "-f", f"/dev/{name}")
+        run("wipefs", "-a", f"/dev/{name}")
+        run("sfdisk", "-q", "--wipe", "always", "--wipe-partitions", "always", f"/dev/{name}", input=layout(data is None))
+    if data and not keep:
+        quiet("blkdiscard", "-f", f"/dev/{data['name']}")
+        run("wipefs", "-a", f"/dev/{data['name']}")
+        run("sfdisk", "-q", "--wipe", "always", "--wipe-partitions", "always", f"/dev/{data['name']}",
+            input=f"label: gpt\ntype={LINUX}, name=data\n")
+    run("udevadm", "settle")
+    say("Copying the system")
+    copy_system(path(stick, 3), [path(name, 3), path(name, 4)], expected)
+    start_files(stick, name)
+    found = persist(name, STICK, keep)
+    os.sync()
+    return found
+
+
+def main():
+    root = run("findmnt", "-no", "SOURCE", "/").strip()
+    stick = run("lsblk", "-no", "PKNAME", root).split()[0]
+    os.makedirs(STICK, exist_ok=True)
+    lock = open(LOCK, "w")
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    if not os.path.ismount(STICK):
+        run("mount", "-o", "sync", path(stick, 2), STICK)
+    fcntl.flock(lock, fcntl.LOCK_UN)
+    alone = False
+    if os.path.exists(f"{STICK}/patai/install"):
+        with open(f"{STICK}/patai/install") as f:
+            alone = f.read().strip() == "empty"
+    say("\n\npatai\n\nThis puts patai on this PC. It takes a whole disk.\n")
+    found = disks(run("lsblk", "-J", "-b", "-o", "NAME,TYPE,SIZE,RO,MODEL,FSTYPE,PTTYPE,PARTLABEL"), stick)
+    if not found:
+        raise Stop(f"There's no disk here to put it on. It needs one of {gb(SYSTEM_BYTES + SMALLEST_DATA)} or more.")
+    if alone:
+        # Once, from whichever terminal is first.
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if not os.path.exists(f"{STICK}/patai/install"):
+            return
+        system, data, keep = unattended(found)
+    else:
+        system, data, keep = choose(found)
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise Stop("It's being installed already, from the other screen.") from None
+    if data is None and system["size"] < SYSTEM_BYTES + SMALLEST_DATA:
+        raise Stop(f"{system['name']} is too small: patai and its models need {gb(SYSTEM_BYTES + SMALLEST_DATA)}.")
+    name, code, fingerprint = install(stick, system, data, keep)
+    text = card(name, code, fingerprint)
+    with open(f"{STICK}/patai-claim.txt", "w") as f:
+        f.write(text.replace("\n", "\r\n"))
+    if alone:
+        os.rename(f"{STICK}/patai/install", f"{STICK}/patai/installed")
+    run("umount", STICK)
+    say(f"\nInstalled. To set it up, open its address from another computer on the same network.\n\n{text}")
+    say("This is also on the stick, in patai-claim.txt.")
+    if alone:
+        say("Switching off.")
+        quiet("systemctl", "poweroff", "--force")
+        time.sleep(60)
+        return
+    say("Take the stick out, then press Enter to restart.")
+    sys.stdin.readline()
+    quiet("systemctl", "reboot", "--force")
+    time.sleep(60)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Stop as stop:
+        say(f"\n{stop}\n")
+        say("Press Enter to start again.")
+        # An empty read is a port with nothing on it.
+        sys.exit(75 if sys.stdin.readline() else 0)

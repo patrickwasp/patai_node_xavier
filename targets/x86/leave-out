@@ -1,0 +1,16 @@
+# Files of overlay/ that are the Xavier's alone, which an x86 node's image goes without (docs/x86.md, The OS image).
+# tests/x86-overlay.sh checks that each is there.
+etc/modules-load.d/rauc.conf
+etc/systemd/network/20-wired.network
+etc/systemd/system/l4t-rootfs-validation-config.service.d/10-wait.conf
+etc/systemd/system/nv-l4t-bootloader-config.service.d/10-after-switch.conf
+etc/systemd/system/nvrtc-sync-boot.service.d/10-patai.conf
+etc/systemd/system/patai-power-mode.service
+etc/systemd/system/patai-thermal-log.service
+etc/systemd/system/patai-uefi-vars.service
+etc/tmpfiles.d/patai-hugepages.conf
+usr/lib/rauc/tegra-slots
+usr/local/sbin/patai-boot-config
+usr/local/sbin/patai-power-mode
+usr/local/sbin/patai-thermal-log
+usr/local/sbin/patai-uefi-vars

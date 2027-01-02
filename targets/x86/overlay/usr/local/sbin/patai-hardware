@@ -1,0 +1,49 @@
+#!/usr/bin/python3 -I
+"""Start the graphics card and say what it is, in /run/patai/hardware.json, before Docker and the apps (docs/x86.md).
+
+  {"gpu": {"name": "NVIDIA GeForce RTX 3090", "memory_mib": 24576, "driver": "620.70.10"}}
+
+gpu is null where there's no card, or none this driver runs: the node then works without the services that need one.
+Exits 0 either way: a PC with its card out isn't a failed release.
+"""
+import json
+import os
+import subprocess
+import sys
+
+OUT = "/run/patai/hardware.json"
+QUERY = ["nvidia-smi", "--query-gpu=name,memory.total,driver_version", "--format=csv,noheader,nounits"]
+
+
+def run(*cmd):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return subprocess.CompletedProcess(cmd, 1, "", str(error))
+
+
+def gpu(text):
+    """The first card of nvidia-smi's list, or None."""
+    fields = [field.strip() for field in text.partition("\n")[0].split(",")]
+    if len(fields) != 3 or not fields[1].isdigit():
+        return None
+    return {"name": fields[0], "memory_mib": int(fields[1]), "driver": fields[2]}
+
+
+def main():
+    # Its device files, which a container is given: nvidia-modprobe makes them for root, and nothing else has asked yet.
+    for args in (["nvidia"], ["nvidia-uvm"]):
+        run("modprobe", *args)
+    run("nvidia-modprobe", "-c0", "-u")
+    answer = run(*QUERY)
+    found = gpu(answer.stdout) if answer.returncode == 0 else None
+    if found is None:
+        print(f"no NVIDIA card: {(answer.stderr or answer.stdout).strip()}", file=sys.stderr)
+    os.makedirs(os.path.dirname(OUT), exist_ok=True)
+    with open(OUT + ".new", "w") as f:
+        json.dump({"gpu": found}, f)
+    os.replace(OUT + ".new", OUT)
+
+
+if __name__ == "__main__":
+    main()
