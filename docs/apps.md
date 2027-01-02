@@ -193,7 +193,7 @@ container reached the internet, the LAN and any name.
 
 **Chat's default model** is Qwen3.6 35B-A3B, unsloth's file with Qwen's MTP head, which drafts 2 tokens ahead for it,
 and its vision projector, with thinking off: 99.5% on the benchmark, all 12 of its agent tasks and all 9 of its Codex
-tasks in 19 minutes, at about 24 tokens/s for one conversation, from 21.6 GiB for two of 64k, its prompt cache full
+tasks in 19 minutes, at about 24 tokens/s for one conversation, from 21.7 GiB for two of 64k, its prompt cache full
 (patai_docs `notes/models.md`). The other pinned models are an owner's choice, as are their own GGUF files. Gemma 4
 26B-A4B QAT,
 the default before it, passed 11 and 6, writes faster for one conversation, 31 tokens/s, and points at small targets
@@ -275,7 +275,7 @@ bounded, and images come back as `b64_json` only: the node keeps none. A model p
 settings don't allow is made as near as they do, its shape first, and the answer's `size` says which. Each largest
 size makes a portrait and a landscape of no more pixels than its square, such as 448×576 at 512.
 
-**Beside a large chat model** Images doesn't fit: with Qwen3.6 and Chat's other services on, 0.6 GiB of the 26 is
+**Beside a large chat model** Images doesn't fit: with Qwen3.6 and Chat's other services on, 0.4 GiB of the 26 is
 left, and Images needs 10.7 at 512. Measured on patai-dev 2026-11-17, one model at a time with the GPU's pool already
 filled by earlier work, so lower than the figures above: FLUX.2 klein Q8_0 peaked at 7.0, 9.6 and 12.7 GiB at 512, 768
 and 1024, and unsloth's Q3_K_M at 6.3, 7.7 and 10.5, at the same speed (15, 30 and 58 s) and much the same pictures.
@@ -298,7 +298,7 @@ at Q8_0 peaked at 8.3, 10.7 and 14.1 GiB; Qwen's own Q4_K_M of the encoder saves
   are its Python package's, which isn't in the image; `CACTUS_TELEMETRY=0` is set anyway. Its source for 4.1.0, commit
   89a1c50, isn't public, so that's read from the binary (checked 2026-11-20). Whisper small at 8 bits and large-v3 turbo
   at 5 bits are choices, in 99 languages and better with names and numbers. With CUDA each takes more than its file,
-  1.26 and 1.58 GiB: with Chat on Qwen3.6 small is 423 MiB over and turbo 743, while beside Gemma 4 12B, gpt-oss or a
+  1.26 and 1.58 GiB: with Chat on Qwen3.6 small is 586 MiB over and turbo 906, while beside Gemma 4 12B, gpt-oss or a
   smaller model both fit. On the CPU alone small took 15 to 25 s for an 11 s recording, so it stays on the GPU.
 - **Text to speech** is `patai-speech`, the recipe's own, on 4 of the CPU's 8 cores, with two engines, each with one
   voice for each of English, German, Spanish, French, Italian, Polish and Portuguese: Piper's voices, and sanoTTS's
@@ -632,8 +632,8 @@ Each setting has a default, and Reset puts them all back. A change restarts only
 
 | Chat | Default | Choices |
 | --- | --- | --- |
-| Context | 64k for each conversation; 32k for Gemma 4 26B, Inkling and Qwen3 30B | 4k to 128k, up to the model's limit. llama-server gets it times Requests at once |
-| Requests at once | 2 | 1 to 4 |
+| Context | 64k for each conversation; 32k for Gemma 4 26B and Inkling, 16k for Qwen3 30B | 4k to 128k, up to the model's limit. llama-server gets it times Requests at once |
+| Requests at once | 2; 1 for Gemma 4 26B, Muse Glimmer, Inkling and Qwen3 30B, for the memory (Patrick, 2027-01-01) | 1 to 4 |
 | Thinking | The model's pin | Auto, on or off; effort for gpt-oss, Muse Glimmer and Inkling |
 | Temperature, top-p, top-k, min-p, longest answer | The model's own | For requests that don't set their own |
 | 8-bit cache | Off | Halves the cache's memory |
@@ -659,7 +659,9 @@ least lately, and can't keep a slot for some requests. So while Requests at once
 slot (`id_slot`) of each completion, chat completion or response that doesn't name its own. One an app marks
 `X-Patai-Priority: background`, which nobody is waiting on, such as Chat's scheduled work, patbot's and its side calls,
 goes to the last slot, and every other to one of the rest, so a background call never takes a person's conversation and
-its cache. With 2 at once that's slot 0, so two people's answers take turns. With 3 or 4 it's the slot whose last
+its cache. With 2 at once that's slot 0, so two people's answers take turns. With 1, background work shares the slot
+too: someone who writes while a background call runs waits for it, and then their conversation comes back from the
+cache, or is read again if it's no longer there. With 3 or 4 it's the slot whose last
 request it goes on from or shares 95% with, or else the one used least lately of those with no request now. The gateway
 knows that only from what it sent each slot, kept in memory, so after the console starts a conversation may be read
 again once. The agentic API calls llama-server itself, so its requests take whichever slot llama-server picks. An app's
@@ -1016,32 +1018,42 @@ further than it was, is refused, naming what takes what. Each service's peak is 
 below, the image engine's for each largest size, anything else's by its profile.
 
 **A chat model's figure** is its size, a rate for each 1k of context, what each request at once keeps of its
-checkpoints, and llama-server's cache of past prompts, whole at its cap of 2 GiB (`memory.also`), since it fills within
-a few conversations and stays full. Context counts for each request at once. An owner's own model is estimated from its
-file until it's measured, and gets the cache added too. The pins' sizes are set so each figure is 100 MiB over the most
-the model took, 200 for Muse Glimmer, on patai-dev on 2027-01-01 (llama.cpp v1.3.0, its pin's defaults, `MemAvailable`
-every 0.1 s): with the cache full, a conversation in every slot, then one slot writing a long answer while the other took new prompts, which
-pushes the first one's checkpoints out of the cache it shared them with. Repeats came within 10 MiB. `Pins` in
-`tests/patai-workload.py` holds the measurements, so a new pin needs one.
+checkpoints, and llama-server's cache of past prompts, whole at its cap of 2 GiB (`memory.also`), since it fills
+within a few conversations and stays full. Context counts for each request at once. An owner's own model is estimated
+from its file until it's measured, and gets the cache added too. The pins' sizes are set so each figure is 100 MiB
+over the most the model took on patai-dev on 2027-01-01 (llama.cpp v1.3.0, its pin's defaults, `MemAvailable` every
+0.1 s). `Pins` in `tests/patai-workload.py` holds the measurements, so a new pin needs one.
+
+**The most a model takes** is with the cache at its cap and every conversation going keeping 6 checkpoints the cache
+has no copy of. llama-server copies a slot's conversation to the cache, sharing its checkpoints, only when another
+prompt takes the slot or while the slot is idle at a new request. So to measure it: fill the cache with small prompts
+to within one of its cap, have each slot but the last write a long answer after three turns, then give the last slot
+three turns or more. Filling it with large prompts, or letting a slot go idle, misses up to 950 MiB with Gemma 4 26B.
+Those with an asterisk were measured that way first; their checkpoints are 20 MiB at most, so what that missed should
+be within the 100 MiB.
 
 | Model | Requests at once | Most it took, MiB | Set aside | Left beside Chat's other services, and the AI API |
 | --- | --- | --- | --- | --- |
-| Qwen3.6 35B-A3B, the default | 2 of 64k | 21,988 | 22,088 | 601 |
-| Gemma 4 26B | 2 of 32k | 22,971 | 23,071 | 382 over |
-| Muse Glimmer 1.5 30B | 2 of 64k | 23,287, in a run a reset cut short | 23,487 | 798 over |
-| Inkling-2-Mini | 2 of 32k | 23,300 | 23,400 | 711 over |
-| Qwen3 30B | 1 of 32k | 24,125 | 24,225 | 1,536 over |
-| LFM2.5 24B | 2 of 64k | 19,233 | 19,333 | 3,356 |
-| gpt-oss 20B | 2 of 64k | 18,113 | 18,213 | 4,476 |
-| Gemma 4 12B | 2 of 64k | 17,954 | 18,054 | 4,635 |
-| Qwen2.5 7B | 2 of 64k | 11,885 | 11,985 | 10,704 |
-| Gemma 4 E4B | 2 of 64k | 10,574 | 10,674 | 12,015 |
-| Gemma 4 E2B | 2 of 64k | 7,354 | 7,454 | 15,235 |
-| LFM3 1.7B | 2 of 64k | 6,827 | 6,927 | 15,762 |
+| Qwen3.6 35B-A3B, the default | 2 of 64k | 22,151 | 22,251 | 438 |
+| Gemma 4 26B | 1 of 32k | 21,819 | 21,919 | 770 |
+| Muse Glimmer 1.5 30B | 1 of 64k | 22,380 | 22,480 | 209 |
+| Inkling-2-Mini | 1 of 32k | 22,024 | 22,124 | 565 |
+| Qwen3 30B | 1 of 16k | 22,785 | 22,885 | 196 over |
+| LFM2.5 24B * | 2 of 64k | 19,233 | 19,333 | 3,356 |
+| Gemma 4 12B | 2 of 64k | 18,550 | 18,650 | 4,039 |
+| gpt-oss 20B * | 2 of 64k | 18,113 | 18,213 | 4,476 |
+| Qwen2.5 7B * | 2 of 64k | 11,885 | 11,985 | 10,704 |
+| Gemma 4 E4B * | 2 of 64k | 10,574 | 10,674 | 12,015 |
+| Gemma 4 E2B * | 2 of 64k | 7,354 | 7,454 | 15,235 |
+| LFM3 1.7B * | 2 of 64k | 6,827 | 6,927 | 15,762 |
 
-The four that are over are refused beside Chat with its defaults, until something gives way: one request at once, Text
-to speech off or Embeddings off is enough for each but Qwen3 30B, which needs 16k of context. A node already on one
-keeps it, as only a change that takes more is refused. Images at 512 fits beside E4B, E2B and LFM3.
+Gemma 4 26B, Muse Glimmer and Inkling answer one request at once by default so that each fits beside Chat (Patrick,
+2027-01-01). Two at once of 32k took the 26B 23,919 MiB and Inkling 24,409, and two of 64k is worked out at 24,162 for
+Glimmer: 1,330, 1,820 and 1,473 over. Text to speech and Embeddings both off make room for it, or Text to speech off
+and an 8-bit cache. Qwen3 30B is refused beside Chat even at one request of 16k, until Text to speech or Embeddings is
+off. Beside Qwen3.6, three conversations of 64k or two of 128k don't fit, nor does Whisper small or large-v3 turbo.
+Images at 512 fits beside E4B, E2B and LFM3. A node already on a model that's over keeps it, as only a change that
+takes more is refused.
 
 Peaks are measured with nvmap's pool counted, so added up they run high, and 26 GiB leaves at least 3.4 of the 30.3
 the OS doesn't use. Within the OS's share the console's services, Docker's daemons, SSH and mDNS keep their memory

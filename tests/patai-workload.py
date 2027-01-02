@@ -1095,21 +1095,22 @@ class Admission(Base):
         self.assertEqual(self.w.needs(self.w.desired())["llama"], 8192 + 1024 + 96 * 8)
 
 
-# What each of Chat's pinned models took on patai-dev, in MiB, at its pin's defaults: how far MemAvailable fell with
-# llama-server's prompt cache full and every request's checkpoints made (docs/apps.md, Memory).
+# The most each of Chat's pinned models took on patai-dev, in MiB, by its requests at once and the context of each, its
+# pin's defaults first: how far MemAvailable fell with llama-server's prompt cache full and every checkpoint each request
+# may keep made, none of them in the cache too (docs/apps.md, Memory).
 TOOK = {
-    "Qwen3.6-35B-A3B-MTP-UD-IQ3_XXS.gguf": 21988,
-    "gemma-4-26B-A4B-it-qat-UD-Q4_K_XL.gguf": 22971,
-    "gpt-oss-20b-MXFP4.gguf": 18113,
-    "gemma-4-12b-it-qat-q4_0.gguf": 17954,
-    "gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf": 10574,
-    "gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf": 7354,
-    "Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf": 24125,
-    "Muse-Glimmer-1.5-30B-UD-Q4_K_XL.gguf": 23287,
-    "Inkling-2-Mini-UD-IQ4_XS.gguf": 23300,
-    "LFM2.5-24B-A2B-QAD-Q4_0.gguf": 19233,
-    "LFM3-1.7B-Q8_0.gguf": 6827,
-    "Qwen2.5-7B-Instruct-Q4_K_M.gguf": 11885,
+    "Qwen3.6-35B-A3B-MTP-UD-IQ3_XXS.gguf": {(2, 65536): 22151},
+    "gemma-4-26B-A4B-it-qat-UD-Q4_K_XL.gguf": {(1, 32768): 21819, (2, 32768): 23919},
+    "gpt-oss-20b-MXFP4.gguf": {(2, 65536): 18113},
+    "gemma-4-12b-it-qat-q4_0.gguf": {(2, 65536): 18550},
+    "gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf": {(2, 65536): 10574},
+    "gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf": {(2, 65536): 7354},
+    "Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf": {(1, 16384): 22785, (1, 32768): 24125},
+    "Muse-Glimmer-1.5-30B-UD-Q4_K_XL.gguf": {(1, 65536): 22380},
+    "Inkling-2-Mini-UD-IQ4_XS.gguf": {(1, 32768): 22024, (2, 32768): 24409},
+    "LFM2.5-24B-A2B-QAD-Q4_0.gguf": {(2, 65536): 19233},
+    "LFM3-1.7B-Q8_0.gguf": {(2, 65536): 6827},
+    "Qwen2.5-7B-Instruct-Q4_K_M.gguf": {(2, 65536): 11885},
 }
 
 
@@ -1128,15 +1129,22 @@ class Pins(Base):
 
     def test_each_chat_model_is_set_aside_what_it_took(self):
         self.assertEqual(set(TOOK), {pin["name"] for pin in self.found["models"]})
-        for name, took in TOOK.items():
-            self.assertTrue(took <= self.figure(name) <= took + 300, f"{name} took {took} MiB, and {self.figure(name)} are set aside")
+        for name, runs in TOOK.items():
+            defaults = self.w.settings_of("llama-cpp", self.found, {"settings": {}}, name)["values"]
+            self.assertIn((defaults["parallel"], defaults["context"]), runs, f"{name} isn't measured at its defaults")
+            for (parallel, context), took in runs.items():
+                figure = self.figure(name, {"parallel": parallel, "context": context})
+                self.assertTrue(took <= figure <= took + 300, f"{name} took {took} MiB with {parallel} of {context}, and {figure} are set aside")
 
-    def test_chats_default_model_fits_with_both_apps_on(self):
-        use = next(pin["name"] for pin in self.found["models"] if pin.get("default"))
+    def test_every_chat_model_but_one_fits_with_both_apps_on(self):
         apps = ("chat", "ai-api")
         on = {app: [api["name"] for api in self.w.app_manifest(app)["apis"] if api.get("default") or api.get("always")] for app in apps}
-        state, models = {"chosen": list(apps), "apis": on, "settings": {}}, {"llama-cpp": {"have": [use], "use": use}}
-        self.assertLessEqual(sum(self.w.needs(state, models).values()), self.w.budget(state, models))
+        over = []
+        for use in TOOK:
+            state, models = {"chosen": list(apps), "apis": on, "settings": {}}, {"llama-cpp": {"have": [use], "use": use}}
+            if sum(self.w.needs(state, models).values()) > self.w.budget(state, models):
+                over.append(use)
+        self.assertEqual(over, ["Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf"])
 
     def test_the_prompt_cache_counts_at_its_cap(self):
         name = self.found["models"][0]["name"]

@@ -70,7 +70,7 @@
       },
       "settings": {"thinking": "off"},
       "limits": {"context": 131072},
-      "memory": {"base_mib": 16796, "kv_mib_per_1k": 19.1, "request_mib": 400}
+      "memory": {"base_mib": 16959, "kv_mib_per_1k": 19.1, "request_mib": 400}
     },
     {
       "name": "gemma-4-26B-A4B-it-qat-UD-Q4_K_XL.gguf",
@@ -106,9 +106,9 @@
         "LLAMA_ARG_SPEC_DRAFT_MODEL": "/models/gemma-4-26B-A4B-it-qat-mtp.gguf",
         "LLAMA_ARG_SPEC_DRAFT_N_MAX": "2"
       },
-      "settings": {"thinking": "off", "context": 32768},
+      "settings": {"thinking": "off", "context": 32768, "parallel": 1},
       "limits": {"context": 131072},
-      "memory": {"base_mib": 17305, "kv_mib_per_1k": 20.6, "request_mib": 1200}
+      "memory": {"base_mib": 17771, "kv_mib_per_1k": 20.6, "request_mib": 1441}
     },
     {
       "name": "gpt-oss-20b-MXFP4.gguf",
@@ -152,7 +152,7 @@
       },
       "settings": {"thinking": "off"},
       "limits": {"context": 131072},
-      "memory": {"base_mib": 10016, "kv_mib_per_1k": 16.8, "request_mib": 1920}
+      "memory": {"base_mib": 10612, "kv_mib_per_1k": 16.8, "request_mib": 1920}
     },
     {
       "name": "gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf",
@@ -224,8 +224,8 @@
       "mirror": "https://wasupu-xavier-rogue.s3.bhs.io.cloud.ovh.net/models/6c997b8af17debdfb01d890214400ccbab00db6acc0ba8da5de1cc906c4774d0/Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf",
       "notices": ["notices/qwen3-2507/LICENSE"],
       "limits": {"context": 131072},
-      "memory": {"base_mib": 18987, "kv_mib_per_1k": 99.7},
-      "settings": {"context": 32768, "parallel": 1}
+      "memory": {"base_mib": 19301, "kv_mib_per_1k": 96},
+      "settings": {"context": 16384, "parallel": 1}
     },
     {
       "name": "Muse-Glimmer-1.5-30B-UD-Q4_K_XL.gguf",
@@ -250,9 +250,9 @@
         }
       ],
       "env": {"LLAMA_ARG_MMPROJ": "/models/Muse-Glimmer-1.5-30B-mmproj-Q4_K_M.gguf"},
-      "settings": {"effort": "low"},
+      "settings": {"effort": "low", "parallel": 1},
       "limits": {"context": 131072},
-      "memory": {"base_mib": 18076, "kv_mib_per_1k": 16.9, "request_mib": 600}
+      "memory": {"base_mib": 18751, "kv_mib_per_1k": 16.9, "request_mib": 600}
     },
     {
       "name": "Inkling-2-Mini-UD-IQ4_XS.gguf",
@@ -277,9 +277,9 @@
         }
       ],
       "env": {"LLAMA_ARG_MMPROJ": "/models/Inkling-2-Mini-mmproj-F16.gguf"},
-      "settings": {"effort": "low", "context": 32768},
+      "settings": {"effort": "low", "context": 32768, "parallel": 1},
       "limits": {"context": 131072},
-      "memory": {"base_mib": 17234, "kv_mib_per_1k": 33.1, "request_mib": 1000}
+      "memory": {"base_mib": 17691, "kv_mib_per_1k": 33.1, "request_mib": 1326}
     },
     {
       "name": "LFM2.5-24B-A2B-QAD-Q4_0.gguf",
