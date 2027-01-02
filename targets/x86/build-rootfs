@@ -3,8 +3,6 @@
 # makes the Xavier's. Run by targets/x86/build-product.
 #
 #   build-rootfs <folder with rauc.tar, console.tar, tailscale.tar> <output.tar.zst>
-#
-# PATAI_REGISTRY=<host:port>   for a test image only: the services' images from there, over HTTP, in place of ghcr.io
 set -euo pipefail
 trees=$1 output=$2
 here=/repo/targets/x86
@@ -89,18 +87,7 @@ install -d "$rfs/usr/share/patai"
 cp -r /repo/workloads "$rfs/usr/share/patai/workloads"
 cp -r /repo/apps "$rfs/usr/share/patai/apps"
 install -m 644 "$here/target.json" "$rfs/usr/share/patai/target.json"
-"$here/retarget" "$here/workloads" "$rfs/usr/share/patai/workloads" ${PATAI_REGISTRY:+"$PATAI_REGISTRY"}
-if [[ -n ${PATAI_REGISTRY:-} ]]; then
-  python3 -I - "$rfs/etc/docker/daemon.json" "$PATAI_REGISTRY" <<'PY'
-import json, sys
-path, registry = sys.argv[1:]
-with open(path) as f:
-    daemon = json.load(f)
-daemon["insecure-registries"] = [registry]
-with open(path, "w") as f:
-    json.dump(daemon, f, indent=2)
-PY
-fi
+"$here/retarget" "$here/workloads" "$rfs/usr/share/patai/workloads"
 
 in_rootfs systemctl set-default multi-user.target
 in_rootfs systemctl enable patai-identity patai-factory-reset patai-restore patai-restore-data patai-network patai-data-disk \

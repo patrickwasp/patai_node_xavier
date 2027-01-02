@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """Make the recipes an x86 node's (docs/x86.md, The services' images). The ones in workloads/ are the Xavier's.
 
-  retarget <patches> <workloads> [registry]
+  retarget <patches> <workloads>
 
 Each patches/<service>.json is laid over that service's manifest.json: an object key by key, a list of objects with
 names by name, and anything else in place of what was there. Its compose.yaml then runs the image the manifest pins.
-With a registry, every image comes from there in place of ghcr.io, for a test.
 """
 import glob
 import json
@@ -29,7 +28,7 @@ def merge(old, new):
     return new
 
 
-def main(patches, workloads, registry=None):
+def main(patches, workloads):
     for path in sorted(glob.glob(f"{workloads}/*/manifest.json")):
         service = os.path.basename(os.path.dirname(path))
         patch = f"{patches}/{service}.json"
@@ -40,8 +39,6 @@ def main(patches, workloads, registry=None):
         with open(patch) as f:
             changed = merge(manifest, json.load(f))
         was, now = manifest["image"]["ref"], changed["image"]["ref"]
-        if registry:
-            now = changed["image"]["ref"] = now.replace("ghcr.io", registry, 1)
         compose = os.path.join(os.path.dirname(path), "compose.yaml")
         with open(compose) as f:
             text = f.read()

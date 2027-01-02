@@ -30,12 +30,12 @@ import json, glob, os, shutil, subprocess, sys, tempfile
 repo = sys.argv[1]
 work = tempfile.mkdtemp()
 shutil.copytree(f"{repo}/workloads", f"{work}/workloads")
-subprocess.run([f"{repo}/targets/x86/retarget", f"{repo}/targets/x86/workloads", f"{work}/workloads", "host:5000"], check=True)
+subprocess.run([f"{repo}/targets/x86/retarget", f"{repo}/targets/x86/workloads", f"{work}/workloads"], check=True)
 for path in glob.glob(f"{work}/workloads/*/manifest.json"):
     ref = json.load(open(path))["image"]["ref"]
-    assert ref.startswith("host:5000/") and ref.endswith("-x86"), (path, ref)
+    assert ref.startswith("ghcr.io/") and ref.endswith("-x86"), (path, ref)
     compose = open(os.path.join(os.path.dirname(path), "compose.yaml")).read()
-    assert f"image: {ref}\n" in compose and "ghcr.io" not in compose.replace("# ", ""), path
+    assert f"image: {ref}\n" in compose and compose.count("image: ") == compose.count("-x86\n"), path
 shutil.rmtree(work)
 print("ok   every service has an x86 image, and its recipe runs it")
 PY

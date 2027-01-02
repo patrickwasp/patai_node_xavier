@@ -412,8 +412,9 @@ def admit(before, after, models_before=None, models_after=None):
     pools = [(needs(before, models_before), budget(before, models_before), needs(after, models_after),
               budget(after, models_after), "for apps")]
     if own_graphics_memory():
-        pools.append((graphics_needs(before, models_before), graphics_budget(), graphics_needs(after, models_after),
-                      graphics_budget(), "of graphics memory for apps"))
+        # First, since without a card its memory is beside the point.
+        pools.insert(0, (graphics_needs(before, models_before), graphics_budget(), graphics_needs(after, models_after),
+                         graphics_budget(), "of graphics memory for apps"))
     for then, was, now, room, what in pools:
         over = sum(now.values()) - room
         if over <= 0 or over <= sum(then.values()) - was:
