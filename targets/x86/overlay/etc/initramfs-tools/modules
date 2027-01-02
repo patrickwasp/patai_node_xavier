@@ -1,4 +1,4 @@
-# The watchdogs PCs have, before systemd looks for one. Ubuntu doesn't load them by itself.
+# The watchdogs PCs have, before systemd looks for one. Ubuntu blacklists them, which targets/x86/build-rootfs undoes.
 iTCO_wdt
 sp5100_tco
 i6300esb

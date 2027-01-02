@@ -49,7 +49,7 @@ channel_tool() {
 
 # RAUC on a unit installs only the bundle with this manifest hash, so a server can't swap in another signed one.
 # Without a config RAUC wants an S/MIME signer, as on a unit (overlay/etc/rauc/system.conf).
-cat > "$keys/system.conf" <<'CONF'
+cat > "$keys/system.conf" <<CONF
 [system]
 compatible=$compatible
 bootloader=noop

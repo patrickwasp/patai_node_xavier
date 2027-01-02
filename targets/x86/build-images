@@ -14,17 +14,12 @@ echo "$version" > "$rfs/etc/patai-version"
 # patai-update refuses a channel's file signed before this (docker/bin/build-images).
 date -u +%s | tee "$rfs/usr/share/patai/built-at" > "$out/built-at"
 
-# As small as it goes, and some room: RAUC and the installer grow it to the slot. Without the newest features, which the
-# tools that sign a bundle don't know.
+# As big as what's in it and some room: RAUC and the installer grow it to the slot. A whole number of MiB, as sfdisk makes
+# partitions: in one a little smaller, the kernel won't mount it. Without the newest features, which the tools that sign a
+# bundle don't know.
 : > "$image"
-truncate -s 7G "$image"
+truncate -s "$(($(du -sm --apparent-size "$rfs" | cut -f1) * 11 / 10 + 320))M" "$image"
 mkfs.ext4 -q -F -L patai -m 0 -O '^orphan_file,^metadata_csum_seed' -d "$rfs" "$image"
-e2fsck -fy "$image" >/dev/null
-resize2fs -M "$image" >/dev/null 2>&1
-blocks=$(dumpe2fs -h "$image" 2>/dev/null | awk '/^Block count:/ {print $3}')
-blocks=$((blocks + 32768))
-truncate -s $((blocks * 4096)) "$image"
-resize2fs "$image" "$blocks" >/dev/null 2>&1
 e2fsck -fy "$image" >/dev/null
 
 # The stick: GRUB for BIOS, an ESP any computer can open, and the system, in partitions numbered as a node's disk's.
@@ -35,7 +30,7 @@ sfdisk -q "$stick" <<LAYOUT
 label: gpt
 start=1MiB, size=1MiB, type=21686148-6449-6E6F-744E-656564454649, name=patai-install-bios
 size=126MiB, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name=patai-install-esp
-size=$(( bytes / 1024 ))KiB, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name=patai-install
+size=$(( bytes / 1024 / 1024 ))MiB, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name=patai-install
 LAYOUT
 esp=/work/esp.img
 truncate -s 126M "$esp"
@@ -49,16 +44,22 @@ mcopy -s -i "$esp" /work/esp/* ::/
 dd if="$esp" of="$stick" bs=1M seek=2 conv=notrunc status=none
 dd if="$image" of="$stick" bs=4M seek=32 conv=notrunc,sparse status=none
 
-# GRUB for BIOS, with every module it uses in it, so the ESP needs none. The installer copies it to a node's disk.
-install -d /work/bios
-cp /usr/lib/grub/i386-pc/boot.img /work/bios/
-grub-mkimage -O i386-pc -o /work/bios/core.img -p '(,gpt2)/grub' biosdisk part_gpt part_msdos fat ext2 normal configfile \
-  linux loadenv regexp probe test sleep reboot search echo ls cat all_video gfxterm minicmd
+# GRUB for BIOS, with every module it uses in it, so the ESP needs none. The installer copies it to a node's disk. Its setup
+# tool takes its files only from a partition of the disk, so they're on the ESP while it runs.
 loop=$(losetup --show -f -P "$stick")
-trap 'losetup -d "$loop"' EXIT
-for _ in {1..20}; do [[ -b ${loop}p1 ]] && break; sleep 0.2; done
-echo "(hd0) $loop" > /work/bios/device.map
-grub-bios-setup --skip-fs-probe -m /work/bios/device.map -d /work/bios "$loop"
+mnt=/work/mnt
+trap 'umount "$mnt" 2>/dev/null || true; losetup -d "$loop"' EXIT
+for _ in {1..20}; do [[ -b ${loop}p2 ]] && break; sleep 0.2; done
+mkdir -p "$mnt"
+mount "${loop}p2" "$mnt"
+mkdir "$mnt/bios"
+cp /usr/lib/grub/i386-pc/boot.img "$mnt/bios/"
+grub-mkimage -O i386-pc -o "$mnt/bios/core.img" -p '(,gpt2)/grub' biosdisk part_gpt part_msdos fat ext2 normal configfile \
+  linux loadenv regexp probe test sleep reboot search echo ls cat all_video gfxterm minicmd
+echo "(hd0) $loop" > /work/device.map
+/usr/lib/grub/i386-pc/grub-bios-setup --skip-fs-probe -m /work/device.map -d "$mnt/bios" "$loop"
+rm -r "${mnt:?}/bios"
+umount "$mnt"
 losetup -d "$loop"
 trap - EXIT
 sync "$stick"

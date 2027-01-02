@@ -39,6 +39,8 @@ e2fsprogs
 dosfstools
 fdisk
 util-linux
+# hwclock
+util-linux-extra
 kmod
 pciutils
 usbutils

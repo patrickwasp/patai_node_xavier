@@ -121,12 +121,12 @@ class Boot(Base):
                                         "hwclock --systohc --utc --noadjfile -f /dev/rtc0"])
         self.assertFalse(self.clock.status()["rtc_lost"])
 
-    def test_a_pcs_only_rtc_is_the_one_with_the_battery(self):
+    def test_the_kernel_started_the_clock_from_a_pcs_only_rtc(self):
         os.rename(f"{self.root}/rtc/rtc1", f"{self.root}/elsewhere")
         self.write("rtc/rtc0/name", "rtc_cmos rtc_cmos\n")
         self.write("rtc/rtc0/since_epoch", f"{LATER}\n")
         self.clock.boot()
-        self.assertEqual(self.calls(), ["hwclock --hctosys --utc --noadjfile -f /dev/rtc0"])
+        self.assertEqual(self.calls(), [])
 
     def test_an_rtc_back_at_2000_is_ignored_and_set_from_the_clock(self):
         self.rtc(Y2000)

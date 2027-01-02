@@ -4,14 +4,15 @@
 # hook, latest.json signs what it declares, and a release the channel's units couldn't use is refused (docs/updates.md,
 # Data across slots).
 #
-#   tests/sign-latest.sh
+#   [PATAI_TARGET=x86] tests/sign-latest.sh
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
-source "$repo/scripts/lib.sh"
 work=$(mktemp -d)
+export PATAI_OUT=$work/out
+source "$repo/scripts/lib.sh"
 keys=$(mktemp -d -p /dev/shm patai-test-keys.XXXXXX)
 trap 'docker run --rm -v "$work:/work" "$(rauc_image amd64)" rm -rf /work/out; rm -rf "$work" "$keys"' EXIT
-export PATAI_OUT=$work/out PATAI_RAUC_KEYS=$keys
+export PATAI_RAUC_KEYS=$keys
 
 (cd "$keys" && openssl req -x509 -newkey rsa:4096 -nodes -sha256 -days 2 -subj "/CN=test CA" \
     -addext basicConstraints=critical,CA:TRUE -addext keyUsage=critical,keyCertSign,cRLSign \
@@ -23,7 +24,7 @@ export PATAI_OUT=$work/out PATAI_RAUC_KEYS=$keys
 
 # A release whose image declares Chat's data at this version and floor.
 release() {
-  local version=$1 format=$2 out=$PATAI_OUT/$1 tree=$work/tree-$1
+  local version=$1 format=$2 out=$(product_dir "$1") tree=$work/tree-$1
   mkdir -p "$out" "$tree/usr/local/sbin" "$tree/usr/share/patai"
   echo '#!/bin/sh' > "$tree/usr/local/sbin/patai-formats"
   chmod 755 "$tree/usr/local/sbin/patai-formats"
@@ -43,14 +44,15 @@ mkdir -p "$channel"
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
 release 2026.12.01-1 '{"version": 3, "floor": 2}'
-docker run --rm -v "$PATAI_OUT:/release:ro" "$(rauc_image amd64)" unsquashfs -l /release/2026.12.01-1/patai-2026.12.01-1.raucb \
+docker run --rm -v "$(product_dir 2026.12.01-1):/release:ro" "$(rauc_image amd64)" \
+  unsquashfs -l "/release/$(bundle_name 2026.12.01-1)" \
   | grep -q 'squashfs-root/patai-formats' || fail "the bundle has no patai-formats"
 "$repo/scripts/sign-latest" stable 2026.12.01-1 "$channel" >/dev/null || fail "the channel's first wasn't signed"
 python3 -I -c 'import base64, json, sys
 p = json.loads(base64.b64decode(json.load(open(sys.argv[1]))["payload"]))
 assert p["data"]["chat-server"]["format"] == {"version": 3, "floor": 2}, p
-assert p["data"]["chat-postgres"]["cluster"] == "18", p' "$channel/latest.json" || fail "latest.json doesn't sign the data"
-echo "ok   a release's data is signed into latest.json"
+assert p["data"]["chat-postgres"]["cluster"] == "18", p' "$channel/$channel_file" || fail "$channel_file doesn't sign the data"
+echo "ok   a release's data is signed into $channel_file"
 
 sleep 1
 release 2026.12.02-1 '{"version": 5, "floor": 5}'

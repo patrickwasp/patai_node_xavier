@@ -142,7 +142,10 @@ def boot():
     floor = max(earliest(), saved())
     lost = backup is not None and (found is None or not floor <= found < LATEST)
     if backup and not lost:
-        hwclock("--hctosys", backup)
+        # A PC has only the one, and the kernel started the clock from it. Asking hwclock to do it again fails on a PC
+        # whose RTC gives no interrupt at the second.
+        if tegra:
+            hwclock("--hctosys", backup)
     elif backup:
         # The kernel took the RTC's time before this ran, so a clock past 2055 came from it too.
         if not floor <= now() < LATEST:

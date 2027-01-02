@@ -81,7 +81,7 @@ cat > "$rfs/etc/fstab" <<'FSTAB'
 /dev/root / ext4 defaults,noatime 0 1
 PARTLABEL=patai-esp /efi vfat umask=0077,sync,nofail,x-systemd.device-timeout=10s 0 2
 PARTLABEL=UDA /persist ext4 defaults,noatime,nofail,x-systemd.device-timeout=10s 0 2
-LABEL=data /data ext4 defaults,noatime,nofail,x-systemd.device-timeout=10s 0 2
+PARTLABEL=data /data ext4 defaults,noatime,nofail,x-systemd.device-timeout=10s 0 2
 FSTAB
 mkdir -p "$rfs/persist" "$rfs/data" "$rfs/efi"
 
@@ -109,9 +109,17 @@ in_rootfs systemctl enable patai-identity patai-factory-reset patai-restore pata
   systemd-networkd systemd-resolved systemd-timesyncd ssh
 # sshd itself, not a socket for it, since the health check asks whether it runs.
 in_rootfs systemctl disable ssh.socket
-in_rootfs systemctl mask apt-daily.timer apt-daily-upgrade.timer systemd-firstboot.service
+# The container runtime works out what a container needs of the card as it starts one, so NVIDIA's own list, which fails
+# without a card, isn't needed.
+in_rootfs systemctl mask apt-daily.timer apt-daily-upgrade.timer systemd-firstboot.service nvidia-cdi-refresh.path \
+  nvidia-cdi-refresh.service
 in_rootfs systemctl disable grub-common.service e2scrub_reap.service fstrim.timer 2>/dev/null || true
 
+# Ubuntu keeps every watchdog from loading. These are the ones etc/initramfs-tools/modules asks for.
+watchdogs=$(listed "$rfs/etc/initramfs-tools/modules" | paste -sd'|')
+sed -i -E "/^blacklist ($watchdogs)\$/d" "$rfs/usr/lib/modprobe.d/blacklist_linux_$kernel.conf"
+# Installing the packages also made one for the kernel this was built on.
+find "$rfs/boot" -name 'initrd.img-*' ! -name "initrd.img-$kernel" -delete
 in_rootfs update-initramfs -u -k "$kernel"
 [[ -e $rfs/boot/vmlinuz && -e $rfs/boot/initrd.img ]]
 in_rootfs apt-get clean
@@ -125,6 +133,7 @@ rm -f "${rfs:?}"/etc/ssh/ssh_host_* "${rfs:?}/usr/sbin/policy-rc.d"
 install -d "$rfs/var/lib/dbus"
 ln -sf /etc/machine-id "$rfs/var/lib/dbus/machine-id"
 echo patai > "$rfs/etc/hostname"
+echo LANG=C.UTF-8 > "$rfs/etc/default/locale"
 printf '127.0.0.1 localhost\n::1 localhost ip6-localhost ip6-loopback\n' > "$rfs/etc/hosts"
 ln -sf /run/systemd/resolve/stub-resolv.conf "$rfs/etc/resolv.conf"
 for folder in var/lib/apt/lists var/log var/tmp var/cache/apt tmp; do

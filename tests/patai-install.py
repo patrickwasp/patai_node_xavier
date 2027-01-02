@@ -3,12 +3,15 @@
 
   tests/patai-install.py
 """
+import hashlib
 import importlib.machinery
 import importlib.util
 import io
 import json
 import os
+import pathlib
 import re
+import tempfile
 import unittest
 from unittest import mock
 
@@ -124,6 +127,32 @@ class Asking(unittest.TestCase):
         self.assertEqual(self.choose([node], "1", "erase", "erase", table=table), (node, None, False))
         # Another layout has nowhere to keep it.
         self.assertEqual(self.choose([node], "1", "erase"), (node, None, False))
+
+
+class Copying(unittest.TestCase):
+    def copy(self, built, stick):
+        """What both slots hold after, from a stick holding those bytes."""
+        # In the repo, since a tmpfs may not do O_DIRECT.
+        with tempfile.TemporaryDirectory(dir=HERE) as folder, mock.patch.object(install, "say"), \
+                mock.patch.object(install, "run"), mock.patch("subprocess.run", return_value=mock.Mock(returncode=0)):
+            with open(f"{folder}/stick", "wb") as f:
+                f.write(stick)
+            slots = [f"{folder}/a", f"{folder}/b"]
+            for slot in slots:
+                pathlib.Path(slot).touch()
+            install.copy_system(f"{folder}/stick", slots, {"bytes": len(built), "sha256": hashlib.sha256(built).hexdigest()})
+            return [pathlib.Path(slot).read_bytes() for slot in slots]
+
+    def test_both_slots_get_what_was_built(self):
+        built = os.urandom(5 * 1024 * 1024)
+        # A partition may be bigger than what's in it.
+        self.assertEqual(self.copy(built, built + b"x" * 1024 * 1024), [built, built])
+
+    def test_a_damaged_or_short_stick_is_refused(self):
+        built = os.urandom(1024 * 1024)
+        for stick in (b"\0" * 4096 + built[4096:], built[:-4096]):
+            with self.assertRaises(install.Stop):
+                self.copy(built, stick)
 
 
 class Claim(unittest.TestCase):

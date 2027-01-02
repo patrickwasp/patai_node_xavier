@@ -15,6 +15,7 @@ On the stick's first partition, which any computer can open:
 import fcntl
 import hashlib
 import json
+import mmap
 import os
 import re
 import secrets
@@ -28,6 +29,8 @@ MIB = 1 << 20
 LOCK = "/run/patai-install.lock"
 STICK = "/run/patai-stick"
 WORK = "/run/patai-disk"
+# Where patai-install.target starts it.
+TERMINALS = ("/dev/tty1", "/dev/ttyS0")
 # What goes on the ESP, from this release's image.
 BOOT = "/usr/lib/patai/esp"
 PROVISION_SECRETS = ("admin-password-hash", "claim-code", "console-key.pem")
@@ -124,8 +127,23 @@ def card(name, code, fingerprint):
 # --- talking to the person
 
 
+# The other terminals, once this one is installing: whoever is at either sees how it goes.
+watching = []
+
+
 def say(text=""):
     print(text, flush=True)
+    for terminal in watching:
+        try:
+            with open(terminal, "w") as f:
+                f.write(text + "\r\n")
+        except OSError:
+            pass  # no such port
+
+
+def watch():
+    own = os.ttyname(0) if os.isatty(0) else ""
+    watching.extend(terminal for terminal in TERMINALS if terminal != own)
 
 
 def ask(question, allowed):
@@ -188,20 +206,24 @@ def table(disk):
 
 
 def copy_system(source, targets, expected):
-    """The stick's own system onto both slots, read once, and refused if it isn't what was built."""
+    """The stick's own system onto both slots, read once, and refused if it isn't what was built. It's read past the page
+    cache (O_DIRECT, which takes an aligned buffer): this is running from it, and the kernel keeps a superblock of its own
+    there even when it's mounted read-only."""
     digest, left, shown = hashlib.sha256(), expected["bytes"], -1
     outs = [open(target, "r+b", buffering=0) for target in targets]
-    with open(source, "rb", buffering=0) as f:
+    buffer = mmap.mmap(-1, 4 * MIB)
+    with open(os.open(source, os.O_RDONLY | os.O_DIRECT), "rb", buffering=0) as f:
         while left:
-            block = f.read(min(left, 4 * MIB))
-            if not block:
+            size = min(f.readinto(buffer), left)
+            if not size:
                 raise Stop("The stick ended early. Write it again.")
+            block = memoryview(buffer)[:size]
             digest.update(block)
             for out in outs:
-                view = memoryview(block)
+                view = block
                 while view:
                     view = view[out.write(view):]
-            left -= len(block)
+            left -= size
             part = 100 - 100 * left // expected["bytes"]
             if part // 10 != shown:
                 shown = part // 10
@@ -339,6 +361,7 @@ def main():
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             raise Stop("It's being installed already, from the other screen.") from None
+    watch()
     if data is None and system["size"] < SYSTEM_BYTES + SMALLEST_DATA:
         raise Stop(f"{system['name']} is too small: patai and its models need {gb(SYSTEM_BYTES + SMALLEST_DATA)}.")
     name, code, fingerprint = install(stick, system, data, keep)
