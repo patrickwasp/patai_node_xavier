@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# The first start of a node whose disk came as an image, such as a virtual machine's (docs/x86.md, A virtual machine's
+# disk). Every copy starts the same, so this does what the installer does on a PC: a claim code, and a data partition that
+# takes the rest of the disk, which patai-data-disk then formats. patai-identity and patai-api make the rest. It can be
+# interrupted and run again: what says it's to be done goes last.
+set -euo pipefail
+provision=/persist/provision
+
+for _ in {1..10}; do [[ -b /dev/disk/by-partlabel/data ]] && break; sleep 1; done
+part=$(readlink -e /dev/disk/by-partlabel/data)
+disk=/dev/$(lsblk -no PKNAME "$part" | head -1)
+number=$(< "/sys/class/block/${part##*/}/partition")
+# The table's second copy is still where the image ended.
+sfdisk -q --no-reread --no-tell-kernel --relocate gpt-bak-std "$disk"
+echo ', +' | sfdisk -q --no-reread --no-tell-kernel -N "$number" "$disk"
+partx -u -n "$number" "$disk"
+# udev looked as soon as the table changed. If that was before the kernel had the new size, the partition matched nothing in
+# the table and lost its name, and nothing else makes it look again.
+udevadm trigger --action=change --settle "/sys/class/block/${part##*/}"
+
+if [[ ! -s $provision/claim-code ]]; then
+  code=$(head -c 1000 /dev/urandom | tr -dc 'A-Z2-7' | head -c 20)
+  [[ ${#code} == 20 ]]
+  (umask 077; echo "${code:0:5}-${code:5:5}-${code:10:5}-${code:15:5}" > "$provision/claim-code")
+fi
+sync
+rm "$provision/first-start"
+sync "$provision"

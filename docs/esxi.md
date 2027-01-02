@@ -88,3 +88,7 @@ The image is built in QEMU for a machine with another disk controller, so its st
 ESXi's (`vmw_pvscsi`). `build-image` starts the finished image on that controller and fails if it doesn't come up.
 
 This is the system an x86 node starts from, not a patai release: it has no console, apps or A/B updates yet.
+
+For a patai node, `targets/x86/build-disk <version>` makes the `node.qcow2` to pack in place of `build-image`'s
+(docs/x86.md, A virtual machine's disk). That node reads nothing from Additional settings: its name, address and claim code
+are on its screen, and an SSH key is added in the console. It hasn't been started on ESXi yet.

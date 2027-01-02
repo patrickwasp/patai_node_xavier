@@ -1,0 +1,14 @@
+[Unit]
+Description=Make a node of its own of a copied disk
+DefaultDependencies=no
+After=persist.mount
+Before=patai-data-disk.service patai-identity.service data.mount
+ConditionPathExists=/persist/provision/first-start
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/patai-first-start
+
+[Install]
+WantedBy=local-fs.target

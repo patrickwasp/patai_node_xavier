@@ -91,7 +91,7 @@ install -m 644 "$here/target.json" "$rfs/usr/share/patai/target.json"
 
 in_rootfs systemctl set-default multi-user.target
 in_rootfs systemctl enable patai-identity patai-factory-reset patai-restore patai-restore-data patai-network patai-data-disk \
-  patai-data-gate patai-workload patai-update.timer patai-screen patai-rootd patai-api patai-report.timer \
+  patai-first-start patai-data-gate patai-workload patai-update.timer patai-screen patai-rootd patai-api patai-report.timer \
   patai-rollback-report patai-other-journal.path patai-firewall patai-health patai-clock patai-hardware tailscaled \
   systemd-networkd systemd-resolved systemd-timesyncd ssh
 # sshd itself, not a socket for it, since the health check asks whether it runs.

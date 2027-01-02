@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# A virtual machine's disk from a built version's install stick: out/x86/<version>/node.qcow2, which
+# targets/x86/esxi/build-ova packs (docs/x86.md, A virtual machine's disk). The stick's own installer makes it.
+#
+#   targets/x86/build-disk <version>
+set -euo pipefail
+if [[ ${1:-} != --inside ]]; then
+  export PATAI_TARGET=x86
+  source "$(dirname "$0")/../../scripts/lib.sh"
+  out=$(product_dir "${1:?usage: targets/x86/build-disk <version>}")
+  [[ -f $out/install.img ]] || { echo "No $out/install.img; run scripts/build-product $1." >&2; exit 2; }
+  builder=patai/x86-builder:latest
+  docker build -q -t "$builder" -f "$repo/targets/x86/Dockerfile" "$repo/targets/x86" >/dev/null
+  exec docker run --rm --privileged -v /dev:/dev -v "$repo:/repo:ro" -v "$out:/out" "$builder" /repo/targets/x86/build-disk --inside
+fi
+
+raw=/out/node.raw system=/work/system
+rm -f "$raw"
+# The system's partitions and a little for data, which the first start makes as big as the disk allows.
+truncate -s 19600M "$raw"
+stick=$(losetup --show -f -r -P /out/install.img)
+disk=$(losetup --show -f -P "$raw")
+trap 'umount -R "$system" 2>/dev/null || true; losetup -d "$stick" "$disk"; rm -f "$raw"' EXIT
+for _ in {1..50}; do [[ -b ${stick}p3 ]] && break; sleep 0.1; done
+mkdir -p "$system"
+mount -o ro,noload "${stick}p3" "$system"
+for fs in run tmp; do mount -t tmpfs tmpfs "$system/$fs"; done
+mount --bind /dev "$system/dev"
+mount -t proc proc "$system/proc"
+mkdir "$system/run/patai-stick"
+mount -o ro "${stick}p2" "$system/run/patai-stick"
+chroot "$system" /usr/local/sbin/patai-install --image "${stick##*/}" "${disk##*/}"
+umount -R "$system"
+losetup -d "$stick" "$disk"
+trap 'rm -f "$raw"' EXIT
+qemu-img convert -c -W -m 8 -O qcow2 "$raw" /out/node.qcow2
+ls -la --block-size=M /out/node.qcow2

@@ -175,5 +175,22 @@ class Claim(unittest.TestCase):
         self.assertEqual(letters, "bcdfghjkmnpqrstvwxz")
 
 
+class Image(unittest.TestCase):
+    def test_it_holds_nothing_of_one_nodes_own(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(install, "STICK", folder), \
+                mock.patch.object(install, "STAGE", f"{folder}/persist"), mock.patch.object(install, "run") as run, \
+                mock.patch.object(install, "copy_system") as copied, mock.patch.object(install, "start_files") as start, \
+                mock.patch.object(install, "path", lambda disk, number: f"{folder}/{disk}p{number}"):
+            pathlib.Path(f"{folder}/loop2p6").touch()
+            os.mkdir(f"{folder}/patai")
+            pathlib.Path(f"{folder}/patai/system.json").write_text("{}")
+            install.make_image("loop1", "loop2")
+            held = sorted(str(path.relative_to(install.STAGE)) for path in pathlib.Path(install.STAGE).rglob("*"))
+        self.assertEqual(held, ["provision", "provision/first-start", "provision/format-nvme"])
+        self.assertEqual(copied.call_args.args[:2], (f"{folder}/loop1p3", [f"{folder}/loop2p3", f"{folder}/loop2p4"]))
+        start.assert_called_once_with("loop1", "loop2", listed=False)
+        self.assertEqual(run.call_args.args[-1], f"{folder}/loop2p5")
+
+
 if __name__ == "__main__":
     unittest.main()

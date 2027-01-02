@@ -11,6 +11,9 @@ On the stick's first partition, which any computer can open:
   patai/provision/   optional; files for /persist/provision, as scripts/flash-product takes
   patai/install      optional; "empty" installs with nobody there, but only on the one disk that has nothing on it, and
                      then switches the PC off
+
+  patai-install --image <stick> <disk>   no questions: a disk for a virtual machine, whose first start makes what's its
+                                         own (patai-first-start). targets/x86/build-disk runs it, on loop devices.
 """
 import fcntl
 import hashlib
@@ -29,6 +32,7 @@ MIB = 1 << 20
 LOCK = "/run/patai-install.lock"
 STICK = "/run/patai-stick"
 WORK = "/run/patai-disk"
+STAGE = "/run/patai-persist"
 # Where patai-install.target starts it.
 TERMINALS = ("/dev/tty1", "/dev/ttyS0")
 # What goes on the ESP, from this release's image.
@@ -254,7 +258,7 @@ def copy_system(source, targets, expected):
         run("resize2fs", target)
 
 
-def start_files(stick, disk):
+def start_files(stick, disk, listed=True):
     """GRUB for BIOS, from the stick, whose first partition starts where the disk's does, and the ESP for both."""
     sector = int(run("blockdev", "--getss", f"/dev/{disk}"))
     if sector == 512:
@@ -274,29 +278,29 @@ def start_files(stick, disk):
         shutil.copyfile(f"{WORK}/grub/grubenv", f"{WORK}/grub/grubenv.kept")
     finally:
         run("umount", WORK)
-    # Firmware that only starts what its own list names. Any other starts \EFI\BOOT\BOOTX64.EFI by itself.
-    if os.path.isdir("/sys/firmware/efi"):
+    # Firmware that only starts what its own list names. Any other starts \EFI\BOOT\BOOTX64.EFI by itself. Never for an
+    # image, which would put it in the list of the PC that builds it.
+    if listed and os.path.isdir("/sys/firmware/efi"):
         quiet("mount", "-t", "efivarfs", "efivarfs", "/sys/firmware/efi/efivars")
         quiet("efibootmgr", "-q", "-c", "-d", f"/dev/{disk}", "-p", "2", "-L", "patai", "-l", r"\EFI\BOOT\BOOTX64.EFI")
 
 
 def persist(disk, stick_files, keep):
     """/persist, with what makes this node itself. Returns what its owner needs to claim it."""
-    stage = "/run/patai-persist"
-    shutil.rmtree(stage, ignore_errors=True)
-    provision = f"{stage}/provision"
+    shutil.rmtree(STAGE, ignore_errors=True)
+    provision = f"{STAGE}/provision"
     given = f"{stick_files}/patai/provision"
-    os.makedirs(stage)
+    os.makedirs(STAGE)
     if os.path.isdir(given):
         shutil.copytree(given, provision, copy_function=shutil.copyfile)
     os.makedirs(provision, exist_ok=True)
-    os.makedirs(f"{stage}/identity", mode=0o700)
+    os.makedirs(f"{STAGE}/identity", mode=0o700)
     if os.path.exists(f"{provision}/hostname"):
         with open(f"{provision}/hostname") as f:
             name = f.read().strip()
     else:
         name = new_name()
-        with open(f"{stage}/identity/name", "w") as f:
+        with open(f"{STAGE}/identity/name", "w") as f:
             f.write(name + "\n")
     if not os.path.exists(f"{provision}/claim-code"):
         with open(f"{provision}/claim-code", "w") as f:
@@ -317,8 +321,8 @@ def persist(disk, stick_files, keep):
         os.chmod(folder, 0o755)
         for file in files:
             os.chmod(os.path.join(folder, file), 0o600 if file in PROVISION_SECRETS else 0o644)
-    run("mkfs.ext4", "-q", "-F", "-L", "persist", "-m", "0", "-d", stage, path(disk, 5))
-    shutil.rmtree(stage)
+    run("mkfs.ext4", "-q", "-F", "-L", "persist", "-m", "0", "-d", STAGE, path(disk, 5))
+    shutil.rmtree(STAGE)
     return name, code, fingerprint.strip().partition("=")[2]
 
 
@@ -345,6 +349,24 @@ def install(stick, system, data, keep):
     found = persist(name, STICK, keep)
     os.sync()
     return found
+
+
+def make_image(stick, disk):
+    """A node's disk with nothing on it that's one node's own, so each copy of it starts as another."""
+    with open(f"{STICK}/patai/system.json") as f:
+        expected = json.load(f)
+    run("sfdisk", "-q", f"/dev/{disk}", input=layout(True))
+    for _ in range(50):
+        if os.path.exists(path(disk, len(SYSTEM) + 1)):
+            break
+        time.sleep(0.1)
+    copy_system(path(stick, 3), [path(disk, 3), path(disk, 4)], expected)
+    start_files(stick, disk, listed=False)
+    os.makedirs(f"{STAGE}/provision")
+    for name in ("first-start", "format-nvme"):
+        open(f"{STAGE}/provision/{name}", "w").close()
+    run("mkfs.ext4", "-q", "-F", "-L", "persist", "-m", "0", "-d", STAGE, path(disk, 5))
+    os.sync()
 
 
 def main():
@@ -400,6 +422,9 @@ def main():
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--image"]:
+        make_image(*sys.argv[2:])
+        sys.exit()
     try:
         main()
     except Stop as stop:
