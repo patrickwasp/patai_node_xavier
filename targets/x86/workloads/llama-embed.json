@@ -1,0 +1,30 @@
+{
+  "image": {
+    "ref": "ghcr.io/patrickwasp/patai-llama-cpp:v1.3.0-x86",
+    "digest": "sha256:1777ee1a94998069881b9701499c7d586b83a694fecf1da693bcc358838228d8",
+    "id": "sha256:e3b82c4df995b0cfb893c2f58f78f8e92d7b15ded382c2c79a832b32a8ba92c6",
+    "size": 563841220,
+    "unpacked": 880968113,
+    "layers": [
+      {
+        "digest": "sha256:715230b42a1c9bd2aa9c147acd3f85e39dfac18d9362808ad09666dd0eb58350",
+        "size": 32762735
+      },
+      {"digest": "sha256:e632e0594a3dd997c78eb0e0e08db3dc336d4f0e972aa2f3b707e1b8420cba1d", "size": 337},
+      {
+        "digest": "sha256:302d92c80e28c201cf6e7cd6a96d45d76b2e5c937456224c7127e843b2762f62",
+        "size": 379624617
+      },
+      {
+        "digest": "sha256:9a8654b69c117f9d94853fd84b33f0d1b12324e1d5eb12d09f68a0f16a324fe8",
+        "size": 1290258
+      },
+      {
+        "digest": "sha256:00a24192e71a060b26ed3d0f03b0c3d2ee9407f88f50422697c7fd75d164a323",
+        "size": 150162989
+      },
+      {"digest": "sha256:3c64c83a8b0b295b5a3ee8410429c0dc895d4f021d0524ee77e5ac8c99682fd9", "size": 203},
+      {"digest": "sha256:aa59e55f69c698cad558a008922fb594e74d20a3eda25e8e084c38942635df62", "size": 81}
+    ]
+  }
+}

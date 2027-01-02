@@ -1,0 +1,56 @@
+{
+  "image": {
+    "ref": "ghcr.io/patrickwasp/patai-postgres:0.8.7-pg18-3-x86",
+    "digest": "sha256:ecaa8127dd2e27155254cb4a1b55a91ce105966b98d8bbbc8698f59687a24c92",
+    "id": "sha256:9d003fd191146f6af52a45347072f47e9c692046a44be9f4e0f38865ad38aaa6",
+    "size": 136066303,
+    "unpacked": 478939804,
+    "layers": [
+      {
+        "digest": "sha256:501bb4899d767edef64cf82f9ab6f0bff7bd493b2bd60952c5f6fa5cb1864e6f",
+        "size": 23046585
+      },
+      {"digest": "sha256:15c2b3587c47eb5b0dccbfb38597fe9b1fecd10307e1dc7ae83a390eec023d59", "size": 1114},
+      {
+        "digest": "sha256:4a10e556fd44f129f0fafebb04b859b26487dc26d48bfc1674717c13cdc5c0b8",
+        "size": 5370975
+      },
+      {
+        "digest": "sha256:805d14213624f1b61dc3f9c857c03357327e7d43b4e62d365e93718fb4890f1b",
+        "size": 961752
+      },
+      {
+        "digest": "sha256:eb8fdf3b09553ee3ddf4c290e1a9192f99fb8ff855f4a89e35abc802c241fcc8",
+        "size": 6598584
+      },
+      {
+        "digest": "sha256:775e9d83918cffc710e7ca213742d88443803c8049cf0122514f52a8029cb29e",
+        "size": 1093762
+      },
+      {"digest": "sha256:933623261bc673a058c7f65c2dd48ed474c397699b2d7566d8bdd3c9ec448b05", "size": 106},
+      {"digest": "sha256:c6f7272591eb74b1785d39ae615fe5e15ca814de48a6ba06671a991f13c19731", "size": 3108},
+      {
+        "digest": "sha256:170b130ac321eeb826be266402e057527b5b0a6418f7502bb9b917aa1c633f76",
+        "size": 97809271
+      },
+      {
+        "digest": "sha256:e635b19de4c14bc51792d79a4d4cf2b21b99e743afe8989176211eed161027e7",
+        "size": 10297
+      },
+      {"digest": "sha256:6c750a5f13127e011401bf5eccb47c41b22f7259288ee93acdb5e194855071c8", "size": 124},
+      {"digest": "sha256:2e2dd369595bfb3c4f3d559679bbd6f6cc49a01f082b316615340998c2f4cb63", "size": 6075},
+      {"digest": "sha256:bab785ad0325f5bf60785ea789eccba141062dede89f46571ac3e9ee33c978db", "size": 172},
+      {
+        "digest": "sha256:65312fd06d441698ae62ebb87d6f3f099552c873dd39f6c0b3323da7a82c58ca",
+        "size": 108585
+      },
+      {
+        "digest": "sha256:95cfdbfaf3e51bc7245e46a617cd10edb6c49c2e8f0aaee0930bc6667947e383",
+        "size": 1051963
+      },
+      {"digest": "sha256:4c86c9939f071d283c6f85ffb5d3bd82663c301b0437a5d33c374f29b015feee", "size": 18},
+      {"digest": "sha256:77d329e22c98e2d24aa6128314cba42ca45e3853b78cfd3fa58ab90e965c236f", "size": 665},
+      {"digest": "sha256:7d00f78d205703c6f78b9c70b03d28e727b322441005be61bbf6b42727dfe32c", "size": 3147}
+    ]
+  }
+}

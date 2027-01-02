@@ -1,0 +1,42 @@
+{
+  "image": {
+    "ref": "ghcr.io/patrickwasp/patai-open-terminal:0.17.13-2-x86",
+    "digest": "sha256:c8eb1edb5414becdeb7194b8362bcc269230751c1d25c4f588109f99ac8ecd33",
+    "id": "sha256:a3432622abf701120226189e89a8b7e2816707eec16700c178152c55b4126491",
+    "size": 121000033,
+    "unpacked": 482113970,
+    "layers": [
+      {
+        "digest": "sha256:501bb4899d767edef64cf82f9ab6f0bff7bd493b2bd60952c5f6fa5cb1864e6f",
+        "size": 23046585
+      },
+      {
+        "digest": "sha256:7060218a9adbc3a6870368340b12db55623a9ac89ec1518a8e083c6fa0813b89",
+        "size": 862885
+      },
+      {
+        "digest": "sha256:6a8b5c91be3a94f5d3e620592c20deee320c90a72c04c1ba5de3e5329a27abbd",
+        "size": 10435029
+      },
+      {"digest": "sha256:04653ef3b37550e51585c5319e4d675f1841ff58b3edae4cd6f2e5dcc379e76d", "size": 218},
+      {
+        "digest": "sha256:802e0775c9e94518d733a4878844edb39eb1cd7117f369f9949489ee071f581b",
+        "size": 22798117
+      },
+      {
+        "digest": "sha256:9a365f29302dfd77ac3dffcc19f223619e3b1e120df0be2f2a6edd3ee32509ff",
+        "size": 26845944
+      },
+      {
+        "digest": "sha256:2b59eeeacdc30dba309e4e045391a7b8f773250f5d3b2b6567aa047fba92cf1d",
+        "size": 405201
+      },
+      {"digest": "sha256:4c86c9939f071d283c6f85ffb5d3bd82663c301b0437a5d33c374f29b015feee", "size": 18},
+      {
+        "digest": "sha256:638fcab752133c68e1fe57c0b42076f5f51c6db031d37b1adb06c59ae70b7e37",
+        "size": 36602757
+      },
+      {"digest": "sha256:31f4421a2e173239ee84a146dd836ab74b004e320e482bb9e23c1e6da8957abb", "size": 3279}
+    ]
+  }
+}

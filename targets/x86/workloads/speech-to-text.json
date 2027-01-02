@@ -1,0 +1,44 @@
+{
+  "memory": {"ram_mib": 512},
+  "models": [{"name": "whistle.cact", "memory": {"base_mib": 0}}],
+  "image": {
+    "ref": "ghcr.io/patrickwasp/patai-speech-to-text:2026.11.17-x86",
+    "digest": "sha256:640c1b24c328d3924efb99ccce0eb171b6d8a22a99f9f5b1dc96898bc27f9864",
+    "id": "sha256:ef72e05394a6d8a21f79eaabb7ca8d7bf56da866d1c0ab2985ffe826c3da178d",
+    "size": 526955957,
+    "unpacked": 833621083,
+    "layers": [
+      {
+        "digest": "sha256:715230b42a1c9bd2aa9c147acd3f85e39dfac18d9362808ad09666dd0eb58350",
+        "size": 32762735
+      },
+      {"digest": "sha256:e632e0594a3dd997c78eb0e0e08db3dc336d4f0e972aa2f3b707e1b8420cba1d", "size": 337},
+      {
+        "digest": "sha256:302d92c80e28c201cf6e7cd6a96d45d76b2e5c937456224c7127e843b2762f62",
+        "size": 379624617
+      },
+      {
+        "digest": "sha256:9a8654b69c117f9d94853fd84b33f0d1b12324e1d5eb12d09f68a0f16a324fe8",
+        "size": 1290258
+      },
+      {
+        "digest": "sha256:b48105fe14fa395a1f2bb712b32569bad7aae2101193b0453e472bad32ea16fe",
+        "size": 108764910
+      },
+      {
+        "digest": "sha256:fe973de672d43f781e81d2681616f8b285ce44d3f1220d5dbf107f03647d8108",
+        "size": 1358904
+      },
+      {
+        "digest": "sha256:2dff4276105374d068af807dd71717c38c1b829beac46062433049555243462f",
+        "size": 648106
+      },
+      {
+        "digest": "sha256:19ff935252bada1465fbdaa456ff41df8a03e639e9ba25eafa8c6f9389e73bbc",
+        "size": 2505798
+      },
+      {"digest": "sha256:d3aaa9484ebea0bf7b394d6f769ffb47dac3167b569725d72b36f098bfeb721c", "size": 212},
+      {"digest": "sha256:e8bdfb984dfc091def5d32d80bf7e9953744abfc5a6e25422d5c2f19d9c903ce", "size": 80}
+    ]
+  }
+}

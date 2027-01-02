@@ -1,0 +1,28 @@
+{
+  "image": {
+    "ref": "ghcr.io/patrickwasp/patai-agentic-api:v0.10.0-7-x86",
+    "digest": "sha256:0f648849b98dfd2c2582b4f5cb7d7811e26e04bfa7a2dffed358b8c42a53bc48",
+    "id": "sha256:4c1973cc4491c1633f9b962083d8cd68fea232169502ccd89e8f4c98ff954216",
+    "size": 152527235,
+    "unpacked": 574576248,
+    "layers": [
+      {
+        "digest": "sha256:501bb4899d767edef64cf82f9ab6f0bff7bd493b2bd60952c5f6fa5cb1864e6f",
+        "size": 23046585
+      },
+      {
+        "digest": "sha256:d51503a7ddda95a52c24c0143943beaeaf913b7eb9a84c8c20f2a36f3249bc57",
+        "size": 3644807
+      },
+      {
+        "digest": "sha256:6d08613c814fb8b2f86701aea0162c0d1bf53596441da82f90f6adf94c4ff2c6",
+        "size": 102870222
+      },
+      {
+        "digest": "sha256:d9eb71618013e6889fd450e6cb86c99b93e3c7906fae8cb0fb0b60d3a1e722aa",
+        "size": 22965480
+      },
+      {"digest": "sha256:e92c28ad16b1c1c5f6d175d29e46f491ce9cc9621dbbe795a2d6bf307d7ea573", "size": 141}
+    ]
+  }
+}

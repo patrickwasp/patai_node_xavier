@@ -1,0 +1,30 @@
+{
+  "image": {
+    "ref": "ghcr.io/patrickwasp/patai-sd-cpp:master-1091-b9d7176-x86",
+    "digest": "sha256:71fbed9c301953b4e592ad30941cb8f82fe70569775d9f98ae81a750ffee373e",
+    "id": "sha256:a5fdac510dc7710a7f2d160f05ff136f036cffef3df2adec2afa310bb1bd7c42",
+    "size": 553909642,
+    "unpacked": 921413657,
+    "layers": [
+      {
+        "digest": "sha256:715230b42a1c9bd2aa9c147acd3f85e39dfac18d9362808ad09666dd0eb58350",
+        "size": 32762735
+      },
+      {"digest": "sha256:e632e0594a3dd997c78eb0e0e08db3dc336d4f0e972aa2f3b707e1b8420cba1d", "size": 337},
+      {
+        "digest": "sha256:302d92c80e28c201cf6e7cd6a96d45d76b2e5c937456224c7127e843b2762f62",
+        "size": 379624617
+      },
+      {
+        "digest": "sha256:9a8654b69c117f9d94853fd84b33f0d1b12324e1d5eb12d09f68a0f16a324fe8",
+        "size": 1290258
+      },
+      {
+        "digest": "sha256:8d24eb0d7fd36becad0385205b7a7723396232bb8bf6b30feaf24d59673957db",
+        "size": 140231432
+      },
+      {"digest": "sha256:4b8271ca2535ba9c7f4d7e726d6bf4f3fdaeb9a5cf08bca5b80b3c2ea2e46bb4", "size": 183},
+      {"digest": "sha256:2d8ef33aa2b074347a6c231c0ea4983ed0f9d99930ba341949f622e3e8ea9544", "size": 80}
+    ]
+  }
+}

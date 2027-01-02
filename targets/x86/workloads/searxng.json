@@ -1,0 +1,26 @@
+{
+  "image": {
+    "ref": "ghcr.io/patrickwasp/patai-searxng:2026.11.12-2-x86",
+    "digest": "sha256:54afcc3df6ceb218a1d4aa7d1e34beca75ed1a1a288883c5eefbcb7bce329e65",
+    "id": "sha256:ef872da4d4ad0b275bb0a56aa0e143abb8e7193cc0315154a2b7a8abfbadf970",
+    "size": 76391203,
+    "unpacked": 266129921,
+    "layers": [
+      {
+        "digest": "sha256:dc0b778364333e91a77648ebdbf703f7a2df9d13a743cacfa31123c11e70b536",
+        "size": 44087130
+      },
+      {
+        "digest": "sha256:08eef2d8c0d42d17551e9fe239b582d3b2d6a8da2b28a52b43355e6018f33719",
+        "size": 26023874
+      },
+      {
+        "digest": "sha256:adc91ce2ef96569c1e68bdfaa545649850d622ee71b7aa94606618f8f6d1ff6b",
+        "size": 6277717
+      },
+      {"digest": "sha256:68badb003a6e16338d1d257fe6f223e441b14606e6c38b6fd2f94b003444ae94", "size": 1205},
+      {"digest": "sha256:a154f2cffcedb1035f82670fad885e6e948bbd7c4efc20f8070ca1ab79e1e6ab", "size": 404},
+      {"digest": "sha256:12e1c99b860174ca1a8ead1ba66b4128803b44fdb2cfb91f41cda5a2303bb1d2", "size": 873}
+    ]
+  }
+}

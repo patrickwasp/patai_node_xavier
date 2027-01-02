@@ -1,0 +1,50 @@
+{
+  "image": {
+    "ref": "ghcr.io/patrickwasp/patai-chat:0.53.0-x86",
+    "digest": "sha256:baf43dbbacda2bdc785abd8efd45fc9b4a0e200ca6e006e706c21ba63d72ec86",
+    "id": "sha256:ded4338fda3a27dfdcb1fa98fe3ff2794e92237c7074f447ca11fa2943bb8522",
+    "size": 85951479,
+    "unpacked": 334291572,
+    "layers": [
+      {
+        "digest": "sha256:501bb4899d767edef64cf82f9ab6f0bff7bd493b2bd60952c5f6fa5cb1864e6f",
+        "size": 23046585
+      },
+      {"digest": "sha256:b3f833eb09443e8ad0a67f3d164dc61c8bdade83180b3231e016802f4792b706", "size": 3279},
+      {
+        "digest": "sha256:4083edf695cdf597eab9531f0d2c67fe2955707445d609cb78aff25e98334df4",
+        "size": 43834470
+      },
+      {"digest": "sha256:1ff12cb1a9f48f565c02921de235553687d37f419932e87dfc7b926a63b365c4", "size": 443},
+      {"digest": "sha256:370e272ac50f30d9920f300e648c7412f504f8df01f8a8f28ca56a78b2fd5ba0", "size": 82},
+      {
+        "digest": "sha256:666f6c5ae98ae2ae553613ab05904fad005264fa00efc43b6b67742ee6a3ee29",
+        "size": 2192194
+      },
+      {
+        "digest": "sha256:14c7a0a7908879c56f6b774243912df0a0e2295df9949a183637a5d7b975df0c",
+        "size": 7896391
+      },
+      {
+        "digest": "sha256:525f9419aa988e3bffbe557e3e550764f122d66db934a6cff33a6955be501ace",
+        "size": 10913
+      },
+      {
+        "digest": "sha256:649d4585537de0db35b6d3c5d3dee485135abb2364f9079da3b618b0650396ff",
+        "size": 4452344
+      },
+      {
+        "digest": "sha256:014380cb48489a31ae3d338ed1a51a94c91311ba49a6d46450ebe66b516f3915",
+        "size": 2983610
+      },
+      {
+        "digest": "sha256:7f41da2e57d7bb5f00af92a845e5735e87bbfdb798bfd6b357f1f76950da752f",
+        "size": 15046
+      },
+      {
+        "digest": "sha256:c3604810acdd61ec2a07a56af91ed29cf5a6c9f4e9dc4a36a52fc5cf65a7e366",
+        "size": 1516122
+      }
+    ]
+  }
+}
